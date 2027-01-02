@@ -16,12 +16,7 @@ import { randomUUID } from "~/lib/utils";
 import { configuredHq } from "~/zerops/accountHq";
 import { useCreationReadsTrouble } from "~/zerops/creationReads";
 import { beginCreation, refuseAddHere } from "~/zerops/creations";
-import {
-  AUTOMATED_MATES_ID,
-  AUTOMATED_MATES_SHOWN,
-  useNewMateDialog,
-  type NewMateAgain,
-} from "~/zerops/newMate";
+import { useNewMateDialog, type NewMateAgain } from "~/zerops/newMate";
 import { useAppsChanges, useMateNames } from "~/zerops/projectFlows";
 import {
   creationRunId,
@@ -40,7 +35,8 @@ import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAppIntake, useOrgAiKeys } from "~/zerops/useAutomationSettings";
-import { automatedKeyState } from "~/zerops/automatedMate.logic";
+import { AUTOMATED_KEY_PROVIDER, automatedKeyState } from "~/zerops/automatedMate.logic";
+import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import { useAppTaskSource, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 
 import {
@@ -65,6 +61,9 @@ import {
 import { useAddMateOffer, useHqStructure, useOrgOffers } from "../../zerops/useHqOffers";
 
 const BY_NAME = { order: "name" } as const;
+
+/** The provider whose key automated Mates run on. */
+const KEY_PROVIDER = OPENCODE_KEY_PROVIDERS.find(({ id }) => id === AUTOMATED_KEY_PROVIDER);
 
 /** What Add waits on, the names and the recipe, is all HQ's to answer. */
 const NAMES_AND_RECIPE = { hq: true, zerops: false } as const;
@@ -135,26 +134,17 @@ export function NewMateDialog({
   // Once offered, a dropped stream never shuts the form over what is filled in: the press asks.
   const [offered, setOffered] = useState(false);
   if (addOffer.kind === "allowed" && !offered) setOffered(true);
-  // The dialog is on automated Mates: turned to from its first setting, the Mate on show their
-  // first, or asked for them from the start (a schedule that needs one, an Add started over).
-  const [automated, setAutomated] = useState<{
-    readonly first: AutomatedMateChoice | undefined;
-    readonly turned: boolean;
-  } | null>(() =>
-    again?.automated !== true
-      ? null
-      : {
-          first:
-            again.botName === undefined
-              ? undefined
-              : { name: again.botName, face: { tint: again.tint, shape: again.shape } },
-          turned: false,
-        },
-  );
+  const automated = again?.automated === true;
+  const keyOnly = automated && again.botName === undefined && again.keyOnly === true;
+  const first: AutomatedMateChoice | undefined =
+    automated && again.botName !== undefined
+      ? { name: again.botName, face: { tint: again.tint, shape: again.shape } }
+      : undefined;
   // Whether the organization holds the API key automated Mates run on, without which none is
   // added. An HQ that keeps no organization keys can't make them. Read from the app's root once
   // signed in, it is known before their first frame.
-  const automatedKey = automatedKeyState(useOrgAiKeys(automated !== null).read.keys);
+  const orgKeys = useOrgAiKeys(automated);
+  const automatedKey = automatedKeyState(orgKeys.read.keys);
   const setsKey = useOrgOffers()("add_automated_mate").kind === "allowed";
   if (project === undefined) return null;
   const { group } = project;
@@ -251,7 +241,6 @@ export function NewMateDialog({
   };
 
   const noKey = automatedKey === "missing";
-  const back = automated?.turned === true ? () => setAutomated(null) : undefined;
   return (
     <ProjectLimit organizationId={activeOrganization?.id ?? null}>
       {(forecast) => (
@@ -268,30 +257,30 @@ export function NewMateDialog({
           )}
           {...(forecast === undefined ? {} : { forecast })}
           automated={
-            automated === null
+            !automated
               ? undefined
               : {
                   title: automatedMatesTitle(group.name, noKey),
+                  at: noKey ? "key" : "mates",
                   form: noKey ? (
                     <NoAutomatedKey
-                      onBack={back}
-                      onSetKey={
-                        setsKey
-                          ? () => {
-                              // The dialog gives way to where the key is set.
-                              dismiss();
-                              void navigate({ to: "/settings/automation" });
+                      keys={
+                        setsKey && KEY_PROVIDER !== undefined
+                          ? {
+                              provider: KEY_PROVIDER,
+                              read: orgKeys.read,
+                              onSet: orgKeys.setKey,
+                              onSaved: keyOnly ? dismiss : undefined,
                             }
                           : undefined
                       }
                     />
                   ) : (
                     <AutomatedMates
-                      first={automated.first}
+                      first={first}
                       forecast={forecast}
                       groupId={group.groupId}
                       groupName={group.name}
-                      onBack={back}
                       onCreate={(choice) => {
                         for (const mate of choice.mates)
                           begin({
@@ -301,17 +290,8 @@ export function NewMateDialog({
                             recipe: choice.recipe,
                             automated: true,
                           });
+                        // The person stays where they asked for them: the new ones stand there.
                         dismiss();
-                        // Asked for where something needs them (a schedule in a chat), the person
-                        // stays there; added from *Add a Mate*, they land where the new ones stand,
-                        // as on a new Mate's own page.
-                        if (automated?.turned === true)
-                          void navigate({
-                            to: "/group/$groupId/settings",
-                            params: { groupId: group.groupId },
-                            hash: AUTOMATED_MATES_ID,
-                            hashScrollIntoView: AUTOMATED_MATES_SHOWN,
-                          });
                       }}
                       propose={(names) =>
                         generateBotName([...taken.names, ...names], (bytes) =>
@@ -341,7 +321,6 @@ export function NewMateDialog({
           groupName={group.name}
           // Add lands on the new Mate's page, which takes the focus.
           landsElsewhere
-          onAutomated={(first) => setAutomated({ first, turned: true })}
           onCancel={dismiss}
           onCreate={(choice) => {
             const id = begin(choice);

@@ -179,8 +179,6 @@ export function useDialogSwap(pane: string) {
       inert: stands !== "shown",
     };
   };
-  /** Out of sight: neither on show nor still on its way out. */
-  const isAway = (name: string) => name !== shown && name !== leaving;
   const roomProps = {
     ref: setElement,
     onPointerDownCapture: (event: PointerEvent) => {
@@ -200,5 +198,5 @@ export function useDialogSwap(pane: string) {
       event.stopPropagation();
     },
   };
-  return { roomProps, paneProps, isAway };
+  return { roomProps, paneProps };
 }

@@ -47,7 +47,6 @@ function form(limited: boolean, names: TakenBotNames = { names: [], complete: tr
         tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
         recipe: "present",
         defaultTintFor: () => "coral" as const,
-        onAutomated: () => undefined,
         onCancel: () => undefined,
         onCreate: (choice) => sent.push(choice),
         access: (held) => {

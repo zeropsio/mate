@@ -2,15 +2,16 @@
  * Adding a Mate to a group, as a short form.
  *
  * A Mate is somebody: its dialog asks who — a name, a colour, a shape — and
- * decides the rest (`ZeropsNewMateForm`), its project named in full after its application. Its
- * first setting turns the same dialog to automated Mates (`AddAutomatedMatesForm`) and back. A
+ * decides the rest (`ZeropsNewMateForm`), its project named in full after its application. Asked
+ * for automated Mates, the same dialog stands on them (`AddAutomatedMatesForm`), at the key they
+ * run on first where there is none. A
  * Stage is added from its one sheet (`StageSheet`); production is put live from its own row
  * (`PutLiveSheet`). Neither is added here.
  */
 import type { EnvironmentRecipeChoice } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { useDialogSwap } from "./useDialogSwap";
@@ -54,9 +55,6 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly onCancel: () => void;
   readonly onCreate: (choice: EnvironmentCreationChoice) => void;
   readonly access: ProjectAccessSlot;
-  /** Turns the dialog to automated Mates (`ZeropsNewMateForm`). */
-  readonly onAutomated: ComponentProps<typeof ZeropsNewMateForm>["onAutomated"];
-  readonly away?: boolean | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }
@@ -90,8 +88,6 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
         });
       }}
       access={props.access}
-      away={props.away}
-      onAutomated={props.onAutomated}
       forecast={props.forecast}
       proposeAnotherName={props.proposeAnotherName}
       takenBotNames={takenBotNames}
@@ -111,8 +107,10 @@ export function ZeropsEnvironmentCreationDialog({
 }: ZeropsEnvironmentCreationFormProps & {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Automated Mates in the form's place, under their own title; none: the ordinary Mate. */
-  readonly automated?: { readonly title: string; readonly form: ReactNode } | undefined;
+  /** Automated Mates in the form's place, under their own title, or the key they want first. */
+  readonly automated?:
+    | { readonly title: string; readonly at: "key" | "mates"; readonly form: ReactNode }
+    | undefined;
   /**
    * Add closes it onto another page, which takes the focus (Add a Mate, onto the new Mate's):
    * never back to what opened it, where a second Enter would open it again over that page. Any
@@ -123,12 +121,12 @@ export function ZeropsEnvironmentCreationDialog({
   const added = useRef(false);
   // A project that takes no Mate takes no automated one either: the door says why.
   const turned = form.closed === undefined ? automated : undefined;
-  // Turned back, the automated state fades out as it last stood.
-  const [last, setLast] = useState(turned?.form);
-  if (turned !== undefined && turned.form !== last) setLast(turned.form);
-  const { roomProps, paneProps, isAway } = useDialogSwap(
-    turned === undefined ? "mate" : "automated",
-  );
+  const pane = turned?.at ?? "mate";
+  // The key saved, its step fades out as it last stood.
+  const [last, setLast] = useState<{ readonly key?: ReactNode; readonly mates?: ReactNode }>({});
+  if (turned !== undefined && last[turned.at] !== turned.form)
+    setLast({ ...last, [turned.at]: turned.form });
+  const { roomProps, paneProps } = useDialogSwap(pane);
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup
@@ -148,16 +146,18 @@ export function ZeropsEnvironmentCreationDialog({
         </DialogHeader>
         <div className="relative flex min-h-0 flex-col" {...roomProps}>
           <div {...paneProps("mate")}>
-            <ZeropsEnvironmentCreationForm
-              {...form}
-              away={isAway("mate")}
-              onCreate={(choice) => {
-                if (landsElsewhere) added.current = true;
-                form.onCreate(choice);
-              }}
-            />
+            {turned !== undefined ? null : (
+              <ZeropsEnvironmentCreationForm
+                {...form}
+                onCreate={(choice) => {
+                  if (landsElsewhere) added.current = true;
+                  form.onCreate(choice);
+                }}
+              />
+            )}
           </div>
-          <div {...paneProps("automated")}>{last}</div>
+          <div {...paneProps("key")}>{last.key}</div>
+          <div {...paneProps("mates")}>{last.mates}</div>
         </div>
       </DialogPopup>
     </Dialog>

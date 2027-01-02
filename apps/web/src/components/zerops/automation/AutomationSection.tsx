@@ -169,7 +169,7 @@ function FeedSaid({ feed }: { readonly feed: Feed }) {
 /** What stops it, with the press that mends it; its first task; else what is left this month. */
 function BandEnd({
   groupId,
-  automation: { standing, month, sources, addMates, mayPut },
+  automation: { standing, month, sources, addMates, setKey, mayPut },
 }: {
   readonly groupId: string;
   readonly automation: ProjectAutomationRead;
@@ -196,7 +196,11 @@ function BandEnd({
           {said.words}
         </span>
         {said.press === undefined ? null : (
-          <Button onClick={addMates} size="sm" variant="secondary">
+          <Button
+            onClick={trouble.kind === "key" ? setKey : addMates}
+            size="sm"
+            variant="secondary"
+          >
             {said.press}
           </Button>
         )}

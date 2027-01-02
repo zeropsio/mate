@@ -1,9 +1,8 @@
 /**
- * *Automated Mates for <project>*, the New Mate dialog's other state (`ZeropsEnvironmentCreationDialog`):
+ * *Automated Mates for <project>* (`ZeropsEnvironmentCreationDialog`):
  * who they are, how many, and what a person decides by, then one press. Automated Mates belong to
- * the organization and nobody talks to them, so it asks nobody's access and no name: the first is
- * the Mate the dialog showed, the others are proposed, and each is renamed or given another face
- * from its menu. What they take, when they are ready, what they may spend and that their computers
+ * the organization and nobody talks to them, so it asks nobody's access and no name: they are
+ * proposed, and each is renamed or given another face from its menu. What they take, when they are ready, what they may spend and that their computers
  * cost stand as facts (`addAutomatedMates.logic.ts`); the model is the organization's setting, said
  * where it is set.
  *
@@ -14,16 +13,26 @@ import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-ru
 import type { TaskLimits } from "@t3tools/client-runtime/data";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { ArrowUpRightIcon, ChevronLeftIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
+import { ArrowUpRightIcon } from "lucide-react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import { cn } from "~/lib/utils";
 import type { CreationReadsTrouble } from "~/zerops/creationReads";
 
 import { Button, InlineButton } from "../ui/button";
-import { DialogDescription, DialogFooter } from "../ui/dialog";
+import { OrganizationKeyForm } from "../settings/OrganizationKeyForm";
+import { DialogDescription } from "../ui/dialog";
 import { Fact, Facts } from "../ui/facts";
 import { Skeleton } from "../ui/skeleton";
+import { SpinnerOver } from "../ui/spinner";
+import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { TooltipWhole } from "../ui/tooltip";
 import {
@@ -59,7 +68,7 @@ interface AutomatedMatesChoice {
 
 export interface AddAutomatedMatesFormProps {
   readonly groupName: string;
-  /** The first Mate: the one the dialog showed, or an Add started over; else one proposed. */
+  /** The first Mate: an Add started over; else one proposed. */
   readonly first?: AutomatedMateChoice | undefined;
   /** A name free on the account and among `taken` (`generateBotName`). */
   readonly propose: (taken: ReadonlyArray<string>) => string;
@@ -76,8 +85,6 @@ export interface AddAutomatedMatesFormProps {
   readonly limits: TaskLimits | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Add waits. */
   readonly forecast?: ReactNode;
-  /** Back to the ordinary Mate, where the dialog turned to this from it. */
-  readonly onBack?: (() => void) | undefined;
   readonly onCreate: (choice: AutomatedMatesChoice) => void;
 }
 
@@ -275,57 +282,63 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
         >
           {line}
         </p>
-        {props.onBack === undefined ? null : (
-          <Button
-            className="w-full"
-            onClick={props.onBack}
-            size="lg"
-            type="button"
-            variant="ghost-muted"
-          >
-            <ChevronLeftIcon aria-hidden="true" />
-            Back
-          </Button>
-        )}
       </div>
     </form>
   );
 }
 
 /**
- * The organization holds no key for them: they cannot run, so nothing offers to add them. Who may
- * set the key goes there; anyone else reads who can.
+ * The organization holds no key for them, and without one they cannot run: who may set it pastes it
+ * here, and the dialog goes on to what it was asked for; anyone else reads who can.
  */
 export function NoAutomatedKey({
-  onSetKey,
-  onBack,
+  keys,
 }: {
-  /** To where the key is set, for who may set it. */
-  readonly onSetKey: (() => void) | undefined;
-  readonly onBack: (() => void) | undefined;
+  /** The organization's keys and their write, for who may set one. */
+  readonly keys:
+    | (Pick<ComponentProps<typeof OrganizationKeyForm>, "read" | "onSet" | "onSaved"> & {
+        readonly provider: ComponentProps<typeof OrganizationKeyForm>["provider"];
+      })
+    | undefined;
 }) {
-  return (
-    <>
+  if (keys === undefined)
+    return (
       <div className="px-6 pt-1 pb-6 text-pretty" data-zerops-surface="no-automated-key">
         <DialogDescription>
-          They run on the organization’s API key.
-          {onSetKey === undefined ? " An Owner or Admin sets it." : null}
+          They run on the organization’s API key. An Owner or Admin sets it.
         </DialogDescription>
       </div>
-      {onSetKey === undefined && onBack === undefined ? null : (
-        <DialogFooter>
-          {onBack === undefined ? null : (
-            <Button data-swap-focus="" onClick={onBack} type="button" variant="ghost">
-              Back
+    );
+  const { action } = keys.read;
+  const refused = action.kind === "failed" || action.kind === "unresolved" ? action.words : null;
+  return (
+    <div
+      className="flex min-h-0 flex-col gap-5 px-6 pt-1 pb-4"
+      data-zerops-surface="no-automated-key"
+    >
+      <DialogDescription>They run on the organization’s API key.</DialogDescription>
+      <OrganizationKeyForm className="grid gap-2" {...keys}>
+        {(ready) => (
+          <div className="mt-3 flex flex-col gap-2.5" data-swap-foot="">
+            <Button
+              aria-busy={action.kind === "working" || undefined}
+              className="w-full"
+              disabled={!ready}
+              size="lg"
+              type="submit"
+            >
+              <SpinnerOver waitsFor={action.kind === "working" ? "Saving the key…" : undefined}>
+                Save key
+              </SpinnerOver>
             </Button>
-          )}
-          {onSetKey === undefined ? null : (
-            <Button onClick={onSetKey} type="button">
-              Set the key
-            </Button>
-          )}
-        </DialogFooter>
-      )}
-    </>
+            {refused === null ? null : (
+              <Text render={<p />} role="alert" variant="error">
+                {refused}
+              </Text>
+            )}
+          </div>
+        )}
+      </OrganizationKeyForm>
+    </div>
   );
 }

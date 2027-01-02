@@ -188,6 +188,8 @@ export function useProjectAutomation(
     limits,
     /** Asks for automated Mates here: their dialog, at the key first where there is none. */
     addMates: () => addMates(groupId),
+    /** Asks for the key they run on, and nothing more. */
+    setKey: () => addMates(groupId, { keyOnly: true }),
     /** HQ says the reader may put a task on the Board; `undefined` while that is read. */
     mayPut,
   };

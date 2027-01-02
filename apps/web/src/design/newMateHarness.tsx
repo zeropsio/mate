@@ -16,9 +16,9 @@
  * `window.__newMateHarness.read()` answers the recipe the moment it is asked
  * to, so a press made while it was being read can be watched going through.
  *
- * *More settings*' last row turns it to automated Mates; `&automated=set` opens on them at once,
- * `&automated=missing` with the organization holding no API key for them yet (`&admin=no`: to one
- * who can't set it; `&key=none`: met through the row); `&sources=none` a project with no source of tasks yet, `five` with many,
+ * `&automated=set` opens it on automated Mates, `&automated=missing` with the organization holding
+ * no API key for them yet: a key saved there (`&refuses=key`: HQ refuses it) turns it to them
+ * (`&admin=no`: to one who can't set it); `&sources=none` a project with no source of tasks yet, `five` with many,
  * `withheld` with some refused to the viewer, `reading` while they are read, `late` named a second
  * after; `&project=<name>` names the project.
  *
@@ -28,16 +28,15 @@
  * Fixtures only. Nothing here ships — `design-newmate.html` is not
  * `index.html`, and no route imports this module.
  */
+import type { OrgAiKeysRead } from "@t3tools/client-runtime/data";
 import { newMateTint } from "@t3tools/client-runtime/zerops";
+import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
+import { automatedKeyState } from "~/zerops/automatedMate.logic";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import {
-  AddAutomatedMatesForm,
-  NoAutomatedKey,
-  type AutomatedMateChoice,
-} from "~/components/zerops/AddAutomatedMatesForm";
+import { AddAutomatedMatesForm, NoAutomatedKey } from "~/components/zerops/AddAutomatedMatesForm";
 import {
   automatedMatesTitle,
   type AutomatedSources,
@@ -57,7 +56,7 @@ const PROJECT = params.get("project") ?? "Acme Docs";
 const AUTOMATED = params.get("automated");
 const UNVERIFIED = params.get("unverified");
 /** Automated Mates: whether the organization holds their key, and whether the viewer may set it. */
-const NO_KEY = AUTOMATED === "missing" || params.get("key") === "none";
+const NO_KEY = AUTOMATED === "missing";
 const SETS_KEY = params.get("admin") !== "no";
 const SOURCES_SHOWN = params.get("sources");
 const NAMED: AutomatedSources = {
@@ -107,6 +106,7 @@ function mate(bot: string): ZeropsCandidate {
 }
 
 const MATES = [mate("Fen"), mate("Ada"), mate("Nova")];
+const REFUSED_KEY = "Nebius Token Factory didn't accept this key.";
 /** What the die rolls, in turn: never the name it was rolled from. */
 const ROLLS = ["Wren", "Milo", "Iris"];
 const TAKEN = ["Acme Docs - Fen", "Acme Docs - Ada", "Acme Docs - Nova", "Acme Docs - stage"];
@@ -147,10 +147,32 @@ const created: Array<unknown> = [];
 
 function Harness() {
   const [open, setOpen] = useState(true);
-  const [automated, setAutomated] = useState<{
-    readonly first: AutomatedMateChoice | undefined;
-    readonly turned: boolean;
-  } | null>(AUTOMATED === null ? null : { first: undefined, turned: false });
+  const [keys, setKeys] = useState<OrgAiKeysRead>({
+    keys: {
+      state: "known",
+      keys: NO_KEY ? [] : [{ provider: "nebius", set: true, setAt: "", setBy: "" }],
+      stale: false,
+    },
+    action: { kind: "idle" },
+  });
+  const noKey = automatedKeyState(keys.keys) === "missing";
+  const setKey = (provider: string) => {
+    setKeys((now) => ({ ...now, action: { kind: "working", verb: "set", provider } }));
+    setTimeout(() => {
+      setKeys((now) =>
+        params.get("refuses") === "key"
+          ? { ...now, action: { kind: "failed", verb: "set", provider, words: REFUSED_KEY } }
+          : {
+              keys: {
+                state: "known",
+                keys: [{ provider, set: true, setAt: "", setBy: "" }],
+                stale: false,
+              },
+              action: { kind: "done", verb: "set", provider },
+            },
+      );
+    }, 300);
+  };
   const [sources, setSources] = useState(SOURCES);
   useEffect(() => {
     if (SOURCES_SHOWN !== "late") return;
@@ -186,7 +208,6 @@ function Harness() {
       </div>
     );
   }
-  const back = automated?.turned === true ? () => setAutomated(null) : undefined;
   return (
     <div className="min-h-screen bg-background text-foreground">
       <ZeropsEnvironmentCreationDialog
@@ -198,18 +219,21 @@ function Harness() {
           />
         )}
         automated={
-          automated === null
+          AUTOMATED === null
             ? undefined
             : {
-                title: automatedMatesTitle(PROJECT, NO_KEY),
-                form: NO_KEY ? (
+                title: automatedMatesTitle(PROJECT, noKey),
+                at: noKey ? "key" : "mates",
+                form: noKey ? (
                   <NoAutomatedKey
-                    onBack={back}
-                    onSetKey={SETS_KEY ? () => setLanded("/settings/automation") : undefined}
+                    keys={
+                      SETS_KEY
+                        ? { provider: OPENCODE_KEY_PROVIDERS[0]!, read: keys, onSet: setKey }
+                        : undefined
+                    }
                   />
                 ) : (
                   <AddAutomatedMatesForm
-                    first={automated.first}
                     groupName={PROJECT}
                     limits={{
                       minutes: 60,
@@ -218,7 +242,6 @@ function Harness() {
                       spentThisMonthUsd: 6,
                       model: "nebius/zai-org/GLM-5.3",
                     }}
-                    onBack={back}
                     onCreate={(choice) => {
                       created.push(choice);
                       setOpen(false);
@@ -248,7 +271,6 @@ function Harness() {
         groupName={PROJECT}
         // As the app's host: Add lands on the new Mate's page, which takes the focus.
         landsElsewhere
-        onAutomated={(first) => setAutomated({ first, turned: true })}
         onCancel={() => setOpen(false)}
         onCreate={(choice) => {
           created.push(choice);

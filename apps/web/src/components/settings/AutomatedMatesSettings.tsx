@@ -6,22 +6,19 @@
  * the secret shown this once.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
-import type { OrgAiKeysRead } from "@t3tools/client-runtime/data";
 import type { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
-import { useId, useState } from "react";
+import { useState, type ComponentProps } from "react";
 
 import { KeyRoundIcon } from "lucide-react";
 
 import { Button, InlineButton } from "../ui/button";
-import { Input } from "../ui/input";
-import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
 import { aiKeyLine } from "./automatedMatesSettings.logic";
 import { settingDay } from "./automationParts";
 import { type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import { IntegrationAction, IntegrationRow } from "./IntegrationRow";
 import { AUTOMATION_ROWS } from "./settingsSearch";
-import { useOwnWrite } from "./useOwnWrite";
+import { OrganizationKeyForm } from "./OrganizationKeyForm";
 import { AppIntakeView } from "../zerops/projectAutomation/sourceForms";
 import { Text } from "~/components/ui/text";
 
@@ -58,7 +55,7 @@ export function OrganizationKeyView({
   nameOf = NOBODY_NAMED,
 }: {
   readonly provider: (typeof OPENCODE_KEY_PROVIDERS)[number];
-  readonly read: OrgAiKeysRead;
+  readonly read: ComponentProps<typeof OrganizationKeyForm>["read"];
   readonly onSet: (provider: string, value: string) => void;
   readonly onRemove: (provider: string) => void;
   readonly onAgain: () => void;
@@ -66,9 +63,6 @@ export function OrganizationKeyView({
   readonly nameOf?: NameOf;
 }) {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("");
-  const keyId = useId();
-  const own = useOwnWrite(read.action);
   const view =
     read.keys.state === "known"
       ? read.keys.keys.find((key) => key.provider === provider.id)
@@ -93,10 +87,6 @@ export function OrganizationKeyView({
     ) : (
       `Your ${provider.name} key pays for the open models automated Mates run.`
     );
-  const close = () => {
-    setEditing(false);
-    setValue("");
-  };
   return (
     <IntegrationRow
       action={
@@ -119,8 +109,7 @@ export function OrganizationKeyView({
             <IntegrationAction
               disabled={working}
               onToggle={() => {
-                if (editing) close();
-                else setEditing(true);
+                setEditing(!editing);
               }}
               open={editing}
             >
@@ -139,55 +128,34 @@ export function OrganizationKeyView({
       }
       setting={AUTOMATION_ROWS.key}
     >
-      <form
+      <OrganizationKeyForm
         className="grid gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const typed = value.trim();
-          if (typed.length === 0 || working) return;
-          own.send(close);
-          onSet(provider.id, typed);
-        }}
+        onSaved={() => setEditing(false)}
+        onSet={onSet}
+        provider={provider}
+        read={read}
       >
-        <Label htmlFor={keyId}>{provider.name} API key</Label>
-        <Input
-          aria-describedby={`${keyId}-hint`}
-          autoComplete="off"
-          autoFocus
-          id={keyId}
-          onChange={(event) => {
-            setValue(event.target.value);
-          }}
-          readOnly={working}
-          size="sm"
-          spellCheck={false}
-          type="password"
-          value={value}
-        />
-        {/* HQ hands the key to every Mate that asks: one made for Mate alone, its limit at the provider. */}
-        <Text render={<p />} variant="note" id={`${keyId}-hint`}>
-          Every Mate in the organization can use this key: make one only for Mate and set its
-          spending limit at {provider.name}.
-        </Text>
-        <div className="flex items-center gap-2">
-          <Button disabled={working || value.trim().length === 0} size="sm" type="submit">
-            Save key
-          </Button>
-          {set ? (
-            <span className="ms-auto text-caption">
-              <InlineButton
-                onClick={() => {
-                  close();
-                  onRemove(provider.id);
-                }}
-                tone="destructive"
-              >
-                Remove key
-              </InlineButton>
-            </span>
-          ) : null}
-        </div>
-      </form>
+        {(ready) => (
+          <div className="flex items-center gap-2">
+            <Button disabled={!ready} size="sm" type="submit">
+              Save key
+            </Button>
+            {set ? (
+              <span className="ms-auto text-caption">
+                <InlineButton
+                  onClick={() => {
+                    setEditing(false);
+                    onRemove(provider.id);
+                  }}
+                  tone="destructive"
+                >
+                  Remove key
+                </InlineButton>
+              </span>
+            ) : null}
+          </div>
+        )}
+      </OrganizationKeyForm>
     </IntegrationRow>
   );
 }

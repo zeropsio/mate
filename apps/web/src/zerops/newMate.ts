@@ -28,7 +28,12 @@ export type NewMateAgain =
       readonly shape: MateShapeId;
       readonly automated?: true;
     }
-  | { readonly botName?: undefined; readonly automated: true };
+  | {
+      readonly botName?: undefined;
+      readonly automated: true;
+      /** Only the key they run on is asked for: once it is set, the dialog is done. */
+      readonly keyOnly?: true | undefined;
+    };
 
 interface NewMateDialogState {
   /**
@@ -107,18 +112,19 @@ export function useAddMate(): (groupId: string) => void {
   );
 }
 
-/** Where a project's page lists its automated Mates: what an Add of them lands on. */
-export const AUTOMATED_MATES_ID = "automated-mates";
-/** Brought into sight, and not moved where they already are. */
-export const AUTOMATED_MATES_SHOWN = { block: "nearest" } as const;
-
-/** Asks for automated Mates in a project, where a schedule needs one: the same dialog, on them. */
-export function useAddAutomatedMates(): (groupId: string) => void {
+/**
+ * Asks for automated Mates in a project, where its Automation stands or a schedule needs one; with
+ * `keyOnly`, for the key they run on alone. The person stays where they are.
+ */
+export function useAddAutomatedMates(): (
+  groupId: string,
+  ask?: { readonly keyOnly: true },
+) => void {
   const ask = useNewMateDialog((state) => state.ask);
   const offer = useAddMateOffer();
   return useCallback(
-    (groupId) => {
-      if (offer(groupId).kind === "allowed") ask(groupId, { automated: true });
+    (groupId, only) => {
+      if (offer(groupId).kind === "allowed") ask(groupId, { automated: true, ...only });
     },
     [ask, offer],
   );
