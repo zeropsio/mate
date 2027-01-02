@@ -51,6 +51,8 @@ import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useCrewRunSheet } from "~/components/ask/useCrewRunSheet";
 import { useCrewTaskFrame } from "~/components/ask/useCrewTaskCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
+import { useProjectMenu } from "~/components/zerops/useProjectMenu";
+import { useMarkUnread } from "~/zerops/useMarkUnread";
 import { crewCopies, crewLeftPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
@@ -384,9 +386,10 @@ function MateCrewsCard({
  * Board (on the Board, back to the page it was opened from), the project's page (its Overview,
  * where its places stand) and a release's sheet.
  */
-function useProjectParts(groupId: string | null, here: BarHere) {
+function useProjectParts(groupId: string | null, projectName: string | null, here: BarHere) {
   const navigate = useNavigate();
   const closeBoard = useCloseBoard(groupId);
+  const projectMenu = useProjectMenu(groupId, projectName);
   const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useStandingGate(groupId ?? "");
@@ -423,6 +426,8 @@ function useProjectParts(groupId: string | null, here: BarHere) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
+    onProjectMenu: projectMenu.open,
+    projectMenu: projectMenu.menu,
     onReleaseSheet: (
       opens: Exclude<ReleaseOpens, { readonly kind: "card" }>,
       from: HTMLElement | null,
@@ -514,7 +519,7 @@ export function ProjectAppBar({
   readonly projectName: string | null;
   readonly here: BarHere;
 }) {
-  const parts = useProjectParts(groupId, here);
+  const parts = useProjectParts(groupId, projectName, here);
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
@@ -537,12 +542,14 @@ export function ProjectAppBar({
         mate={null}
         onBoard={parts.onBoard}
         onProject={parts.onProject}
+        onProjectMenu={parts.onProjectMenu}
         onReleaseSheet={parts.onReleaseSheet}
         panelMenu={null}
         project={projectName === null ? null : { name: projectName }}
         releaseCard={parts.releaseCard}
         tasks={NO_PANEL}
       />
+      {parts.projectMenu}
     </>
   );
 }
@@ -606,7 +613,7 @@ export function MateAppBar({
   const listedName = useProjectName(groupId);
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
-  const projectParts = useProjectParts(groupId, here);
+  const projectParts = useProjectParts(groupId, projectName, here);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const crews = useCrewsOfMate(environmentId);
@@ -726,6 +733,7 @@ export function MateAppBar({
     restarting: face.restarting,
   };
   const settings = useMateSettingsLocation(groupId, mate.projectId);
+  const markUnread = useMarkUnread(threadRef);
   // In a crewmate's conversation, its seat in the crew whose conversation it is.
   const crewOfConversation =
     crewmateHandle === null
@@ -950,6 +958,7 @@ export function MateAppBar({
                     },
             }}
             mateFaceSlot={openingSlot}
+            onMarkUnread={markUnread}
             onSettings={settings === null ? null : () => void navigate(settings)}
             appOnMain={
               groupId === null || mate.projectId === undefined ? null : (
@@ -962,6 +971,7 @@ export function MateAppBar({
             onMate={toMate}
             onBoard={projectParts.onBoard}
             onProject={projectParts.onProject}
+            onProjectMenu={projectParts.onProjectMenu}
             onReleaseSheet={projectParts.onReleaseSheet}
             releaseCard={projectParts.releaseCard}
             panelMenu={
@@ -977,6 +987,7 @@ export function MateAppBar({
             panelSheet={panelSheet}
             project={projectName === null ? null : { name: projectName }}
           />
+          {projectParts.projectMenu}
           {run.dialog}
         </>
       )}

@@ -343,8 +343,11 @@ function SidebarView({
   // projects screen reads too (`mateActivity.ts`), so a Mate says the same
   // thing in both places.
   const zeropsAgentActivity = useMatesActivity(true);
-  const { actionsOf: getZeropsMateActions, dialogs: zeropsMateDialogs } =
-    useSidebarMateActions(threads);
+  const {
+    actionsOf: getZeropsMateActions,
+    menuOf: getZeropsMateMenu,
+    dialogs: zeropsMateDialogs,
+  } = useSidebarMateActions(threads);
   // What a Mate's row says (`useMateRowActivity`): its attention, at rest
   // while that word is not of now.
   const zeropsRowActivity = useMateRowActivity(zeropsAgentActivity);
@@ -424,6 +427,7 @@ function SidebarView({
   // opening another Mate redraws the two rows whose state changed, not each row for a new handler.
   const zeropsRowVerbs = useStableHandlers({
     select: onZeropsSelect,
+    mateMenu: getZeropsMateMenu,
   });
   useWaitingNext({
     items: zeropsWaiting.items,
@@ -608,6 +612,7 @@ function SidebarView({
               getProjectSites={zeropsSites}
               getOwner={zeropsMateOwner}
               getMateActions={zeropsListedActions}
+              getMateMenu={zeropsRowVerbs.mateMenu}
               getBirth={getBirth}
               stoppedCreations={stoppedCreations}
               shown={zeropsShown}

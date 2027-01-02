@@ -89,6 +89,8 @@ import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
+import { SidebarRowMenus } from "./SidebarRowMenus";
+import type { ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { WorkCount } from "../ui/stops";
@@ -164,10 +166,12 @@ import {
   groupRowPress,
   heldOrder,
   projectKeyMove,
+  projectMove,
   projectRowKey,
   projectRowKind,
   sameName,
   viewerMates,
+  type OrderMove,
 } from "./SidebarProjectRow.logic";
 import { SidebarProjectFold, type ProjectFoldMotion } from "./SidebarProjectFold";
 import { ProjectCluster, type ClusterFace } from "./SidebarProjectCluster";
@@ -386,6 +390,10 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly getMateActions?:
     | ((candidate: T, activity: ZeropsAgentActivity | undefined) => SidebarMateActions | undefined)
     | undefined;
+  /** The verbs the Mate's own menu holds for the reader (`mateMenuOffers`), for its row's menu. */
+  readonly getMateMenu?:
+    | ((candidate: T) => { readonly entries: ReadonlyArray<ZeropsMenuEntry> })
+    | undefined;
   readonly getBirth?: ((birthId: string) => SharedBirthRow | undefined) | undefined;
   readonly stoppedCreations?: ReadonlyArray<StoppedCreation> | undefined;
   /**
@@ -519,6 +527,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   className,
   timestampFormat = "locale",
   getMateActions,
+  getMateMenu,
   getBirth,
   stoppedCreations = [],
   shown,
@@ -1861,6 +1870,20 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const drawnNext = next.filter((id) => drawn.has(id));
     reorder.announce(movedAnnouncement(name, drawnNext.indexOf(groupId) + 1, drawnNext.length));
   };
+  /** Moves a project one place, as its row's keys and its menu do, and puts the focus back on it. */
+  const applyMove = (groupId: string, move: OrderMove) => {
+    projectOrder.choose(move.order, move.customOrder);
+    const name = groups.find(({ group }) => group.groupId === groupId)?.group.name;
+    if (name !== undefined) announceMove(name, groupId, move.customOrder);
+    // The project moves in the DOM, and a moved node can drop its focus.
+    requestAnimationFrame(() => {
+      focusProjectRow(groupId);
+    });
+  };
+  const moveBy = (groupId: string, by: -1 | 1) => {
+    const move = projectMove({ drawn: onScreen, order: projectOrderNow }, groupId, by);
+    return move === undefined ? undefined : () => applyMove(groupId, move);
+  };
   const moveProject = (groupId: string, before: string | null, name: string) => {
     if (before !== null && !onScreen.includes(before)) return;
     const next = movedBefore(projectOrderNow, groupId, before);
@@ -1993,76 +2016,92 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   };
 
   return (
-    <nav
-      aria-label="Mates"
-      // Its own stacking context, so the selected band stands behind every
-      // row.
-      className={cn("@container/menu relative isolate flex flex-col gap-1.5", className)}
-      data-zerops-surface="sidebar-environments"
-      onPointerEnter={holdOrder.hold}
-      onPointerLeave={holdOrder.release}
-      onKeyDown={(event) => {
-        if (!(event.target instanceof HTMLElement)) return;
-        const row = event.target;
-        if (!row.hasAttribute("data-zerops-row")) return;
-        const groupId = row.closest<HTMLElement>("[data-zerops-project-row]")?.dataset
-          .zeropsProjectRow;
-        if (groupId === undefined) return;
-        const group = groups.find(({ group }) => group.groupId === groupId)?.group;
-        const move = projectKeyMove(event, { drawn: onScreen, order: projectOrderNow }, groupId);
-        if (group === undefined || move === undefined) return;
-        event.preventDefault();
-        projectOrder.choose(move.order, move.customOrder);
-        announceMove(group.name, groupId, move.customOrder);
-        // The project moves in the DOM, and a moved node can drop its focus.
-        requestAnimationFrame(() => {
-          focusProjectRow(groupId);
-        });
+    <SidebarRowMenus
+      mateOf={(projectId) => {
+        const item = mateByProject.get(projectId);
+        if (item === undefined) return undefined;
+        const activity = getActivity?.(item);
+        return {
+          projectId,
+          name: rowName(mateFacts, projectId),
+          unread: activity?.unread === true,
+          toggleUnread: getMateActions?.(item, activity)?.toggleUnread,
+          entries: getMateMenu?.(item).entries ?? [],
+        };
       }}
-      ref={treeRef}
+      // As a drag: only in *Custom*. In another order a move would quietly end that order.
+      movesOf={(groupId) =>
+        projectOrder.order === "custom"
+          ? { up: moveBy(groupId, -1), down: moveBy(groupId, 1) }
+          : undefined
+      }
+      projectName={(groupId) => groups.find(({ group }) => group.groupId === groupId)?.group.name}
     >
-      {structureView.updateRequired ? (
-        <div className="px-4 pb-3 text-caption text-sidebar-muted-foreground" role="status">
-          {hqDisagreesOn("this menu")}
-        </div>
-      ) : null}
-      <KeptGitQuestions />
-      <SidebarSelectedBand current={bandKey} />
-      {/* Every project, one list: none folds behind "N other projects" (the owner, 2026-10-11). */}
-      {groupSections}
-      {ungroupedSection}
-      {/* What the list leaves out, each on the same quiet line under it, set apart from the
-          Mates as one group: the Mates *Mine* hides, then the projects only Platform holds. */}
-      {(hiddenMates === 0 || onShowEveryone === undefined) && platformSection === null ? null : (
-        <div className="mt-6 flex flex-col" data-zerops-surface="sidebar-left-out">
-          {hiddenMates === 0 || onShowEveryone === undefined ? null : (
-            <SidebarLeftOutRow
-              data-zerops-surface="sidebar-show-everyone"
-              icon={<UsersIcon aria-hidden="true" />}
-              onClick={onShowEveryone}
-            >
-              {`${String(hiddenMates)} more from your team`}
-            </SidebarLeftOutRow>
-          )}
-          {platformSection}
-        </div>
-      )}
+      <nav
+        aria-label="Mates"
+        // Its own stacking context, so the selected band stands behind every
+        // row.
+        className={cn("@container/menu relative isolate flex flex-col gap-1.5", className)}
+        data-zerops-surface="sidebar-environments"
+        onPointerEnter={holdOrder.hold}
+        onPointerLeave={holdOrder.release}
+        onKeyDown={(event) => {
+          if (!(event.target instanceof HTMLElement)) return;
+          const row = event.target;
+          if (!row.hasAttribute("data-zerops-row")) return;
+          const groupId = row.closest<HTMLElement>("[data-zerops-project-row]")?.dataset
+            .zeropsProjectRow;
+          if (groupId === undefined) return;
+          const move = projectKeyMove(event, { drawn: onScreen, order: projectOrderNow }, groupId);
+          if (move === undefined) return;
+          event.preventDefault();
+          applyMove(groupId, move);
+        }}
+        ref={treeRef}
+      >
+        {structureView.updateRequired ? (
+          <div className="px-4 pb-3 text-caption text-sidebar-muted-foreground" role="status">
+            {hqDisagreesOn("this menu")}
+          </div>
+        ) : null}
+        <KeptGitQuestions />
+        <SidebarSelectedBand current={bandKey} />
+        {/* Every project, one list: none folds behind "N other projects" (the owner, 2026-10-11). */}
+        {groupSections}
+        {ungroupedSection}
+        {/* What the list leaves out, each on the same quiet line under it, set apart from the
+            Mates as one group: the Mates *Mine* hides, then the projects only Platform holds. */}
+        {(hiddenMates === 0 || onShowEveryone === undefined) && platformSection === null ? null : (
+          <div className="mt-6 flex flex-col" data-zerops-surface="sidebar-left-out">
+            {hiddenMates === 0 || onShowEveryone === undefined ? null : (
+              <SidebarLeftOutRow
+                data-zerops-surface="sidebar-show-everyone"
+                icon={<UsersIcon aria-hidden="true" />}
+                onClick={onShowEveryone}
+              >
+                {`${String(hiddenMates)} more from your team`}
+              </SidebarLeftOutRow>
+            )}
+            {platformSection}
+          </div>
+        )}
 
-      {/* Rows already held, and the listing not all read: they may not be all
-          the Mates there are, so the notice stays under them (§3.4). */}
-      {notice === null ? null : (
-        <ListingNotice className="mt-6" notice={notice} onAct={onNoticeAct} />
-      )}
-      {slack === 0 ? null : (
-        <div
-          aria-hidden="true"
-          className="shrink-0"
-          data-zerops-surface="sidebar-fold-slack"
-          style={{ height: slack }}
-        />
-      )}
-      {reorder.overlay}
-    </nav>
+        {/* Rows already held, and the listing not all read: they may not be all
+            the Mates there are, so the notice stays under them (§3.4). */}
+        {notice === null ? null : (
+          <ListingNotice className="mt-6" notice={notice} onAct={onNoticeAct} />
+        )}
+        {slack === 0 ? null : (
+          <div
+            aria-hidden="true"
+            className="shrink-0"
+            data-zerops-surface="sidebar-fold-slack"
+            style={{ height: slack }}
+          />
+        )}
+        {reorder.overlay}
+      </nav>
+    </SidebarRowMenus>
   );
 }
 

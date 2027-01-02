@@ -52,7 +52,7 @@ export function buildThreadActionMenuItems(
           {
             id: "mark-unread" as const,
             label: "Mark unread",
-            icon: "mail-open",
+            icon: "mail",
             separatorBefore: true,
           },
         ]),

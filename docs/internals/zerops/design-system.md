@@ -765,6 +765,11 @@ shows the change the moment it lands.
   service, why and the one step (`servicesNotBuiltBannerItem`). Both go when the service runs or is deleted. A Mate's own press opens that Mate's settings, for one Mate
   and in a group. A row keeps its marks (a Mate's settings, its project's page) as drawn for a group
   and for one Mate, on its title line.
+- **A right press** on a Mate's or a project's row opens its everyday acts where it was pressed, and on the app
+  bar's project the same project's acts (`ProjectMenuItems`). It is a shortcut, never the only way: every act in it
+  also stands where a person sees it, what cannot be done now is left out, and what stops, restarts or deletes is
+  not in it. Production leads a project's: one app says its address and opens, several open as Open's list. On the
+  row of a project's only Mate the project's come first, as its title does, and one line parts them from the Mate's.
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and
   headers and no figure repeated.
 

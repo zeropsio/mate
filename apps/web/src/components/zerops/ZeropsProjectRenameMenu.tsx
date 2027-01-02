@@ -1,5 +1,5 @@
 import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 import { useProjectPress } from "~/zerops/useHqOffers";
@@ -13,6 +13,27 @@ const ZeropsRenameProjectDialog = appLazy(() =>
   })),
 );
 
+/** A project's rename form, asked for by the project's id; who asks mounts `dialog`. */
+export function useProjectRename(): {
+  readonly rename: (groupId: string) => void;
+  readonly dialog: ReactNode;
+} {
+  const [groupId, setGroupId] = useState<string | null>(null);
+  return {
+    rename: setGroupId,
+    dialog:
+      groupId === null ? null : (
+        <Suspense fallback={null}>
+          <ZeropsRenameProjectDialog
+            groupId={groupId}
+            key={`rename-group:${groupId}`}
+            onClose={() => setGroupId(null)}
+          />
+        </Suspense>
+      ),
+  };
+}
+
 /** The project's rename and form, shared by its row and its detail. */
 export function ZeropsProjectRenameMenu({
   group,
@@ -21,20 +42,20 @@ export function ZeropsProjectRenameMenu({
   readonly group: Pick<CanonicalGroup, "groupId" | "name">;
   readonly actions?: ReadonlyArray<ZeropsMenuEntry>;
 }) {
-  const rename = useProjectPress(group.groupId, "app_rename");
-  const [renaming, setRenaming] = useState(false);
+  const press = useProjectPress(group.groupId, "app_rename");
+  const { rename, dialog } = useProjectRename();
   return (
     <>
       <ZeropsProjectMenu
         actions={[
-          ...(rename.kind !== "absent"
+          ...(press.kind !== "absent"
             ? [
                 {
                   id: "rename-group",
                   label: "Rename project",
-                  disabled: rename.kind === "held",
-                  ...(rename.kind === "held" ? { why: rename.why } : {}),
-                  onSelect: () => setRenaming(true),
+                  disabled: press.kind === "held",
+                  ...(press.kind === "held" ? { why: press.why } : {}),
+                  onSelect: () => rename(group.groupId),
                 },
               ]
             : []),
@@ -42,15 +63,7 @@ export function ZeropsProjectRenameMenu({
         ]}
         label={`More for ${group.name}`}
       />
-      {renaming ? (
-        <Suspense fallback={null}>
-          <ZeropsRenameProjectDialog
-            groupId={group.groupId}
-            key={`rename-group:${group.groupId}`}
-            onClose={() => setRenaming(false)}
-          />
-        </Suspense>
-      ) : null}
+      {dialog}
     </>
   );
 }

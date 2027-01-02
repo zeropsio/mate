@@ -1034,6 +1034,9 @@ export const MATE_BAR_WORDS = {
   rollingBackTo: (tag: string) => `Rolling back to ${tag}`,
   rolledBackTo: (tag: string) => `Rolled back to ${tag}`,
   settings: (mateName: string) => `${mateName}'s settings`,
+  /** Its last answer counts as unread again, in the bar's menu and its row's. */
+  markUnread: "Mark unread",
+  markRead: "Mark read",
   mateMenu: (mateName: string) => `${mateName}'s menu`,
   sidePanel: "Side panel",
   back: (mateName: string) => `Back to ${mateName}`,

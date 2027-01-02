@@ -29,6 +29,7 @@ import {
   ChevronDownIcon,
   FolderIcon,
   GlobeIcon,
+  MailIcon,
   RocketIcon,
   SettingsIcon,
   SquareKanbanIcon,
@@ -41,6 +42,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type MouseEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -131,6 +133,8 @@ export interface AppBarViewProps {
   readonly tasks: TasksPanelContent;
   /** The Mate's settings; `null` where its project's Mates do not list it. */
   readonly onSettings?: (() => void) | null | undefined;
+  /** Marks its last answer unread; `null` where it has answered nothing yet. */
+  readonly onMarkUnread?: (() => void) | null | undefined;
   /**
    * The Mate's app on main as its card's pop draws it (`MateMainPreviewPop`): its menu's second
    * level, on a phone whole in its sheet; `null` where the Mate stands in no project.
@@ -150,6 +154,8 @@ export interface AppBarViewProps {
   readonly onBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
+  /** A right press on the project: its acts, as its row in the left menu lists them. */
+  readonly onProjectMenu?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
   readonly releaseCard: ((shown: ReleaseCardShown) => ReactNode) | null;
   /** Opens what has a sheet of its own (a roll back, a first Put live), from its press. */
@@ -317,6 +323,7 @@ function MatePlaceMenu({
   open,
   openMain = false,
   onSettings,
+  onMarkUnread,
   appOnMain,
   panelMenu,
   panelSheet,
@@ -326,10 +333,15 @@ function MatePlaceMenu({
   readonly open: boolean;
   /** Its app on main stands open too, on the first frame (the menu's second level). */
   readonly openMain?: boolean;
-} & Pick<AppBarViewProps, "onSettings" | "appOnMain" | "panelMenu" | "panelSheet">) {
+} & Pick<
+  AppBarViewProps,
+  "onSettings" | "onMarkUnread" | "appOnMain" | "panelMenu" | "panelSheet"
+>) {
   const settings = onSettings ?? null;
+  const markUnread = onMarkUnread ?? null;
   const main = appOnMain ?? null;
-  const own = settings !== null || main !== null;
+  const first = settings !== null || markUnread !== null;
+  const own = first || main !== null;
   return (
     <PlaceMenu
       label={own || panelMenu !== null ? MATE_BAR_WORDS.mateMenu(mate.name) : mate.name}
@@ -346,9 +358,13 @@ function MatePlaceMenu({
                     {MATE_BAR_WORDS.settings(mate.name)}
                   </MenuItem>
                 )}
-                {settings === null || (main === null && panelMenu === null) ? null : (
-                  <MenuSeparator />
+                {markUnread === null ? null : (
+                  <MenuItem density="roomy" onClick={markUnread}>
+                    <MailIcon />
+                    {MATE_BAR_WORDS.markUnread}
+                  </MenuItem>
                 )}
+                {!first || (main === null && panelMenu === null) ? null : <MenuSeparator />}
                 {main === null ? null : (
                   <MenuSub defaultOpen={openMain}>
                     <MenuSubTrigger density="roomy">
@@ -385,6 +401,19 @@ function MatePlaceMenu({
                     render={<button type="button" />}
                     size="touch"
                     title={MATE_BAR_WORDS.settings(mate.name)}
+                  />
+                )}
+                {markUnread === null ? null : (
+                  <Row
+                    lead={<MailIcon />}
+                    onClick={() => {
+                      close();
+                      markUnread();
+                    }}
+                    pressable
+                    render={<button type="button" />}
+                    size="touch"
+                    title={MATE_BAR_WORDS.markUnread}
                   />
                 )}
                 {main === null ? null : (
@@ -550,12 +579,14 @@ export function AppBarView({
   notBuilt = null,
   tasks,
   onSettings = null,
+  onMarkUnread = null,
   appOnMain = null,
   crewPopover,
   panelMenu,
   panelSheet,
   onBoard,
   onProject,
+  onProjectMenu,
   releaseCard,
   onReleaseSheet,
   onMate,
@@ -756,6 +787,7 @@ export function AppBarView({
                     )
               }
               onClick={onProject}
+              onContextMenu={onProjectMenu}
               shape="round"
               variant="bare"
             >
@@ -796,6 +828,7 @@ export function AppBarView({
               appOnMain={appOnMain}
               mate={mate}
               onSettings={onSettings}
+              onMarkUnread={onMarkUnread}
               open={open === "mate" || open === "appOnMain"}
               openMain={open === "appOnMain"}
               panelMenu={panelMenu}

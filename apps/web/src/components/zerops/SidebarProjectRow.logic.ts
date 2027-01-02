@@ -156,12 +156,51 @@ export function projectRowKey(input: {
   }
 }
 
+/** The projects a move counts among. */
+interface MovedAmong {
+  /** The projects the menu draws, in its order. */
+  readonly drawn: ReadonlyArray<string>;
+  /** Every project in the menu's order, the drawn ones among them. */
+  readonly order: ReadonlyArray<string>;
+}
+
+/** The project order as the person's own, *Custom*. */
+export interface OrderMove {
+  readonly order: "custom";
+  readonly customOrder: ReadonlyArray<string>;
+}
+
+/**
+ * A project moved one place up (`-1`) or down (`1`) among the projects `drawn`, which makes the
+ * order *Custom*, written from the whole `order`, so the projects the scope leaves out keep their
+ * places; a move past either end is none.
+ */
+export function projectMove(
+  projects: MovedAmong,
+  groupId: string,
+  by: -1 | 1,
+): OrderMove | undefined {
+  const { drawn, order } = projects;
+  const at = drawn.indexOf(groupId);
+  if (at === -1) return undefined;
+  // What it lands in front of: the drawn neighbour above, or whatever follows the drawn neighbour
+  // below (`null`: last).
+  let before: string | null;
+  if (by === -1) {
+    if (at === 0) return undefined;
+    before = drawn[at - 1] ?? null;
+  } else {
+    const below = drawn[at + 1];
+    if (below === undefined) return undefined;
+    before = order[order.indexOf(below) + 1] ?? null;
+  }
+  return { order: "custom", customOrder: movedBefore(order, groupId, before) };
+}
+
 /**
  * What a key on a project's row does to the project order: Alt+Shift+↑ or ↓ moves it one place
- * among the projects `drawn` and makes the order *Custom*, written from the whole `order`, so the
- * projects the scope leaves out keep their places; any other key, or a move past either end,
- * leaves the order as it is. Plain ⌥↓ stays the walk to the next Mate that waits (`waitingNextKey`), on
- * a project's row too.
+ * (`projectMove`); any other key leaves the order as it is. Plain ⌥↓ stays the walk to the next Mate
+ * that waits (`waitingNextKey`), on a project's row too.
  */
 export function projectKeyMove(
   event: {
@@ -171,30 +210,13 @@ export function projectKeyMove(
     readonly metaKey: boolean;
     readonly shiftKey: boolean;
   },
-  projects: {
-    /** The projects the menu draws, in its order. */
-    readonly drawn: ReadonlyArray<string>;
-    /** Every project in the menu's order, the drawn ones among them. */
-    readonly order: ReadonlyArray<string>;
-  },
+  projects: MovedAmong,
   groupId: string,
-): { readonly order: "custom"; readonly customOrder: ReadonlyArray<string> } | undefined {
+): OrderMove | undefined {
   if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return undefined;
-  const { drawn, order } = projects;
-  const at = drawn.indexOf(groupId);
-  if (at === -1) return undefined;
-  // What it lands in front of: the drawn neighbour above, or whatever follows the drawn neighbour
-  // below (`null`: last).
-  let before: string | null;
-  if (event.key === "ArrowUp") {
-    if (at === 0) return undefined;
-    before = drawn[at - 1] ?? null;
-  } else if (event.key === "ArrowDown") {
-    const below = drawn[at + 1];
-    if (below === undefined) return undefined;
-    before = order[order.indexOf(below) + 1] ?? null;
-  } else return undefined;
-  return { order: "custom", customOrder: movedBefore(order, groupId, before) };
+  if (event.key === "ArrowUp") return projectMove(projects, groupId, -1);
+  if (event.key === "ArrowDown") return projectMove(projects, groupId, 1);
+  return undefined;
 }
 
 /** A Mate named as its project: "Project · Mate" would say one name twice, so it says it once. */

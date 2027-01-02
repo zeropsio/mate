@@ -2,7 +2,8 @@
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
+import { createPortal } from "react-dom";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
@@ -118,6 +119,82 @@ function MenuPopup({
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPortal>
+  );
+}
+
+/** A point of the window, as a pointer's event gives it. */
+export interface MenuPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * A menu a right press opens, with no press of its own: at the pointer on something large (a row),
+ * under what was pressed where no point is given, so a small name stays read. `within` is what was
+ * pressed: the menu's unseen trigger stands in it, so it reads as the one whose menu is open
+ * (`data-popup-open`). The page under it stays live: a press elsewhere closes it, and a right press
+ * elsewhere opens that one's.
+ */
+function RightPressMenu({
+  at,
+  within,
+  label,
+  onClose,
+  finalFocus,
+  children,
+}: {
+  at?: MenuPoint | undefined;
+  within: HTMLElement;
+  /** What the menu is of, as a screen reader hears it. */
+  label: string;
+  onClose: () => void;
+  finalFocus: () => HTMLElement | null;
+  children: React.ReactNode;
+}) {
+  const anchor = React.useMemo(
+    () =>
+      at === undefined
+        ? within
+        : { getBoundingClientRect: () => DOMRect.fromRect({ x: at.x, y: at.y }) },
+    [at, within],
+  );
+  return (
+    <Menu
+      modal={false}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      open
+    >
+      {createPortal(
+        <MenuTrigger
+          nativeButton={false}
+          render={
+            <span
+              aria-hidden
+              className="pointer-events-none absolute size-0 overflow-hidden"
+              tabIndex={-1}
+            />
+          }
+        />,
+        within,
+      )}
+      <MenuPopup
+        align="start"
+        anchor={anchor}
+        aria-label={label}
+        finalFocus={finalFocus}
+        // A right press on the menu itself is no press on the page beneath it.
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        sideOffset={at === undefined ? 8 : 2}
+        width="fit"
+      >
+        {children}
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -513,6 +590,7 @@ export {
   MenuTrigger as DropdownMenuTrigger,
   MenuPopup,
   MenuPopup as DropdownMenuContent,
+  RightPressMenu,
   MenuGroup,
   MenuGroup as DropdownMenuGroup,
   MenuItem,

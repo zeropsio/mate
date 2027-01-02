@@ -100,8 +100,8 @@ function createCompletedAtReader(): (
 }
 
 /**
- * Each Mate row's quick presses (`actionsOf`), and the dialogs its operation's End opens, which the
- * sidebar mounts once.
+ * Each Mate row's quick presses (`actionsOf`), the verbs its menu picks from (`menuOf`), and the
+ * dialogs they open, which the sidebar mounts once.
  */
 export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
@@ -176,5 +176,5 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
       targets,
     ],
   );
-  return { actionsOf, dialogs: mateActions.dialogs };
+  return { actionsOf, menuOf: actionsFor, dialogs: mateActions.dialogs };
 }
