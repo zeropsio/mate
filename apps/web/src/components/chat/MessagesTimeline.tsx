@@ -30,6 +30,7 @@ const EMPTY_NOTICES: ReadonlyArray<ConversationNotice> = [];
 const NOOP_QUEUED_MESSAGE_ACTION = (_id: string) => {};
 const EMPTY_ORIGIN_ASKS: ReadonlyArray<OriginAskPlace> = [];
 const EMPTY_MIRROR_ASKS: ReadonlyArray<MirrorAskPlace> = [];
+const EMPTY_GITHUB_SEND_ASKS: ReadonlyArray<GithubSendAskPlace> = [];
 const EMPTY_BOARD_ASKS: ReadonlyArray<BoardAskPlace> = [];
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import type { TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
@@ -147,6 +148,7 @@ import {
 import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
+import type { GithubSendAskPlace } from "../zerops/githubSend/githubSendAsk.logic";
 import type { MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
 import type { SendAgainFrom, SendAgainPress } from "../ChatView.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
@@ -232,6 +234,8 @@ interface MessagesTimelineProps {
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub (`mirrorAskPlaces`). */
   mirrorAsks?: ReadonlyArray<MirrorAskPlace>;
+  /** The changes the engine asked the person to send to GitHub once (`githubSendAskPlaces`). */
+  githubSendAsks?: ReadonlyArray<GithubSendAskPlace>;
   startAsks?: ReadonlyArray<StartAskPlace>;
   startAsk?: import("./timelineContext").StartAskReading;
   /** The work the engine proposed for the Board (`boardAskPlaces`). */
@@ -404,6 +408,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   compactingSince = null,
   originAsks = EMPTY_ORIGIN_ASKS,
   mirrorAsks = EMPTY_MIRROR_ASKS,
+  githubSendAsks = EMPTY_GITHUB_SEND_ASKS,
   startAsks,
   startAsk,
   boardAsks = EMPTY_BOARD_ASKS,
@@ -627,6 +632,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         isCompacting,
         originAsks,
         mirrorAsks,
+        githubSendAsks,
         startAsks,
         boardAsks,
         draftlessWork,
@@ -645,6 +651,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       liveLines,
       originAsks,
       mirrorAsks,
+      githubSendAsks,
       startAsks,
       boardAsks,
       isCompacting,

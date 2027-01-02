@@ -120,6 +120,7 @@ function rowInset(row: TimelineRow): string {
     row.kind === "vault-request" ||
     row.kind === "origin-request" ||
     row.kind === "mirror-request" ||
+    row.kind === "github-send-request" ||
     row.kind === "start-request" ||
     row.kind === "board-request" ||
     row.kind === "proposal" ||
@@ -516,6 +517,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "vault-request" ||
       row.kind === "origin-request" ||
       row.kind === "mirror-request" ||
+      row.kind === "github-send-request" ||
       row.kind === "start-request" ||
       row.kind === "board-request" ||
       row.kind === "proposal" ? (

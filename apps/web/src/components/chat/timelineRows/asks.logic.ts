@@ -1,6 +1,7 @@
 import { proposalIsOffer, sentToName } from "@t3tools/client-runtime/zerops/model";
 import type { TimelineEntry } from "../../../session-logic";
 import { boardAskRowId } from "../../zerops/board/boardAsk.logic";
+import { githubSendAskRowId } from "../../zerops/githubSend/githubSendAsk.logic";
 import { mirrorAskRowId } from "../../zerops/mirror/mirrorAsk.logic";
 import { vaultAskOf } from "../../zerops/vault/vaultRequest.logic";
 import type { ConversationTurn } from "../conversation.logic";
@@ -15,7 +16,10 @@ export function turnAsks(
   turn: ConversationTurn,
   items: ReadonlyArray<RecordItem>,
   atWork: boolean,
-  input: Pick<TimelineRowsInput, "originAsks" | "mirrorAsks" | "startAsks" | "boardAsks">,
+  input: Pick<
+    TimelineRowsInput,
+    "originAsks" | "mirrorAsks" | "githubSendAsks" | "startAsks" | "boardAsks"
+  >,
   { briefTasks, crewRefusals, askHeads }: TaskBriefs,
 ): ReadonlyArray<AskRow> {
   const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
@@ -60,6 +64,15 @@ export function turnAsks(
     asks.push({
       kind: "mirror-request",
       id: mirrorAskRowId(ask.requestId),
+      createdAt: ask.createdAt,
+      requestId: ask.requestId,
+    });
+  }
+  for (const ask of input.githubSendAsks ?? []) {
+    if (!turnIds.has(ask.turnId)) continue;
+    asks.push({
+      kind: "github-send-request",
+      id: githubSendAskRowId(ask.requestId),
       createdAt: ask.createdAt,
       requestId: ask.requestId,
     });

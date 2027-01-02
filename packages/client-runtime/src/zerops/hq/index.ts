@@ -78,6 +78,7 @@ export {
   artifactRefusalWords,
   birthRefusalWords,
   couldntRead,
+  githubSendRefusalWords,
   halfMergedWords,
   HQ_NOT_OPEN,
   hqMergeOfferWords,

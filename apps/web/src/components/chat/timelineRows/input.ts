@@ -8,6 +8,7 @@ import type { TimelineEntry } from "../../../session-logic";
 import type { ZeropsMateIdentity } from "../../../zerops/mateIdentities";
 import type { StartAskPlace } from "../../ask/startAsk.logic";
 import type { BoardAskPlace } from "../../zerops/board/boardAsk.logic";
+import type { GithubSendAskPlace } from "../../zerops/githubSend/githubSendAsk.logic";
 import type { MirrorAskPlace } from "../../zerops/mirror/mirrorAsk.logic";
 import type { OriginAskPlace } from "../../zerops/origin/originAsk.logic";
 import type { ThreadEndNotice } from "../threadErrorNotice.logic";
@@ -88,6 +89,8 @@ export interface TimelineRowsInput {
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub, by run card. */
   mirrorAsks?: ReadonlyArray<MirrorAskPlace>;
+  /** The changes the engine asked the person to send to GitHub once, by run card. */
+  githubSendAsks?: ReadonlyArray<GithubSendAskPlace>;
   startAsks?: ReadonlyArray<StartAskPlace> | undefined;
   /** The work the engine proposed for the Board, by run card. */
   boardAsks?: ReadonlyArray<BoardAskPlace>;

@@ -5,6 +5,7 @@
  */
 import {
   BOARD_ASK_ACTIVITY_KIND,
+  GITHUB_SEND_ASK_ACTIVITY_KIND,
   MIRROR_ASK_ACTIVITY_KIND,
   ORIGIN_ASK_ACTIVITY_KIND,
   START_ASK_ACTIVITY_KIND,
@@ -21,6 +22,7 @@ import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 const CARD_KINDS = {
   [ORIGIN_ASK_ACTIVITY_KIND]: "origin",
   [MIRROR_ASK_ACTIVITY_KIND]: "mirror",
+  [GITHUB_SEND_ASK_ACTIVITY_KIND]: "github-send",
   [BOARD_ASK_ACTIVITY_KIND]: "board",
   [VAULT_ASK_ACTIVITY_KIND]: "vault",
   [START_ASK_ACTIVITY_KIND]: "start",

@@ -532,8 +532,16 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 ## 4. Asks
 
 An ask is one thing a Mate needs from a person: approve a prepared change, provide a value only
-they have, connect a sign-in, reveal what the agent cannot see, or choose. A composite ask is
-numbered steps of these. Every ask is the same card, in two densities, both compact.
+they have, connect a sign-in, reveal what the agent cannot see, send one change to GitHub once, or
+choose. A composite ask is numbered steps of these. Every ask is the same card, in two densities,
+both compact.
+
+- **Send to GitHub**: one change's files as one new commit HQ makes (never the change's own
+  history), pushed to a branch of a GitHub repository the person picks with the connect picker's
+  own account and repository choice, with one pull request opened from it. Its one quiet line says
+  it: "Goes out as one commit. Nothing stays connected." It never offers
+  to create a repository or a token; once the change moved on it offers no press, and its Mate asks
+  again. Done, it links "Pull request #n on GitHub".
 
 - **Anatomy**: its kind and where it acts (This Mate, Stage, Production, Project or
   Organization, then the service), a title on one line that is a verb and its subject and says

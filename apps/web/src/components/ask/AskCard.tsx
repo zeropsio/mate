@@ -140,6 +140,7 @@ const ASK_KINDS: Readonly<
 > = {
   vault: { words: "Vault value", icon: KeyRoundIcon },
   mirror: { words: "GitHub", icon: GitHubIcon },
+  "github-send": { words: "Send to GitHub", icon: GitHubIcon },
   origin: { words: "Where the code lives", icon: FolderGit2Icon },
   board: { words: "For the Board", icon: SquareKanbanIcon },
   start: { words: "Starting point", icon: GitBranchIcon },

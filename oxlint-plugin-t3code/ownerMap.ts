@@ -3940,6 +3940,40 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`originBringing`, `originLeft` and `originNotBrought` from `components/zerops/origin/originAsk.logic.ts`",
   },
   {
+    // One change sent to GitHub once: the engine's ask, HQ's send of it, this person's right and
+    // press, and where its card stands. The card, its container, the conversation's watch and the
+    // timeline draw these answers and decide nothing of their own.
+    concept: "where a send of a change to GitHub stands, as its card says it",
+    owner: [
+      `${WEB}/components/zerops/githubSend/githubSendAsk.logic.ts`,
+      `${WEB}/components/zerops/githubSend/githubSendAnswers.ts`,
+      `${WEB}/components/zerops/githubSend/useGithubSendAsk.ts`,
+    ],
+    answer: [
+      "useGithubSendAsk",
+      "useGithubSendAskRecord",
+      "useGithubSendOpen",
+      "useGithubSendsDone",
+      "GithubSendAskWhere",
+      "githubSendAskState",
+      "GithubSendCard",
+      "GithubSendAskPlace",
+      "githubSendAskPlaces",
+      "githubSendAskPlacesKey",
+      "githubSendAskRowId",
+      "isGithubSendAskActivity",
+      "githubSendAskTitle",
+      "sentPullRequestWords",
+      "OPEN_PULL_REQUEST",
+      "GITHUB_SEND_ONCE",
+      "GITHUB_SEND_HELD",
+      "sendRepositories",
+      "sendOpeningAccount",
+    ],
+    derive: [],
+    read: "`useGithubSendAsk` from `components/zerops/githubSend/useGithubSendAsk.ts`",
+  },
+  {
     concept: "why a connected repository's mirror stands still, as the connect card says it",
     owner: [`${WEB}/components/zerops/mirror/mirrorAsk.logic.ts`],
     answer: ["mirrorStopped", "mirrorCopy", "mirrorAskAnswer"],

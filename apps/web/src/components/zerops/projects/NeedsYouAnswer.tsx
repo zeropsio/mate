@@ -33,6 +33,7 @@ import { Failure } from "../../ui/failure";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardAskCardContainer } from "../board/BoardAskCardContainer";
+import { GithubSendAskCardContainer } from "../githubSend/GithubSendAskCardContainer";
 import { MirrorAskCardContainer } from "../mirror/MirrorAskCardContainer";
 import { OriginAskCardContainer } from "../origin/OriginAskCardContainer";
 import { VaultAskHome } from "../vault/VaultAskContainer";
@@ -110,6 +111,8 @@ function AskAnswer({
       return <OriginAskCardContainer {...place} requestIds={[requestId]} />;
     case "mirror":
       return <MirrorAskCardContainer {...place} requestId={requestId} />;
+    case "github-send":
+      return <GithubSendAskCardContainer {...place} requestId={requestId} />;
     case "board":
       return <BoardAskCardContainer {...place} crewCard={false} requestId={requestId} />;
     case "vault":

@@ -228,6 +228,11 @@ import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.l
 import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic";
 import { useComposerBoardTask } from "~/zerops/useComposerTask";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
+import { GithubSendAskWatch } from "./zerops/githubSend/GithubSendAskWatch";
+import {
+  githubSendAskPlaces,
+  githubSendAskPlacesKey,
+} from "./zerops/githubSend/githubSendAsk.logic";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
 import { mateAsker } from "./zerops/SidebarMateRow.logic";
@@ -1617,6 +1622,11 @@ function ConversationView(props: ChatViewProps) {
   const originAsks = useMemo(() => originAskPlaces(originAskKey), [originAskKey]);
   const mirrorAskKey = useMemo(() => mirrorAskPlacesKey(threadActivities), [threadActivities]);
   const mirrorAsks = useMemo(() => mirrorAskPlaces(mirrorAskKey), [mirrorAskKey]);
+  const githubSendAskKey = useMemo(
+    () => githubSendAskPlacesKey(threadActivities),
+    [threadActivities],
+  );
+  const githubSendAsks = useMemo(() => githubSendAskPlaces(githubSendAskKey), [githubSendAskKey]);
   const startAskKey = useMemo(() => startAskPlacesKey(threadActivities), [threadActivities]);
   const startAsks = useMemo(() => startAskPlaces(startAskKey), [startAskKey]);
   const boardAskKey = useMemo(() => boardAskPlacesKey(threadActivities), [threadActivities]);
@@ -6352,6 +6362,10 @@ function ConversationView(props: ChatViewProps) {
             <MirrorAskWatch
               threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
             />
+            {/* Its open asks to send a change to GitHub, drawn or not. */}
+            <GithubSendAskWatch
+              threadRef={!watching && routeKind === "server" ? routeThreadRef : null}
+            />
             <OpenMateProvider>
               <OpenDraftHolderProvider>
                 <DesignBesideContext value={designBesidePath}>
@@ -6381,6 +6395,7 @@ function ConversationView(props: ChatViewProps) {
                         compactingSince,
                         originAsks,
                         mirrorAsks,
+                        githubSendAsks,
                         startAsks,
                         startAsk: startReading,
                         boardAsks,

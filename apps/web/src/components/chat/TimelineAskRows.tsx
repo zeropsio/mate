@@ -5,6 +5,7 @@ import { StartAsk } from "../ask/StartAsk";
 import { TimelineRowCtx } from "./timelineContext";
 import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import { ProposalCardContainer } from "../zerops/proposal/ProposalCardContainer";
+import { GithubSendAskCardContainer } from "../zerops/githubSend/GithubSendAskCardContainer";
 import { MirrorAskCardContainer } from "../zerops/mirror/MirrorAskCardContainer";
 import { CrewNotTakenLine } from "../zerops/crew/CrewNotTakenLine";
 import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
@@ -88,6 +89,14 @@ function AskOfRow({ row }: { row: AskRow }) {
     case "mirror-request":
       return (
         <MirrorAskCardContainer
+          environmentId={ctx.activeThreadEnvironmentId}
+          requestId={row.requestId}
+          threadRef={ctx.threadRef}
+        />
+      );
+    case "github-send-request":
+      return (
+        <GithubSendAskCardContainer
           environmentId={ctx.activeThreadEnvironmentId}
           requestId={row.requestId}
           threadRef={ctx.threadRef}

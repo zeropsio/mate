@@ -7,6 +7,7 @@
  * @module data/projections/hqAppDetail
  */
 import type { HqProblem } from "@t3tools/shared/hqProblems";
+import type { HqGithubSend } from "@t3tools/shared/hqGithub";
 import type { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import type { HqChange, HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
 import {
@@ -38,6 +39,8 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   /** Where each repository a started follow names stands; absent for none. */
   readonly follows?: ReadonlyArray<HqFollowing> | undefined;
+  /** The newest send of each change, code repository and GitHub repository; absent for none. */
+  readonly githubSends?: ReadonlyArray<HqGithubSend> | undefined;
   readonly changes: ReadonlyArray<HqChange> | undefined;
   /**
    * How many of the changes HQ sent this build could not read: they are missing from `changes`,
@@ -100,6 +103,10 @@ const reposOf = (value: HqAppDetailValue | undefined): ReadonlyArray<RepoListEnt
   value?.kind === "repos" ? value.value : undefined;
 const followsOf = (value: HqAppDetailValue | undefined): ReadonlyArray<HqFollowing> | undefined =>
   value?.kind === "follows" ? value.value : undefined;
+const githubSendsOf = (
+  value: HqAppDetailValue | undefined,
+): ReadonlyArray<HqGithubSend> | undefined =>
+  value?.kind === "githubSends" ? value.value : undefined;
 const changesOf = (value: HqAppDetailValue | undefined): ReadonlyArray<HqChange> | undefined =>
   value?.kind === "changes" ? value.value : undefined;
 
@@ -163,6 +170,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       releases: releasesOf(records.get("releases")),
       repos: reposOf(records.get("repos")),
       follows: followsOf(records.get("follows")),
+      githubSends: githubSendsOf(records.get("githubSends")),
       changes,
       unreadChanges: changesRecord?.kind === "changes" ? changesRecord.unread : 0,
       ...(changesRecord?.kind === "changes" && changesRecord.unreadNames !== undefined

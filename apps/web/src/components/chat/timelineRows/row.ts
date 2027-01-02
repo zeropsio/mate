@@ -235,6 +235,17 @@ export type AskRow =
       createdAt: string;
       requestId: string;
     }
+  | {
+      /**
+       * A change the Mate asked the person to send to GitHub once (`zerops_mirror action=send`):
+       * theirs to answer, so it stands after the run and its answer; its card reads the ask as it
+       * stands.
+       */
+      kind: "github-send-request";
+      id: string;
+      createdAt: string;
+      requestId: string;
+    }
   | { kind: "start-request"; id: string; createdAt: string; ask: StartAskPlace }
   | {
       /**

@@ -17,6 +17,7 @@ import {
   VAULT_ASK_ACTIVITY_KIND,
   projectActivityLimit,
 } from "@t3tools/client-runtime/data";
+import { isGithubSendAskActivity } from "./components/zerops/githubSend/githubSendAsk.logic";
 import {
   requestKindFromRequestType,
   type PendingApproval,
@@ -839,6 +840,7 @@ export function deriveWorkLogEntries(
     if (activity.kind === VAULT_ASK_ACTIVITY_KIND) continue;
     if (activity.kind === ORIGIN_ASK_ACTIVITY_KIND) continue;
     if (activity.kind === MIRROR_ASK_ACTIVITY_KIND) continue;
+    if (isGithubSendAskActivity(activity)) continue;
     if (activity.kind === BOARD_ASK_ACTIVITY_KIND) continue;
     if (activity.summary === "Checkpoint captured") continue;
     if (isNoContentRuntimeWarning(activity)) continue;

@@ -6,7 +6,8 @@
  * the project's automated Mates — in the conversation's
  * column at the owner's size (1786 wide, the left menu at 435, `?menu=` for another), each as the
  * conversation draws it. `?theme=dark`, `?schedule=` for the schedule card's state. A task a crew
- * takes has a flow of its own (`crew-task.flow.tsx`).
+ * takes has a flow of its own (`crew-task.flow.tsx`). `?send=` for the card that sends one change
+ * to GitHub once.
  *
  * Served by the dev server at `/design-asks.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
@@ -50,7 +51,16 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import {
   GithubConnectPickerView,
   GithubConnectReading,
+  GithubRepositoryChoice,
 } from "~/components/zerops/github/GithubConnectPicker";
+import { pickerAccounts } from "~/components/zerops/github/githubConnect.logic";
+import { GithubSendAskCard } from "~/components/zerops/githubSend/GithubSendAskCard";
+import {
+  GITHUB_SEND_HELD,
+  githubSendAskState,
+  sendOpeningAccount,
+  sendRepositories,
+} from "~/components/zerops/githubSend/githubSendAsk.logic";
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import {
   MIRROR_ASK_HELD,
@@ -1625,6 +1635,120 @@ function Mirror() {
   );
 }
 
+// ── send one change to GitHub once ───────────────────────────────────────────────────────────
+
+const SEND_STATES = [
+  ["waiting", "Needs you"],
+  ["reading", "Reading GitHub"],
+  ["noAccount", "No GitHub account yet"],
+  ["sending", "Sending"],
+  ["done", "Done"],
+  ["branchTaken", "Failed: branch taken"],
+  ["movedOn", "Moved on"],
+  ["held", "Held for an Owner or Admin"],
+  ["notNow", "Not now"],
+] as const;
+type SendState = (typeof SEND_STATES)[number][0];
+const SEND = {
+  repo: "shop",
+  change: 13,
+  head: "a".repeat(40),
+  branch: "mate/13-card-checkout",
+  title: "Checkout takes cards",
+  body: "Adds card payments to checkout.\n\n- A **Pay by card** step after the address\n- Receipts by email\n\nTried on the Preview with a test card.",
+  repository: "acme/shop",
+  reason: "You asked for this on acme/shop for their review.",
+  pull: "https://github.com/acme/shop/pull/412",
+};
+const SEND_ACCOUNTS = pickerAccounts(MIRROR_READY, "u-ada", []);
+
+function Send() {
+  const [state, setState] = useState<SendState>(
+    SEND_STATES.find(([each]) => each === params.get("send"))?.[0] ?? "waiting",
+  );
+  const [branch, setBranch] = useState(SEND.branch);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const account =
+    SEND_ACCOUNTS.find((each) => each.account === chosen) ??
+    sendOpeningAccount(SEND_ACCOUNTS, SEND.repository);
+  const rows = account === null ? [] : sendRepositories(account, SEND.repository);
+  const card = githubSendAskState({
+    state: state === "notNow" ? "declined" : "open",
+    url: null,
+    declining: false,
+    answerRefused: null,
+    send:
+      state === "done"
+        ? { state: "done", pullRequest: { number: 412, url: SEND.pull } }
+        : state === "branchTaken"
+          ? { state: "failed" }
+          : null,
+    sendRefused:
+      state === "branchTaken"
+        ? "That branch on GitHub holds work this change didn't put there, so nothing was sent. Choose another branch name and send again."
+        : null,
+    press: state === "sending" ? { kind: "working" } : null,
+    headNow: state === "movedOn" ? "b".repeat(40) : SEND.head,
+    askedHead: SEND.head,
+    held: state === "held" ? GITHUB_SEND_HELD : null,
+    apps: state === "reading" ? null : state === "noAccount" ? MIRROR_APPS_NONE : MIRROR_APPS,
+    accounts: state === "noAccount" ? 0 : SEND_ACCOUNTS.length,
+    change: SEND.change,
+    mateName: MATE,
+    by: state === "notNow" ? "Ada" : null,
+    at: state === "notNow" ? "12:20" : null,
+  });
+  const shown = picked ?? rows.find((row) => row.suggested)?.repository.fullName ?? null;
+  return (
+    <Specimen
+      chips={<States label="Send" onChange={setState} states={SEND_STATES} value={state} />}
+      name="Send: one change to GitHub"
+    >
+      <GithubSendAskCard
+        askId="github-send"
+        body={SEND.body}
+        branch={branch}
+        card={card}
+        change={SEND.change}
+        choice={
+          state === "reading" || state === "noAccount" ? null : (
+            <GithubRepositoryChoice
+              account={account}
+              accounts={SEND_ACCOUNTS}
+              checkAgain={null}
+              leaving={NOTHING}
+              nameOf={(id) => PEOPLE[id]}
+              onAccount={(next) => {
+                setChosen(next);
+                setPicked(null);
+              }}
+              onPick={(each, fullName) => {
+                setChosen(each.account);
+                setPicked(fullName);
+              }}
+              onSearch={NOTHING}
+              picked={shown}
+              rows={rows}
+              search=""
+            />
+          )
+        }
+        key={state}
+        mateName={MATE}
+        onBranch={setBranch}
+        onNotNow={NOTHING}
+        onRetry={NOTHING}
+        onSend={NOTHING}
+        ready={shown !== null && branch.trim() !== ""}
+        reason={SEND.reason}
+        repo={SEND.repo}
+        title={SEND.title}
+      />
+    </Specimen>
+  );
+}
+
 // ── an organization's proposal, narrowed by the approver ─────────────────────────────────────
 
 const SCOPE_STATES = [
@@ -1878,6 +2002,7 @@ function Harness() {
           <Reveal />
           <Choose />
           <Mirror />
+          <Send />
           <OrganizationScope />
           <ScheduleSetUp />
         </div>
