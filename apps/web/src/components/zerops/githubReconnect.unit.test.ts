@@ -241,7 +241,7 @@ it("MN-PICKSETUP: Connect never opens on the setup repository; breaks: a person 
   expect(pickerRepository(read, "setup")).toBe("gone");
 });
 
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | GithubRepositoryGone({ footerEnd }: → GithubRepositoryGone({ other: footerEnd }:
+// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | {footerEnd === undefined ? null : ( → {footerEnd !== undefined ? null : (
 it("MN-GONENOTNOW: A card whose repository was deleted meanwhile keeps its Not now; breaks: the card says the repository is gone and offers no way to answer", () => {
   const gone = createElement(GithubRepositoryGone, { footerEnd: "Not now" });
   expect(renderToStaticMarkup(gone)).toContain("Not now");
