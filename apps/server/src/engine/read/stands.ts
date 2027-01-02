@@ -95,6 +95,7 @@ const nextWork = new Set([
   "vault-restart",
   "origin-answer",
   "mirror-answer",
+  "github-send-answer",
   "start-answer",
   DRAFT_MERGED_WAKE,
   "standup",

@@ -319,7 +319,9 @@ const makeConversations = Effect.fn("makeConversations")(function* (
         if (event._tag === "RunEnded") yield* PubSub.publish(runEnds, owner);
         if (
           event._tag === "RequestOpened" &&
-          (event.ask.kind === "origin" || event.ask.kind === "mirror")
+          (event.ask.kind === "origin" ||
+            event.ask.kind === "mirror" ||
+            event.ask.kind === "github-send")
         )
           yield* PubSub.publish(originOpened, undefined);
         if (

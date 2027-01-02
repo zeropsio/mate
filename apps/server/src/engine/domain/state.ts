@@ -442,6 +442,8 @@ export interface OpenRequest {
   readonly origin?: Pick<OriginAsk, "url" | "repo">;
   /** A repository asked to be connected to GitHub: its name, to word the agent's line. */
   readonly mirror?: Pick<MirrorAsk, "repo">;
+  /** A change asked to be sent to GitHub once: its repository, number and head, to settle and word it. */
+  readonly githubSend?: Pick<GithubSendAsk, "repo" | "change" | "head">;
   /**
    * Where zcp offered to start: the question id, the versions it will take as an answer, and the
    * repository and branch it asks about (branch absent from a zcp that names none).
@@ -477,6 +479,7 @@ export type VaultAsk = Extract<RequestAsk, { readonly kind: "vault" }>;
 export type SecretAsk = Extract<RequestAsk, { readonly kind: "secret" }>;
 export type OriginAsk = Extract<RequestAsk, { readonly kind: "origin" }>;
 export type MirrorAsk = Extract<RequestAsk, { readonly kind: "mirror" }>;
+export type GithubSendAsk = Extract<RequestAsk, { readonly kind: "github-send" }>;
 type BoardAsk = Extract<RequestAsk, { readonly kind: "board" }>;
 
 export interface ArmedWake {

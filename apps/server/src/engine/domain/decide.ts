@@ -47,6 +47,7 @@ import { answer, dismiss, expireLostAnswers } from "./decide.questions.ts";
 import {
   boardPutTold,
   closeUnnamedStart,
+  githubSendsTold,
   originTold,
   valueHeldTold,
   vaultRestartedTold,
@@ -226,6 +227,8 @@ const handle = (b: StepBuilder, command: Command): void => {
     }
     case "OriginTold":
       return originTold(b, command);
+    case "GithubSendsTold":
+      return githubSendsTold(b, command);
     case "BoardPutTold":
       return boardPutTold(b, command);
     case "VaultRestartedTold":

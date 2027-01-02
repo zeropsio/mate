@@ -609,7 +609,7 @@ export type EngineStopInput = typeof EngineStopInput.Type;
 /** The person's answer to a request, as its kind takes it. */
 export const EngineAnswer = forwardCompatibleUnion({
   key: "kind",
-  known: ["approval", "input", "secret", "origin", "mirror", "board", "unknown"],
+  known: ["approval", "input", "secret", "origin", "mirror", "github-send", "board", "unknown"],
   members: [
     Schema.Struct({ kind: Schema.Literal("approval"), decision: ProviderApprovalDecision }),
     Schema.Struct({
@@ -661,6 +661,15 @@ export const EngineAnswer = forwardCompatibleUnion({
     Schema.Struct({
       kind: Schema.Literal("mirror"),
       outcome: Schema.Literals(["connected", "declined"]),
+      url: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(512))),
+    }),
+    /**
+     * A change asked to be sent to GitHub once (a `github-send` request): `sent`, with the address
+     * of the pull request HQ's send opened or kept; `declined`, not now. Never a token.
+     */
+    Schema.Struct({
+      kind: Schema.Literal("github-send"),
+      outcome: Schema.Literals(["sent", "declined"]),
       url: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(512))),
     }),
     /**

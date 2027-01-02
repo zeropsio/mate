@@ -10,6 +10,12 @@
  * conversation recorded it and every record was read: otherwise HQ tells it again on the next link.
  * So an answer no longer waits on a tab that shows the conversation.
  *
+ * The same reads of HQ's state answer the open asks to send a change to GitHub: the sends its
+ * change rows show (`githubSends`) are told to every conversation with an open ask
+ * (`GithubSendsTold`), whose domain answers the ask a `done` send at its head settles. HQ tells
+ * no send's end on the link, so a send that ends while no tab shows its card is heard at the next
+ * link opening or the next ask.
+ *
  * It reads and writes nothing of the engine itself: `ZeropsHqLink`, a wiring file, binds it to the
  * Mate's engine (the engine boundary, `t3code/engine-boundary`).
  *
@@ -25,13 +31,14 @@ import {
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import { githubSendsOf } from "@t3tools/shared/hqChanges";
 import type { HqMateState, KeyLinkDown } from "@t3tools/shared/mateLink";
 
 type OriginDelivery = Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">;
 
 /** What the answer reads and does: the Mate engine's `originAsks`, `deliver` and `unkeptRefusal`. */
 export interface OriginToldDeps {
-  /** Without a repository, check for any open origin or mirror ask before reading HQ. */
+  /** Without a repository, check for any open origin, mirror or GitHub send ask before reading HQ. */
   readonly asks: (
     repo: string | undefined,
     url: string | null,
@@ -42,11 +49,13 @@ export interface OriginToldDeps {
   /** Delivers one command to a conversation; a failure is one the engine could not record now. */
   readonly deliver: (
     conversationId: ConversationId,
-    command: {
-      readonly _tag: "OriginTold";
-      readonly repo: string;
-      readonly origin: OriginDelivery["origin"];
-    },
+    command:
+      | {
+          readonly _tag: "OriginTold";
+          readonly repo: string;
+          readonly origin: OriginDelivery["origin"];
+        }
+      | { readonly _tag: "GithubSendsTold"; readonly sends: ReadonlyArray<GithubSendTold> },
     commandId: CommandId,
     principal: Principal,
   ) => Effect.Effect<CommandResult, { readonly message: string }>;
@@ -90,9 +99,68 @@ export const makeOriginTold =
       return recorded;
     });
 
+/** One send of a Mate's change as HQ's state shows it, as the engine is told it. */
+interface GithubSendTold {
+  readonly change: number;
+  readonly repo: string;
+  readonly head: string;
+  readonly state: string;
+  readonly url: string | null;
+}
+
+/** The sends HQ's state shows on the Mate's own changes. */
+const sendsOf = (state: Pick<HqMateState, "changes">): ReadonlyArray<GithubSendTold> =>
+  state.changes.flatMap((change) =>
+    githubSendsOf(change).map((send) => ({
+      change: send.change,
+      repo: send.repo,
+      head: send.head,
+      state: send.state,
+      url: send.pullRequest?.url ?? null,
+    })),
+  );
+
+/** Tells the sends HQ's state shows to each conversation with an open ask; true once each recorded them. */
+const tellSends = (
+  deps: OriginToldDeps,
+  conversationIds: ReadonlyArray<ConversationId>,
+  sends: ReadonlyArray<GithubSendTold>,
+  delivery: string,
+): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    let recorded = true;
+    if (!sends.some((send) => send.state === "done")) return recorded;
+    for (const conversationId of conversationIds) {
+      const told = yield* deps
+        .deliver(
+          conversationId,
+          { _tag: "GithubSendsTold", sends },
+          CommandId.make(`github-sends:${delivery}:${conversationId}`),
+          { kind: "engine" },
+        )
+        .pipe(
+          // Refused unkept (an update draining the Mate): told again at the next read.
+          Effect.flatMap((result) => {
+            const unkept = deps.unkept(result);
+            if (unkept !== undefined)
+              return Effect.fail({ message: unkept.detail ?? unkept.reason });
+            return Effect.succeed(true);
+          }),
+          Effect.catch((error) =>
+            Effect.logWarning("zerops GitHub sends: a conversation did not record HQ's sends", {
+              conversationId,
+              message: error.message,
+            }).pipe(Effect.as(false)),
+          ),
+        );
+      recorded = recorded && told;
+    }
+    return recorded;
+  });
+
 export interface OriginRecoveryDeps extends OriginToldDeps {
   readonly opened: Stream.Stream<void>;
-  readonly current: Effect.Effect<Pick<HqMateState, "repos"> | null>;
+  readonly current: Effect.Effect<Pick<HqMateState, "repos" | "changes"> | null>;
 }
 
 export const makeOriginRecovery = Effect.fnUntraced(function* (
@@ -118,6 +186,8 @@ export const makeOriginRecovery = Effect.fnUntraced(function* (
       });
       if (!recorded) complete = false;
     }
+    if (!(yield* tellSends(deps, asks.conversationIds, sendsOf(state), yield* fresh)))
+      complete = false;
     return complete;
   });
 

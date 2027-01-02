@@ -72,7 +72,8 @@ import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import { Says } from "./says.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ItemTaskSource } from "@t3tools/contracts";
-import { HqPullRequest } from "./hqGithub.ts";
+import { HqPullRequest, MateGithubSend } from "./hqGithub.ts";
+import * as Option from "effect/Option";
 import { HqDirectGitTarget, HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
 export {
   RunInstant,
@@ -1701,8 +1702,22 @@ export const MateChange = Schema.Struct({
    * Accepted version's) or stop; absent on a merged or closed one, whose previews do not exist.
    */
   previews: Schema.optionalKey(Schema.Literals(["run", "stop"])),
+  /**
+   * Its newest send to GitHub in each code repository and GitHub repository (`hqGithub.ts`
+   * `MateGithubSend`); absent for none, and from an HQ before sends. Read one by one
+   * ({@link githubSendsOf}), so a send this build cannot read never fails the Mate's state.
+   */
+  githubSends: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 });
 export type MateChange = typeof MateChange.Type;
+
+const readMateGithubSend = Schema.decodeUnknownOption(MateGithubSend);
+
+/** A change's sends to GitHub this build can read; one it cannot is left out. */
+export const githubSendsOf = (
+  change: Pick<MateChange, "githubSends">,
+): ReadonlyArray<MateGithubSend> =>
+  (change.githubSends ?? []).flatMap((raw) => Option.toArray(readMateGithubSend(raw)));
 
 /**
  * What a Mate's own state carries of its changes, beside its record (`@t3tools/shared/mateLink`

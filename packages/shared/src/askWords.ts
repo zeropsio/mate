@@ -116,6 +116,8 @@ export function askQuestion(ask: RequestAsk): string | null {
       return originAskQuestion(ask.url, ask.ref);
     case "mirror":
       return `Can you connect ${ask.repo} to GitHub?`;
+    case "github-send":
+      return `Can you send #${String(ask.change)} to GitHub?`;
     case "board":
       return `Put “${short(ask.title)}” on the Board?`;
     case "board-plan":

@@ -44,6 +44,7 @@ import type { ZeropsActivityResult } from "../../activity/zeropsActivityResult.t
 import type { ProviderSignal } from "../domain/command.ts";
 import { resetTime } from "../domain/decide.usage.ts";
 import { boardAskOfCall } from "./boardAsk.ts";
+import { githubSendAskOfCall, githubSendWithdrawnOfCall } from "./githubSendAsk.ts";
 import { mirrorAskOfCall, mirrorSettledOfCall } from "./mirrorAsk.ts";
 import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
 import {
@@ -381,6 +382,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
             vaultAskOfCall(body) ??
             originAskOfCall(body) ??
             mirrorAskOfCall(body) ??
+            githubSendAskOfCall(body) ??
             boardAskOfCall(body) ??
             startAskOfCall(body);
           if (asked !== null) {
@@ -404,6 +406,9 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           // A call that finds the repository already on GitHub, or withdraws its ask, settles it.
           const mirrored = mirrorSettledOfCall(body);
           if (mirrored !== null) signals.push({ kind: "mirror-settled", ...mirrored });
+          // A call that takes a send to GitHub back settles its ask.
+          const unsent = githubSendWithdrawnOfCall(body);
+          if (unsent !== null) signals.push({ kind: "github-send-withdrawn", ...unsent });
           if (images !== undefined) pictures.push({ key: signal.item, images });
           live.push({ _tag: "Settle", key: signal.item });
           // The record holds it now: its text and state are let go.

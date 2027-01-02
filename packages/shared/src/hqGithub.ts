@@ -24,7 +24,12 @@
  * - `POST /api/apps/:appId/repos/:repo/connects` {@link StartConnectRequest} → 202, a structure
  *   writer: HQ's operation `id` mirrors the repository to one an app is installed on, or to an
  *   empty private one it creates there first, with no token; the application's detail (`connects`,
- *   {@link HqConnecting}) says how far it is.
+ *   {@link HqConnecting}) says how far it is;
+ * - `POST /api/apps/:appId/changes/:number/github-sends` {@link StartGithubSendRequest} → 202, a
+ *   structure writer who may read the change: HQ's operation `id` pushes the change's commit `seen`
+ *   in `repo` to `branch` of a GitHub repository and opens a pull request from it into that
+ *   repository's default branch, once; nothing stays connected. The application's detail
+ *   (`githubSends`, {@link HqGithubSend}) and the Mate's own change row say how far it is.
  *
  * @module hqGithub
  */
@@ -258,6 +263,54 @@ export const HqConnecting = Schema.Struct({
   at: Schema.String,
 });
 export type HqConnecting = typeof HqConnecting.Type;
+
+/** The longest pull request title and description a send carries (mate-hq's bounds). */
+export const GITHUB_SEND_TITLE_MAX = 256;
+export const GITHUB_SEND_BODY_MAX = 20_000;
+
+/**
+ * One change sent to GitHub once (`POST …/changes/:number/github-sends`): the operation's `id`,
+ * the code repository `repo` the change touches, the GitHub `repository` (`owner/name`) through
+ * the app `githubAppId` names (absent: the one app that reaches it), the `branch` there, the pull
+ * request's `title` and `body`, and `seen`, the change's head in `repo` the page showed.
+ */
+export const StartGithubSendRequest = Schema.Struct({
+  id: Schema.String,
+  repo: Schema.String,
+  repository: Schema.String,
+  githubAppId: Schema.optionalKey(Schema.Number),
+  branch: Schema.String,
+  title: Schema.String,
+  body: Schema.String,
+  seen: Schema.String,
+});
+export type StartGithubSendRequest = typeof StartGithubSendRequest.Type;
+
+/**
+ * The newest send of a change, in one code repository, to one GitHub repository, as the Mate's own
+ * change row carries it: the commit it sent (`head`) and how far it is — `done` with its pull
+ * request, `failed` with HQ's refusal.
+ */
+export const HqGithubSendFields = {
+  id: Schema.String,
+  change: Schema.Number,
+  repo: Schema.String,
+  repository: Schema.String,
+  branch: Schema.String,
+  head: Schema.String,
+  state: Schema.Literals(["running", "done", "failed"]),
+  pullRequest: Schema.optionalKey(Schema.Struct({ number: Schema.Int, url: Schema.String })),
+  refused: Schema.optionalKey(
+    Schema.Struct({ code: Schema.String, reason: Schema.optionalKey(Schema.String) }),
+  ),
+  at: Schema.String,
+};
+export const MateGithubSend = Schema.Struct(HqGithubSendFields);
+export type MateGithubSend = typeof MateGithubSend.Type;
+
+/** A send as the application's detail carries it to a reader who may see the change: who sent it too. */
+export const HqGithubSend = Schema.Struct({ ...HqGithubSendFields, by: Schema.String });
+export type HqGithubSend = typeof HqGithubSend.Type;
 
 /** The pull request a change is mirrored to on GitHub. */
 export const HqPullRequest = Schema.Struct({

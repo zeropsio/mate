@@ -203,7 +203,7 @@ export interface MateEngineService {
    */
   readonly leases: Effect.Effect<ConversationLeases>;
   /**
-   * Without a repository, list all conversations with open origin or mirror asks.
+   * Without a repository, list all conversations with open origin, mirror or GitHub send asks.
    * With one, list those that its origin may answer.
    */
   readonly originAsks?: (

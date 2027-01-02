@@ -67,6 +67,7 @@ import { resetTime, limited, limitBeside } from "./decide.usage.ts";
 import {
   sameOriginAddress,
   settleOrigins,
+  settleGithubSends,
   settleMirrors,
   settleValue,
   settleStarts,
@@ -356,6 +357,10 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // A repository asked again to be connected to GitHub is the one question: the new ask
       // replaces the earlier one.
       if (signal.ask.kind === "mirror") settleMirrors(b, signal.ask.repo);
+      // A change asked again to be sent to GitHub from the same repository is the one question:
+      // the newer ask, at the change's head now, replaces the earlier one.
+      if (signal.ask.kind === "github-send")
+        settleGithubSends(b, signal.ask.repo, signal.ask.change);
       // A start asked again for the same branch is the one question: the newer ask, on the work
       // as it stands now, replaces the earlier one (Pipa kept two open, 2026-12-20).
       if (signal.ask.kind === "start") settleStarts(b, { asked: signal.ask.start });
@@ -452,6 +457,11 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // zcp found the repository already on GitHub in HQ, or the agent withdrew its ask. The
       // agent knows already: no word reaches it.
       settleMirrors(b, signal.repo);
+      return;
+    }
+    case "github-send-withdrawn": {
+      // The agent took its send back. It knows already: no word reaches it.
+      settleGithubSends(b, signal.repo, signal.change);
       return;
     }
     case "turn-ended": {

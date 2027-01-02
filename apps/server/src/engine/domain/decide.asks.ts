@@ -1,5 +1,5 @@
 /**
- * The asks answered on a card (a vault value, a secret, an origin, a mirror, work for the Board): their outcomes, their words and what settles them.
+ * The asks answered on a card (a vault value, a secret, an origin, a mirror, a send to GitHub, work for the Board): their outcomes, their words and what settles them.
  *
  * @module engine/domain/decide.asks
  */
@@ -18,6 +18,7 @@ import { HqRemoteUrl } from "@t3tools/shared/hqChanges";
 import type { Command } from "./command.ts";
 import type {
   ConversationState,
+  GithubSendAsk,
   HeldWake,
   OpenRequest,
   MirrorAsk,
@@ -46,6 +47,14 @@ type MirrorOutcome =
   | {
       readonly kind: "declined";
     };
+
+/**
+ * How a change asked to be sent to GitHub ended: `sent`, with the address of the pull request
+ * HQ's send opened or kept; `declined`, not now.
+ */
+type GithubSendOutcome =
+  | { readonly kind: "sent"; readonly url: string }
+  | { readonly kind: "declined" };
 
 /**
  * How work proposed for the Board ended: `put`, with HQ's id of the task the person's client put
@@ -152,6 +161,23 @@ export const settleOrigins = (
 export const settleMirrors = (b: StepBuilder, repo: string): void => {
   for (const request of Object.values(b.state.requests)) {
     if (request.mirror?.repo !== repo) continue;
+    b.emit({
+      _tag: "RequestClosed",
+      runId: request.runId,
+      requestId: request.id,
+      state: "dismissed",
+    });
+  }
+};
+
+/**
+ * Closes the open asks to send change #`change` of `repo` to GitHub, none of them answered by the
+ * person: a newer ask for the same change and repository replaces them, and the agent's withdraw
+ * takes them back. Their cards draw nothing and the conversation waits on them no more.
+ */
+export const settleGithubSends = (b: StepBuilder, repo: string, change: number): void => {
+  for (const request of Object.values(b.state.requests)) {
+    if (request.githubSend?.repo !== repo || request.githubSend.change !== change) continue;
     b.emit({
       _tag: "RequestClosed",
       runId: request.runId,
@@ -470,6 +496,19 @@ const mirrorAnswerWords = (ask: Pick<MirrorAsk, "repo">, outcome: MirrorOutcome)
     ? `The person connected ${ask.repo} at ${outcome.url}.`
     : `The person declined connecting ${ask.repo} to GitHub.`;
 
+/**
+ * The agent's line on a change it asked to send to GitHub: where its pull request is, and that the
+ * send was once — nothing stays connected, so a later version goes there only by asking again —
+ * or that the person declined.
+ */
+const githubSendAnswerWords = (
+  ask: Pick<GithubSendAsk, "repo" | "change" | "head">,
+  outcome: GithubSendOutcome,
+): string =>
+  outcome.kind === "sent"
+    ? `The person sent change #${String(ask.change)} of ${ask.repo} to GitHub at ${ask.head.slice(0, 12)}: its pull request is ${outcome.url}. It went out as one new commit of the change's files, never its history; nothing stays connected, so a later version of the change goes there only through another send (zerops_mirror action=send), which adds a commit on top.`
+    : `The person declined sending change #${String(ask.change)} of ${ask.repo} to GitHub.`;
+
 /** The longest remote address the agent's line carries (as `EngineAnswer`'s). */
 const REMOTE_URL_MAX = 512;
 const isRemoteUrl = Schema.is(HqRemoteUrl);
@@ -491,6 +530,25 @@ const mirrorOutcome = (answer: unknown): MirrorOutcome | null => {
   const address = remoteAddress(url);
   return outcome === "connected" && address !== null && Object.keys(rest).length === 0
     ? { kind: "connected", url: address }
+    : null;
+};
+
+/** A pull request's address on GitHub; `null` for any other address, or one too long. */
+const pullRequestAddress = (url: unknown): string | null => {
+  const address = remoteAddress(url);
+  return address !== null && /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/u.test(address)
+    ? address
+    : null;
+};
+
+/** A send ask's answer (`{ outcome: "sent", url }` or `{ outcome: "declined" }`); anything more is none. */
+const githubSendOutcome = (answer: unknown): GithubSendOutcome | null => {
+  if (cardOutcome(answer, ["declined"]) === "declined") return { kind: "declined" };
+  if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null;
+  const { outcome, url, ...rest } = answer as Record<string, unknown>;
+  const address = pullRequestAddress(url);
+  return outcome === "sent" && address !== null && Object.keys(rest).length === 0
+    ? { kind: "sent", url: address }
     : null;
 };
 
@@ -524,6 +582,8 @@ const answerOnCard = (
     readonly taskId?: string;
     /** A plan put: the tasks it became, in its order, which its card follows. */
     readonly taskIds?: ReadonlyArray<string>;
+    /** A change sent to GitHub: its pull request, which its card links. */
+    readonly url?: string;
   },
 ): HeldWake | null => {
   b.emit({
@@ -535,6 +595,7 @@ const answerOnCard = (
     ...(ended.valueEnding === undefined ? {} : { ended: ended.valueEnding }),
     ...(ended.taskId === undefined ? {} : { taskId: ended.taskId }),
     ...(ended.taskIds === undefined ? {} : { taskIds: ended.taskIds }),
+    ...(ended.url === undefined ? {} : { url: ended.url }),
   });
   if (ended.declined) {
     b.emit({
@@ -948,6 +1009,77 @@ export const answerMirror = (
   });
 };
 
+/** A send ask answered sent, by the person's client or from HQ's state: the agent hears where once. */
+const sentToGithub = (
+  b: StepBuilder,
+  request: OpenRequest & { readonly githubSend: NonNullable<OpenRequest["githubSend"]> },
+  url: string,
+): void => {
+  answerOnCard(b, request, {
+    declined: false,
+    summary: `Sent to GitHub: ${url}`,
+    url,
+    tell: {
+      wake: GITHUB_SEND_ANSWER_WAKE,
+      text: githubSendAnswerWords(request.githubSend, { kind: "sent", url }),
+    },
+  });
+};
+
+/**
+ * The person's answer to a send ask: `sent` once their client saw HQ's send done, with its pull
+ * request; `declined`, not now. A send that failed is no answer: the card says why and is pressed
+ * again.
+ */
+export const answerGithubSend = (
+  b: StepBuilder,
+  request: OpenRequest,
+  command: Extract<Command, { _tag: "Answer" }>,
+): void => {
+  const outcome = githubSendOutcome(command.answer);
+  const asked = request.githubSend;
+  if (outcome === null || asked === undefined) {
+    throw new Rejected(
+      "not-answerable",
+      "A change asked to be sent to GitHub is answered sent, with its pull request's address, or declined, never with a token.",
+    );
+  }
+  if (outcome.kind === "sent")
+    return sentToGithub(b, { ...request, githubSend: asked }, outcome.url);
+  answerOnCard(b, request, {
+    declined: true,
+    summary: "Declined",
+    tell: { wake: GITHUB_SEND_ANSWER_WAKE, text: githubSendAnswerWords(asked, outcome) },
+  });
+};
+
+/**
+ * HQ's state of the Mate's changes answers the open send asks it settles, as the person's client
+ * would: a `done` send of the ask's change and repository at the ask's head, with its pull
+ * request. A running or failed send, one of another commit and an ask answered already are left as
+ * they are: the open card says why from HQ's detail and is pressed again. Told again, it answers
+ * nothing twice.
+ */
+export const githubSendsTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "GithubSendsTold" }>,
+): void => {
+  for (const request of Object.values(b.state.requests)) {
+    const asked = request.githubSend;
+    if (asked === undefined) continue;
+    const done = told.sends.find(
+      (send) =>
+        send.state === "done" &&
+        send.change === asked.change &&
+        send.repo === asked.repo &&
+        send.head === asked.head &&
+        pullRequestAddress(send.url) !== null,
+    );
+    const url = done === undefined ? null : pullRequestAddress(done.url);
+    if (url !== null) sentToGithub(b, { ...request, githubSend: asked }, url);
+  }
+};
+
 /** The longest task id the agent's line carries (as `EngineAnswer`'s). */
 const TASK_ID_MAX = 128;
 
@@ -1164,3 +1296,5 @@ const VAULT_RESTART_WAKE = "vault-restart";
 export const ORIGIN_ANSWER_WAKE = "origin-answer";
 /** The wake that tells the agent how a repository it asked to connect to GitHub ended. */
 const MIRROR_ANSWER_WAKE = "mirror-answer";
+/** The wake that tells the agent how a change it asked to send to GitHub ended. */
+export const GITHUB_SEND_ANSWER_WAKE = "github-send-answer";

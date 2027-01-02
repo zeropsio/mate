@@ -26,6 +26,7 @@ import {
   answerVault,
   answerSecret,
   answerOrigin,
+  answerGithubSend,
   answerMirror,
   answerStart,
 } from "./decide.asks.ts";
@@ -153,6 +154,8 @@ export const hasCardChoice = (request: OpenRequest): boolean => {
     case "origin":
     case "mirror":
       return request[request.kind] !== undefined;
+    case "github-send":
+      return request.githubSend !== undefined;
     default:
       return false;
   }
@@ -179,6 +182,7 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
   if (request.kind === "secret") return answerSecret(b, request, command);
   if (request.kind === "origin") return answerOrigin(b, request, command);
   if (request.kind === "mirror") return answerMirror(b, request, command);
+  if (request.kind === "github-send") return answerGithubSend(b, request, command);
   if (request.kind === "start") return answerStart(b, request, command);
   if (request.kind === "board" || request.kind === "board-plan")
     return answerBoard(b, request, command);

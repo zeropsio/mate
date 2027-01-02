@@ -1030,6 +1030,15 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ? { origin: { url: event.ask.url, repo: event.ask.repo } }
               : {}),
             ...(event.ask.kind === "mirror" ? { mirror: { repo: event.ask.repo } } : {}),
+            ...(event.ask.kind === "github-send"
+              ? {
+                  githubSend: {
+                    repo: event.ask.repo,
+                    change: event.ask.change,
+                    head: event.ask.head,
+                  },
+                }
+              : {}),
             ...(event.ask.kind === "start"
               ? {
                   start: {

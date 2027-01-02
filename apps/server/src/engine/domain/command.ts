@@ -188,6 +188,12 @@ export type ProviderSignal =
       readonly how: "connected" | "withdrawn";
     }
   | {
+      /** zcp said the agent took back its ask to send change #`change` of `repo` to GitHub. */
+      readonly kind: "github-send-withdrawn";
+      readonly repo: string;
+      readonly change: number;
+    }
+  | {
       readonly kind: "turn-ended";
       readonly turn: TurnHandle;
       readonly outcome: TurnOutcome;
@@ -275,6 +281,18 @@ export interface ProviderUsageReport {
  * A task already working on a branch, by the title its own conversation heads it with; `null`:
  * this server holds no conversation bound to it.
  */
+/**
+ * One send of a Mate's change to GitHub as HQ's state shows it: the change, its code repository,
+ * the commit sent, how it stands, and the pull request's address once it is done.
+ */
+export interface GithubSendTold {
+  readonly change: number;
+  readonly repo: string;
+  readonly head: string;
+  readonly state: string;
+  readonly url: string | null;
+}
+
 export interface HeldTask {
   readonly taskId: string;
   readonly title: string | null;
@@ -535,6 +553,16 @@ export type Command =
         readonly mode: string;
         readonly main: string;
       } | null;
+    }
+  /**
+   * The Zerops side's: the sends to GitHub HQ's state of the Mate's own changes shows (`githubSends`
+   * on its change rows). An open send ask of a change and repository with a `done` send at its
+   * head is answered sent with the pull request's address; any other, and an ask answered already,
+   * is left as it is.
+   */
+  | {
+      readonly _tag: "GithubSendsTold";
+      readonly sends: ReadonlyArray<GithubSendTold>;
     }
   /**
    * The Zerops side's, as the person who put it: HQ put the work of the board ask `requestId` on

@@ -100,6 +100,7 @@ const WAITS_ON = [
   "vault",
   "origin",
   "mirror",
+  "github-send",
   "start",
   "board",
   "plan",

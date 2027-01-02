@@ -25,7 +25,7 @@ import { MateOverview, OverviewCrew, OverviewLogins } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision, HqMoveTo, HqMoveRefusals, HqMoveServices } from "./hqOffers.ts";
 import { HqAppTask, HqSourceHealth, taskSourceFields } from "./hqIntake.ts";
-import { HqConnecting, HqPullRequest } from "./hqGithub.ts";
+import { HqConnecting, HqGithubSend, HqPullRequest } from "./hqGithub.ts";
 import {
   CompareQuery,
   CompareResponse,
@@ -1618,6 +1618,8 @@ export const HqAppDetailFields = {
   follows: Schema.Array(HqFollowing),
   /** The repositories started connections name, each by its newest start; absent for none. */
   connects: Schema.Array(HqConnecting),
+  /** The newest send of each change, code repository and GitHub repository; absent for none. */
+  githubSends: Schema.Array(HqGithubSend),
   "recipe:mate": RecipeTierResponse,
   "recipe:stage": RecipeTierResponse,
   "recipe:production": RecipeTierResponse,

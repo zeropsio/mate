@@ -1530,7 +1530,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                         }
                       : answer.kind === "origin"
                         ? { outcome: answer.outcome }
-                        : answer.kind === "mirror"
+                        : answer.kind === "mirror" || answer.kind === "github-send"
                           ? {
                               outcome: answer.outcome,
                               ...(answer.url === undefined ? {} : { url: answer.url }),
@@ -1549,6 +1549,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 answer.kind === "secret" ||
                 answer.kind === "origin" ||
                 answer.kind === "mirror" ||
+                answer.kind === "github-send" ||
                 answer.kind === "board"
                   ? ""
                   : input.summary,

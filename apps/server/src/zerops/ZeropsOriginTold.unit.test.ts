@@ -31,7 +31,8 @@ const tell = (
           ? Effect.fail({ message: "unrecorded" })
           : Effect.succeed({ _tag: "Rejected", rejection: { reason: refusal } })
         : Effect.sync(() => {
-            told.push(`${commandId} ${command.repo} ${command.origin?.main}`);
+            if (command._tag === "OriginTold")
+              told.push(`${commandId} ${command.repo} ${command.origin?.main}`);
             return { _tag: "Accepted", seq: 1 };
           }),
   };
@@ -103,7 +104,7 @@ const recovery = Effect.fnUntraced(function* (waiting = new Set([a, b])) {
   };
   const current = Effect.gen(function* () {
     state.reads++;
-    const snapshot = state.failed ? null : { repos: [...state.repos] };
+    const snapshot = state.failed ? null : { repos: [...state.repos], changes: [] };
     yield* Deferred.await(gate);
     return snapshot;
   });

@@ -210,6 +210,7 @@ const projectWith = (
               : { attachmentsByQuestionId: event.attachmentsByQuestionId }),
             ...(event.taskId === undefined ? {} : { taskId: event.taskId }),
             ...(event.taskIds === undefined ? {} : { taskIds: event.taskIds }),
+            ...(event.url === undefined ? {} : { url: event.url }),
           })}
         WHERE request_id = ${event.requestId}
       `.pipe(Effect.andThen(dropSentRunOfRequest(sql, event.requestId)), Effect.asVoid);

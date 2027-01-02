@@ -796,7 +796,9 @@ export const readOriginAsks = (repo: string | undefined, url: string | null) =>
       else if (
         requests.some((request) =>
           repo === undefined
-            ? request.origin !== undefined || request.mirror !== undefined
+            ? request.origin !== undefined ||
+              request.mirror !== undefined ||
+              request.githubSend !== undefined
             : originMayAnswer(request, repo, url),
         )
       )

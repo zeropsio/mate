@@ -1231,6 +1231,7 @@ export const RequestAsk = forwardCompatibleUnion({
     "secret",
     "origin",
     "mirror",
+    "github-send",
     "start",
     "board",
     "board-plan",
@@ -1315,6 +1316,24 @@ export const RequestAsk = forwardCompatibleUnion({
       repo: Schema.String,
       reason: Schema.NullOr(Schema.String),
     }),
+    /**
+     * One change the agent asks the person to send to GitHub once, as one pull request
+     * (`zerops_mirror action=send`): the code repository and change, the commit it stands at there
+     * (`head`, the one HQ sends), the branch and the pull request's title and description as the
+     * agent proposes them, the GitHub repository it suggests and why. The person picks the GitHub
+     * repository and presses; HQ pushes. Nothing stays connected, and no token reaches the agent.
+     */
+    Schema.Struct({
+      kind: Schema.Literal("github-send"),
+      repo: Schema.String,
+      change: PositiveInt,
+      head: Schema.String,
+      branch: Schema.String,
+      title: Schema.String,
+      body: Schema.String,
+      repository: Schema.NullOr(Schema.String),
+      reason: Schema.NullOr(Schema.String),
+    }),
     Schema.Struct({ kind: Schema.Literal("start"), start: StartAskValue }),
     /**
      * Work the agent proposes to put on its application's Board (`zerops_board_propose`): a title
@@ -1364,6 +1383,7 @@ export const isCardAsk = (kind: string | undefined): boolean =>
   kind === "secret" ||
   kind === "origin" ||
   kind === "mirror" ||
+  kind === "github-send" ||
   kind === "start" ||
   kind === "board" ||
   kind === "board-plan";
@@ -1406,6 +1426,8 @@ export const Request = Schema.Struct({
       taskId: Schema.optionalKey(Schema.String),
       /** A plan proposed for the Board, put: HQ's ids of its tasks, in the plan's order. */
       taskIds: Schema.optionalKey(Schema.Array(Schema.String)),
+      /** A change sent to GitHub: its pull request's address, which its card links. */
+      url: Schema.optionalKey(Schema.String),
     }),
   ),
   principal: Principal,
@@ -1494,6 +1516,7 @@ export const ConversationRowState = forwardCompatibleUnion({
         "vault",
         "origin",
         "mirror",
+        "github-send",
         "start",
         "board",
         "plan",
@@ -2008,6 +2031,8 @@ export const RequestAnswered = event("RequestAnswered", {
   taskId: Schema.optionalKey(Schema.String),
   /** A plan proposed for the Board, put: HQ's ids of its tasks, in the plan's order. */
   taskIds: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** A change sent to GitHub: its pull request's address. */
+  url: Schema.optionalKey(Schema.String),
 });
 /** An answer the provider failed to take: the request is open again for the person. */
 export const RequestReopened = event("RequestReopened", {
