@@ -84,6 +84,8 @@ export interface ActiveRun {
   readonly reached: boolean;
   /** The person stopped its run while it ran: nothing sends it again but their own press. */
   readonly stopped?: true;
+  /** Its crewmate moved to another account while it ran: stopped here, it goes again there. */
+  readonly moves?: true;
   readonly since: number;
 }
 

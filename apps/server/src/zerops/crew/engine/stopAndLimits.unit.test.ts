@@ -1408,3 +1408,57 @@ it("CD-FOLDEDBOTH: Two messages that waited and went as one turn are both read o
     [["Go on"], all],
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | const endsTurn = choice === "now" || moves; → const endsTurn = choice === "now";
+it("CD-MOVEMIDTURN: A crewmate moved to another account in the middle of a turn has that turn stopped and goes on with it there at once: the lead with its goal, a wake however lately it was woken, or a person's words, a builder with its piece; breaks: the turn lives on with its tools gone, what it asks the person is lost, and the crew stands still", () => {
+  const SECOND = { login: "claudeAgent-second" };
+  const moved = (handle: "lead" | "backend", during: "goal" | "wake" | "words" | "piece") => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend")));
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    w.run("lead");
+    if (during !== "goal") w.end("lead");
+    w.quiet();
+    if (during === "wake") w.run("lead");
+    if (during === "words") {
+      w.run("lead");
+      w.end("lead");
+      w.press({ _tag: "message", handle: "lead", text: "Keep it small.", attachments: [] }, PERSON);
+      w.quiet();
+      w.run("lead");
+    }
+    if (during === "piece") {
+      newTask(w, "backend", "Credits");
+      w.start("backend");
+    }
+    const before = { turns: w.turns(handle).length, controls: w.controls(handle).length };
+    w.press(
+      { _tag: "jobSave", handle, apply: "fresh" },
+      PERSON,
+      home(
+        handle === "lead" ? { ...lead(), ...SECOND } : lead(),
+        writer("backend", handle === "backend" ? SECOND : {}),
+      ),
+    );
+    w.end(handle, { kind: "stopped", by: { kind: "engine" } });
+    if (during === "piece") w.checkpoint("backend");
+    w.quiet();
+    return [
+      w.controls(handle).slice(before.controls).includes("Stop"),
+      w.turns(handle).slice(before.turns),
+      sends(w, handle).at(-1)?.text.includes("Keep it small."),
+    ];
+  };
+  expect({
+    goal: moved("lead", "goal"),
+    wake: moved("lead", "wake"),
+    words: moved("lead", "words"),
+    piece: moved("backend", "piece"),
+  }).toEqual({
+    goal: [true, ["goal"], false],
+    wake: [true, ["message"], false],
+    words: [true, ["message"], true],
+    piece: [true, ["continue"], false],
+  });
+});

@@ -51,6 +51,7 @@ import {
   keepSteered,
   keepSaid,
   sendOnNewSession,
+  sendWhereMoved,
   sendTurn,
   rotateSession,
   sentTurnOf,
@@ -771,7 +772,8 @@ const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void 
     active?.stopped === true ||
     b.state.run?.state === "paused" ||
     loginHold(b.state, member.login)?.kind === "stop";
-  const goesAgain = ending.kind === "cut" && active !== null && !held;
+  const moved = active?.moves === true && ending.kind === "stopped";
+  const goesAgain = (ending.kind === "cut" || moved) && active !== null && !held;
   if (ending.kind === "usage-limit") {
     heldByLimit(b, member, ending.resetsAt, turn, taskId, active?.stopped === true);
   } else if (ending.kind === "completed" && active !== null) {
@@ -784,7 +786,10 @@ const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void 
   if (turn !== null && ending.kind !== "usage-limit" && !goesAgain) {
     keepSaid(b, member.handle, taskId, turn, active === null ? orderEnded : active.stopped);
   }
-  if (!whole && takes !== "nothing") {
+  if (moved && goesAgain && sent !== undefined) {
+    const others = linked.flatMap(([effectId, each]) => (effectId === own ? [] : [each]));
+    sendWhereMoved(b, member.handle, sent, others);
+  } else if (!whole && takes !== "nothing") {
     if (!read && sent !== undefined) keepAlong(b, member.handle, sent, orderEnded);
     keepSteered(b, member.handle, steered, takes, orderEnded);
   }

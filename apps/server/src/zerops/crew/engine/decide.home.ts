@@ -588,6 +588,7 @@ export const saveHome = (
       { what: asked[0]!.what ?? "unknown", crewmate: asked[0]!.moved.displayName },
     );
   }
+  const loginWas = new Map(membersInOrder(b.state).map(({ handle, login }) => [handle, login]));
   const save = applyHome(b, home, choice);
   const as = b.envelope.principal;
   const reached = [...save.pending, ...save.freshOnly];
@@ -604,13 +605,19 @@ export const saveHome = (
     seam(b, member, { seam: "saved", apply: choice }, savedSeamWords(change, rotation, choice));
     if (choice === "nextTurn" && rotation === "prompt-changed") continue;
     const open = openTaskOf(b.state, handle);
-    if (choice === "now" && open?.state === "working" && !personStopped(open)) {
+    // On another account its conversation is a new one from this moment: a turn still running on the
+    // old one has lost its tools, so it ends here and its work goes on there.
+    const moves = loginWas.get(handle) !== member.login;
+    const endsTurn = choice === "now" || moves;
+    if (endsTurn && open?.state === "working" && !personStopped(open)) {
       b.emit({
         _tag: "CrewmateUpdated",
         handle,
         set: {
           carryOn: {
-            why: "Your job or the crew's goal changed, so a new session goes on with your piece now.",
+            why: moves
+              ? "You run on another account now, so a new session goes on with your piece there."
+              : "Your job or the crew's goal changed, so a new session goes on with your piece now.",
             // Carried on by the crew for whoever saved it (V1's AS_CREW).
             as: crewFor(as),
           },
@@ -622,7 +629,11 @@ export const saveHome = (
       continue;
     }
     b.emit({ _tag: "CrewmateUpdated", handle, set: { rotateWhenFree: { reason: rotation, as } } });
-    if (choice === "now" && member.active !== null) {
+    if (endsTurn && member.active !== null) {
+      if (moves) {
+        const active = { ...member.active, moves: true as const };
+        b.emit({ _tag: "CrewmateUpdated", handle, set: { active } });
+      }
       deliver(
         b,
         member,

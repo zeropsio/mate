@@ -947,6 +947,39 @@ export const sendOnNewSession = (
 };
 
 /**
+ * A turn its crewmate's move to another account stopped goes on there, in the new conversation: a
+ * builder's piece by its carry-on, with what a person said in the turn; a lead's wake at once,
+ * however lately it was woken; any other as it was sent, with what was steered into it.
+ */
+export const sendWhereMoved = (
+  b: Builder,
+  handle: string,
+  sent: DeliveryRecord,
+  steered: ReadonlyArray<DeliveryRecord>,
+): void => {
+  const turn = sentTurnOf(withSteered(b, handle, sent, steered), sent.purpose);
+  if (turn === null) return;
+  const member = b.member(handle);
+  if (member.carryOn !== null) return keepSaid(b, handle, sent.taskId, turn);
+  keepAlong(b, handle, turn);
+  if (turn.purpose === "lead-wake") {
+    b.emit({ _tag: "LeadUpdated", set: { lastWakeAt: null } });
+    return;
+  }
+  if (member.rotateWhenFree !== null)
+    rotateSession(b, member, member.rotateWhenFree.reason, member.rotateWhenFree.as);
+  sendTurn(
+    b,
+    b.member(handle),
+    { text: turn.text, card: turn.card },
+    turn.principal,
+    turn.purpose,
+    sent.taskId,
+    turn.attachments,
+  );
+};
+
+/**
  * Whether the piece takes a further turn now: one at work or built does; one that merges or lands
  * finishes that first, and one not open waits for its own start or *Continue*.
  */
