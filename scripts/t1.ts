@@ -186,6 +186,22 @@ async function runUnits(
   return { cases, green, timings, evidence };
 }
 
+/**
+ * The unit files Vitest would run beside `selected`: its filter takes every file whose path in the
+ * package contains a selected one's, a full path too.
+ */
+export function unitNamesakes(
+  packageRoot: string,
+  selected: ReadonlyArray<string>,
+  units: ReadonlyArray<string>,
+): string[] {
+  const within = (file: string) => NodePath.relative(packageRoot, file);
+  const asked = new Set(selected.map(within));
+  return units
+    .map(within)
+    .filter((unit) => !asked.has(unit) && [...asked].some((file) => unit.includes(file)));
+}
+
 async function runPackage(
   root: string,
   config: string,
@@ -199,6 +215,9 @@ async function runPackage(
     NodeURL.pathToFileURL(resolve("vite-plus/test/node")).href
   );
   const reads = process.env.MATE_T1_READS;
+  const units = readUnits(root).flatMap((unit) =>
+    unit.files.map((file) => NodePath.resolve(root, file)),
+  );
   const vitest = await startVitest(
     files,
     {
@@ -211,6 +230,7 @@ async function runPackage(
       // Vite overrides reach the nested projects. Each fork reports its own process CPU.
       test: {
         pool: "forks",
+        exclude: unitNamesakes(process.cwd(), files, units),
         ...(reads && {
           execArgv: ["--import", NodePath.join(root, "scripts/lib/unit-reads-preload.ts")],
         }),

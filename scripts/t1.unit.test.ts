@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import { admittedUnit } from "./check-sentences.ts";
 import { packageWorkerShares } from "./lib/test-worker-budget.ts";
-import { packageUnitFiles } from "./t1.ts";
+import { packageUnitFiles, unitNamesakes } from "./t1.ts";
 import { replayWitnesses, wallClock, type StageRun, type VitestReport } from "./witness-replay.ts";
 
 // witness: scripts/witness-replay.ts | `${seen.message}; ${run.errors.join("; ")}` → seen.message
@@ -214,6 +214,20 @@ it("GA-UNIT-FILES: T1 passes full paths so selecting one unit leaves out a file 
       new Set(selected.map((file) => NodePath.join(root, file))),
     );
   }
+});
+
+// witness: scripts/t1.ts | unit.includes(file)) → unit === file)
+it("GA-UNIT-NAMESAKES: A selected unit leaves out the one whose name ends with its name, in its own folder or below it, and both run where both are selected; breaks: a gate ends red for a unit nobody selected", () => {
+  const units = ["owner-map", "check-owner-map", "lib/owner-map", "other"].map(
+    (name) => `/repo/scripts/${name}.unit.test.ts`,
+  );
+  const [owner, check, nested] = units;
+  expect(unitNamesakes("/repo/scripts", [owner!], units)).toEqual([
+    "check-owner-map.unit.test.ts",
+    "lib/owner-map.unit.test.ts",
+  ]);
+  expect(unitNamesakes("/repo/scripts", [check!], units)).toEqual([]);
+  expect(unitNamesakes("/repo/scripts", [owner!, check!, nested!], units)).toEqual([]);
 });
 
 // witness: scripts/lib/test-worker-budget.ts | Math.max(1, Math.min(count, Math.floor((workers * count) / total))), → workers,
