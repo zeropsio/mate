@@ -5,6 +5,7 @@ import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared
 import type { Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
+import { releaseOnItsWay } from "./hq/refusals.ts";
 import { remoteStop } from "./repoConnection.ts";
 import { shortCommit } from "./versionName.ts";
 
@@ -305,7 +306,9 @@ export function gitDeliveryOf(
     target.delivery !== "direct"
       ? "Pull-request delivery is not available here yet."
       : blocker !== undefined
-        ? line
+        ? standing === "pushing"
+          ? releaseOnItsWay(asked ?? "A release")
+          : line
         : refusal !== undefined
           ? refusedWords
           : undefined;

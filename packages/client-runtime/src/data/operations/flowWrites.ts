@@ -30,7 +30,6 @@ import type {
 import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import {
   PushTagAgainAnswer,
-  type HqGitReleasePreflight,
   type HqReleaseTarget,
   type ProductionShape,
   type Release,
@@ -50,7 +49,6 @@ import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeli
 import { knownAppChanges } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
-import { GIT_PREFLIGHT_PENDING, gitPreflightOfTag } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
 import type { DetailDemand } from "../demand.ts";
 import type { OperationReceipt } from "../model.ts";
@@ -86,11 +84,6 @@ declare module "../model.ts" {
       /** Who production is for, as its review named it: the approval names it too (HQ, production shape). */
       readonly productionShape?: ProductionShape;
       readonly releaseTarget?: HqReleaseTarget;
-      /** A branch production: the attachment the review showed and HQ's ready preflight of it. */
-      readonly git?: {
-        readonly releaseTarget: HqReleaseTarget;
-        readonly preflight: ReadonlyArray<HqGitReleasePreflight>;
-      };
     };
     readonly "roll-back": {
       readonly orgId: string;
@@ -208,9 +201,8 @@ const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main"
 /**
  * What a release of the offer asks HQ — its entries, named `tag` (the offer's suggestion by
  * default), tagging the `groupHead` read with the offer, the reviewed `plan`'s hash and production
- * shape for a release of a reviewed candidate (`candidateKey`), and for a branch production
- * the attachment and HQ's ready preflight HQ accepts it by — or why nothing is sent: what the
- * offer's gate says, that the preflight has not vouched for it yet, or that the recipe has nothing
+ * shape for a release of a reviewed candidate (`candidateKey`) — or why nothing is sent: what the
+ * offer's gate says, what the review found on a branch production's remote, or that the recipe has nothing
  * on `main`, which the verbs say where they are. Without a reviewed plan HQ itself refuses a release
  * that would create a service (`release_creation_review_required`) or change a running one's
  * settings (`release_settings_review_required`, `release_settings_unknown` where it cannot tell).
@@ -237,17 +229,16 @@ export function releaseRequestOf(
     };
   if (candidateKey === undefined && !offer.gate.allowed)
     return { refused: offer.gate.reason, says: false };
-  if (offer.git === undefined && candidateKey !== undefined && plan?.candidateKey !== candidateKey)
+  // A branch production goes only by its review: HQ checked the remote branch for it.
+  if (offer.git !== undefined && offer.git.preflight === undefined)
+    return { refused: offer.git.check ?? UNREVIEWED_CANDIDATE, says: false };
+  if (candidateKey !== undefined && plan?.candidateKey !== candidateKey)
     return { refused: UNREVIEWED_CANDIDATE, says: false };
   const groupHead = reviewed?.groupHead ?? offer.groupHead;
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
   if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
   const named = reviewed?.tag ?? tag ?? offer.suggestion;
-  // The preflight is of the tag it was asked for: one of another tag waits for the tag's own.
-  const preflight = gitPreflightOfTag(offer.git?.preflight, named);
-  if (offer.git !== undefined && preflight === undefined)
-    return { refused: offer.git.check ?? GIT_PREFLIGHT_PENDING, says: false };
   const selection = reviewed?.selection;
   return {
     kind: "release",
@@ -262,9 +253,7 @@ export function releaseRequestOf(
       ? {
           planHash: plan.hash,
           // The basis names its own tag: only the request it was reviewed under is sent by it.
-          ...(reviewed === undefined || offer.git !== undefined || plan.basis === undefined
-            ? {}
-            : { basis: plan.basis }),
+          ...(reviewed === undefined || plan.basis === undefined ? {} : { basis: plan.basis }),
           ...(plan.vault.state === "known"
             ? { shownGaps: plan.vault.gaps.map(({ id }) => id) }
             : {}),
@@ -272,9 +261,6 @@ export function releaseRequestOf(
           ...(releaseTarget === undefined ? {} : { releaseTarget }),
         }
       : {}),
-    ...(offer.git === undefined || preflight === undefined
-      ? {}
-      : { git: { releaseTarget: offer.git.attachment, preflight } }),
   };
 }
 

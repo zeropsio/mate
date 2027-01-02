@@ -13,7 +13,6 @@ import {
 } from "./hqChanges.ts";
 import { HqGitBranch } from "./hqEnvironment.ts";
 import { HqDeliveryAnswer } from "./hqDeploys.ts";
-import { HqGitReleasePreflight } from "./hqRelease.ts";
 
 /**
  * Refusal reasons are shared with the copy owner so adding one requires a next step. The reason is
@@ -234,15 +233,6 @@ export const HqGitTargetIntent = Schema.Union([
     environmentId: HqEnvironmentId,
     loseUnresolvedHistory: Schema.optionalKey(Schema.Literal(true)),
   }),
-  Schema.Struct({
-    kind: Schema.Literal("preflight-git-release"),
-    ...app,
-    /**
-     * The release's tag: HQ answers each repository the application keeps on GitHub with that tag's
-     * push and the workflows it may start there (`HqGitReleasePreflight.tag`).
-     */
-    tag: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128))),
-  }),
   Schema.Struct({ kind: Schema.Literal("run-git-again"), ...repo, environmentId: HqEnvironmentId }),
 ]);
 export type HqGitTargetIntent = typeof HqGitTargetIntent.Type;
@@ -250,7 +240,6 @@ export const HqGitOperationResult = Schema.Union([
   HqRemoteProbe,
   Schema.Struct({ probe: HqRemoteProbe, delivery: Schema.optionalKey(HqDeliveryAnswer) }),
   Schema.Array(HqGitAdoption),
-  Schema.Array(HqGitReleasePreflight),
   HqDeliveryAnswer,
 ]);
 export type HqGitOperationResult = typeof HqGitOperationResult.Type;

@@ -3,7 +3,6 @@ import type { HqGitTargetIntent as SharedGitIntent } from "@t3tools/shared/hqGit
 import type { HqGitAdoption, HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { HQ_REMOTE_WRITE_VERB, type HqApplicationVerb } from "@t3tools/shared/hqOffers";
-import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { OperationReceipt } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
@@ -25,14 +24,12 @@ declare module "../model.ts" {
       readonly delivery?: HqDeliveryAnswer;
     };
     readonly "preview-git-environment": ReadonlyArray<HqGitAdoption>;
-    readonly "preflight-git-release": ReadonlyArray<HqGitReleasePreflight>;
     readonly "run-git-again": HqDeliveryAnswer;
   }
 }
 
 /**
- * What admits each operation: a verb of the `can` it reads (the application's, or its Git
- * environment's), or `next-release`, HQ's own answer that the reader may review the next release.
+ * What admits each operation: a verb of the `can` it reads, the application's or its Git environment's.
  */
 export const HQ_GIT_OPERATION_VERBS = {
   "probe-git-remote": HQ_REMOTE_WRITE_VERB,
@@ -43,11 +40,10 @@ export const HQ_GIT_OPERATION_VERBS = {
   "preview-git-environment": "add_git_environment",
   "add-git-environment": "add_git_environment",
   "remove-git-environment": "remove_git_environment",
-  "preflight-git-release": "next-release",
   "run-git-again": "redeploy",
 } as const satisfies Record<
   SharedGitIntent["kind"],
-  HqApplicationVerb | "remove_git_environment" | "redeploy" | "next-release"
+  HqApplicationVerb | "remove_git_environment" | "redeploy"
 >;
 export type HqGitTargetKind = keyof typeof HQ_GIT_OPERATION_VERBS;
 export type HqGitTargetIntent = IntentOf<HqGitTargetKind>;
@@ -84,7 +80,6 @@ export const HQ_GIT_TARGET_KINDS = [
   kind("preview-git-environment"),
   kind("add-git-environment"),
   kind("remove-git-environment"),
-  kind("preflight-git-release"),
   kind("run-git-again"),
 ] as const;
 

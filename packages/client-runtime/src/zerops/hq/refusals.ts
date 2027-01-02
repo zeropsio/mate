@@ -917,7 +917,6 @@ type Said = {
   readonly reason: string | undefined;
   readonly remote?: HqRemoteRefusal;
   readonly gitSetup?: boolean;
-  readonly gitRelease?: boolean;
   /** Zerops' answer, where HQ carried one (`zerops_refused`). */
   readonly zerops?: HqZeropsAnswer | undefined;
   /** The release and the services HQ names beside `release_creation_unresolved`. */
@@ -1015,9 +1014,7 @@ function refusalWords(refusal: Said): string | undefined {
     if (isHandOverReason(reason)) return HAND_OVER_WORDS[reason];
     if (isMergeRefusal(reason)) return MERGE_WORDS[reason];
     if (reason === "release_running") {
-      if (refusal.gitRelease)
-        return "The previous release is still being pushed. Release again once it is pushed.";
-      if (refusal.tag) return `${refusal.tag} is on its way. Release once it ends.`;
+      if (refusal.tag) return releaseOnItsWay(refusal.tag);
     }
     if (isReleaseRefusal(reason)) return RELEASE_WORDS[reason];
     // A release refusal HQ says as its code and what to do ("release_plan_changed; review the release again").
@@ -1031,6 +1028,9 @@ function refusalWords(refusal: Said): string | undefined {
   const act = reason ?? refusal.code;
   return Object.hasOwn(CHANGE_ACT_WORDS, act) ? CHANGE_ACT_WORDS[act] : undefined;
 }
+
+/** Why no release can be pressed while `tag`'s is still going out, in every place that says it. */
+export const releaseOnItsWay = (tag: string) => `${tag} is on its way. Release once it ends.`;
 
 /** What HQ's refusal says to the person: its words, else what failed, never as a bare code. */
 export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0]): string {

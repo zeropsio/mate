@@ -399,7 +399,6 @@ const gitProduction = (workflows: ReadonlyArray<string>) =>
       preflight: [
         {
           repo: "app",
-          remote: GIT_REMOTE,
           ref: "refs/heads/production",
           before: null,
           sha: SEVEN_E,

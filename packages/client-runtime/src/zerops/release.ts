@@ -126,48 +126,36 @@ export interface GitReleaseReviewFacts {
   readonly delivery: GitDelivery | undefined;
   readonly replaceTokenPermission: ReleaseGate | undefined;
   readonly repositories: ReadonlyArray<GitReleaseRepository> | undefined;
-  /** HQ's ready preflight of every listed repository (`readyGitPreflight`): what a release sends. */
+  /** HQ's ready check of every listed repository (`gitReleaseReviewed`). */
   readonly preflight?: ReadonlyArray<HqGitReleasePreflight> | undefined;
-  /** Why the review's preflight lets nothing out: HQ's reason, or why it gave no answer. */
+  /** Why the review lets nothing out: HQ's reason, or why it gave no answer. */
   readonly check?: string | undefined;
 }
 
-/** What HQ answered a review that asked it for the preflight of one version: its answer, or none. */
-export type GitPreflightAnswer =
-  | { readonly tag: string; readonly reviews: ReadonlyArray<HqGitReleasePreflight> }
-  | { readonly tag: string; readonly failed: string };
-
 /**
- * A Git release as its review holds it, over HQ's answer to that review: the preflight a release of
- * `tag` sends, or why it can't go out. HQ keeps no preflight, so the answer is the review's own.
+ * A Git release as HQ's review of it answers (`ReleaseServicePlan.git`): the check of each listed
+ * repository against its remote branch, or why it can't go out. HQ checks each again at the press.
  */
 export function gitReleaseReviewed(
   git: GitReleaseReviewFacts,
-  input: {
-    readonly tag: string | undefined;
+  review: {
     readonly entries: ReadonlyArray<ReleaseEntry>;
-    readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-    readonly answer: GitPreflightAnswer | undefined;
+    readonly reviews: ReadonlyArray<HqGitReleasePreflight> | undefined;
+    /** Why HQ gave no review. */
+    readonly failed: string | undefined;
   },
 ): GitReleaseReviewFacts {
-  const { answer } = input;
-  if (answer === undefined || answer.tag !== input.tag) return git;
-  if ("failed" in answer) return { ...git, check: answer.failed };
-  const ready = readyGitPreflight({
-    entries: input.entries,
-    branch: git.attachment.target.branch,
-    repos: input.repos,
-    reviews: Object.fromEntries(answer.reviews.map((review) => [review.repo, review])),
-  });
-  if (ready !== undefined) return { ...git, preflight: gitPreflightOfTag(ready, input.tag) };
-  const stopped = answer.reviews.find(
-    (review) =>
-      review.verdict !== "ready" &&
-      input.entries.some(({ service, commit }) => service === review.repo && commit === review.sha),
-  );
-  return stopped === undefined
-    ? git
-    : { ...git, check: stopped.reason ?? GIT_PREFLIGHT_UNVERIFIED };
+  if (review.failed !== undefined) return { ...git, check: review.failed };
+  const { reviews } = review;
+  if (reviews === undefined) return git;
+  const stopped = reviews.find(({ verdict }) => verdict !== "ready");
+  if (stopped !== undefined) return { ...git, check: stopped.reason ?? GIT_PREFLIGHT_UNVERIFIED };
+  return review.entries.length > 0 &&
+    review.entries.every(({ service, commit }) =>
+      reviews.some(({ repo, sha }) => repo === service && sha === commit),
+    )
+    ? { ...git, preflight: reviews }
+    : git;
 }
 
 /** What a Git release says until HQ's preflight vouches for what it lists. */
@@ -175,56 +163,6 @@ export const GIT_PREFLIGHT_PENDING = "Checking the remote branch…";
 
 /** HQ's words for a release it could not verify, where its answer names no reason. */
 const GIT_PREFLIGHT_UNVERIFIED = "Mate couldn't verify this release against the remote branch.";
-
-/**
- * HQ's preflight of a Git release, once it vouches for exactly what the release lists: a ready
- * review of each entry's repository at its commit, against the attachment's branch and the remote
- * HQ holds now. None until every entry has one; HQ checks each again at the press.
- */
-export function readyGitPreflight(input: {
-  readonly entries: ReadonlyArray<ReleaseEntry>;
-  readonly branch: string;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly reviews: Readonly<Record<string, HqGitReleasePreflight>> | undefined;
-}): ReadonlyArray<HqGitReleasePreflight> | undefined {
-  if (input.entries.length === 0) return undefined;
-  const ready: HqGitReleasePreflight[] = [];
-  for (const { service, commit } of input.entries) {
-    const review = input.reviews?.[service];
-    const remote = input.repos?.find((repo) => repo.name === service)?.remote;
-    if (
-      review === undefined ||
-      remote == null ||
-      review.verdict !== "ready" ||
-      review.sha !== commit ||
-      review.ref !== `refs/heads/${input.branch}` ||
-      review.remote.url !== remote.url ||
-      review.remote.repositoryId !== remote.repositoryId ||
-      // The same credential's instant: HQ's repositories trim it, its preflight keeps microseconds.
-      remote.keptAt === null ||
-      review.remote.keptAt === null ||
-      Date.parse(review.remote.keptAt) !== Date.parse(remote.keptAt)
-    )
-      return undefined;
-    ready.push(review);
-  }
-  return ready;
-}
-
-/**
- * A ready preflight (`readyGitPreflight`) as the review of a release named `tag`: none while a
- * repository's answer is of another tag, as when the person changed the version since it was asked,
- * since its tag push and the workflows it may start are that answer's.
- */
-export function gitPreflightOfTag(
-  preflight: ReadonlyArray<HqGitReleasePreflight> | undefined,
-  tag: string | undefined,
-): ReadonlyArray<HqGitReleasePreflight> | undefined {
-  if (preflight === undefined || tag === undefined) return undefined;
-  return preflight.every((review) => review.tag === undefined || review.tag.name === tag)
-    ? preflight
-    : undefined;
-}
 
 /** A Git release's tag pushes to GitHub, as its preflight answered them (`releaseTagsSaid`). */
 export function gitTagPushes(

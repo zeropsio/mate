@@ -208,10 +208,9 @@ it("ZV-SETTINGS-ACCESS: A settings write HQ could not make because it could not 
   ).toBe("");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | if (refusal.gitRelease) → if (!refusal.gitRelease)
-it("ZV-RELEASE-RUNNING: Only a Git release waits for a push and a running Production release names its tag when known", () => {
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | if (refusal.tag) → if (!refusal.tag)
+it("ZV-RELEASE-RUNNING: A running Production release names its tag when known, one wording for every target", () => {
   const running = { code: "conflict", reason: "release_running" };
   expect(knownRefusalWords({ ...running, tag: "v1.2.3" })).toContain("v1.2.3");
   expect(knownRefusalWords(running)).toContain("A release is on its way");
-  expect(knownRefusalWords({ ...running, gitRelease: true })).toContain("pushed");
 });

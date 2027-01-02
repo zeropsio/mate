@@ -1069,16 +1069,6 @@ const tagOn = (
 
 const GIT_REVIEW: HqGitReleasePreflight = {
   repo: "shop",
-  remote: {
-    url: "https://github.com/acme/shop.git",
-    repositoryId: "41",
-    keptAt: "2026-12-21T10:00:00Z",
-    keptBy: "Zerops custodian",
-    expiresAt: null,
-    invalidSince: null,
-    via: "token",
-    githubAppId: null,
-  },
   ref: "refs/heads/production",
   before: null,
   sha: "7dd06ee1c2b3a4d5e6f708192a3b4c5d6e7f8091",

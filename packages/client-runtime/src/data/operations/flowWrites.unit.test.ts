@@ -1,7 +1,11 @@
 import { handOffers } from "@t3tools/shared/__fixtures__/changeOffers";
 import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
-import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
+import {
+  ReleaseServicePlan,
+  type HqGitReleasePreflight,
+  type Release,
+} from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { HqChange, MergeVersionReceipt, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
@@ -10,12 +14,7 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
-import {
-  GIT_PREFLIGHT_PENDING,
-  gitPreflightOfTag,
-  gitReleaseReviewed,
-  gitTagPushes,
-} from "../../zerops/release.ts";
+import { gitReleaseReviewed, gitTagPushes } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { askingPeople, changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
@@ -48,7 +47,12 @@ import { PROJECT_PRESS_KINDS } from "./projectPress.ts";
 import type { SavedPress } from "./kind.ts";
 import { makeOperations, type PressEvent } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
-import { changePressDrawn, releaseRequestOf, type ChangePressIntent } from "./flowWrites.ts";
+import {
+  changePressDrawn,
+  releaseRequestOf,
+  UNREVIEWED_CANDIDATE,
+  type ChangePressIntent,
+} from "./flowWrites.ts";
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
 let revision = 0;
@@ -212,7 +216,7 @@ const ATTACHMENT = {
   createdAt: AT,
   target: { kind: "git", branch: "production", delivery: "direct" },
 } as const;
-// HQ says one credential's instant two ways: its repositories trimmed, its preflight to the microsecond.
+// HQ says one credential's instant two ways: its repositories trimmed, its review to the microsecond.
 const REMOTE = {
   url: "https://github.com/acme/api.git",
   repositoryId: "1",
@@ -225,7 +229,6 @@ const REMOTE = {
 };
 const READY: HqGitReleasePreflight = {
   repo: "api",
-  remote: { ...REMOTE, keptAt: "2026-10-13T09:59:34.645220Z" },
   ref: "refs/heads/production",
   before: null,
   sha: API,
@@ -239,7 +242,7 @@ const key = {
   hqAddress: "https://hq.test",
   viewer: { id: "org", name: "Org", membershipId: "owner", roleCode: "OWNER" },
 };
-function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
+function gitProduction(reviews: ReadonlyArray<HqGitReleasePreflight> | undefined, failed?: string) {
   const registry = AtomRegistry.make();
   const store = mountRoster(registry, "org", []);
   seedHqNavigation(store, "org", {
@@ -314,10 +317,9 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
     release: {
       ...flow.release,
       git: gitReleaseReviewed(flow.release.git, {
-        tag: "v0.1.0",
         entries: flow.release.entries,
-        repos: flow.repos,
-        answer: { tag: "v0.1.0", reviews: preflight },
+        reviews,
+        failed,
       }),
     },
   };
@@ -326,25 +328,28 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
 {
   const it = plainIt;
 
-  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | offer.git !== undefined && preflight === undefined → offer.git !== undefined && preflight !== undefined
-  it("OP37: A Git production release waits for HQ's ready preflight", () => {
-    for (const preflight of [
-      [],
-      [{ ...READY, sha: "c".repeat(40) }],
-      [{ ...READY, remote: { ...READY.remote, keptAt: "2026-10-13T11:00:00.000000Z" } }],
-    ]) {
-      const flow = gitProduction(preflight);
+  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | offer.git.preflight === undefined → offer.git.preflight !== undefined
+  it("OP37: A Git production release waits for HQ's review of its remote branch and says what it found", () => {
+    for (const [reviews, failed, refused] of [
+      [undefined, undefined, UNREVIEWED_CANDIDATE],
+      [[], undefined, UNREVIEWED_CANDIDATE],
+      [[{ ...READY, sha: "c".repeat(40) }], undefined, UNREVIEWED_CANDIDATE],
+      [
+        [{ ...READY, verdict: "diverged" as const, reason: "The branch moved." }],
+        undefined,
+        "The branch moved.",
+      ],
+      [undefined, "Couldn't reach HQ.", "Couldn't reach HQ."],
+    ] as const) {
+      const flow = gitProduction(reviews, failed);
       expect(flow.release.git.preflight).toBeUndefined();
       expect(flow.release.gate.allowed).toBe(true);
-      expect(releaseRequestOf(flow.release, "v0.1.0")).toEqual({
-        refused: GIT_PREFLIGHT_PENDING,
-        says: false,
-      });
+      expect(releaseRequestOf(flow.release, "v0.1.0")).toEqual({ refused, says: false });
     }
   });
 
-  // witness: packages/client-runtime/src/zerops/release.ts | review.tag === undefined || review.tag.name === tag → true
-  it("OP-PREFLIGHTTAG: A Git production's release sends HQ's preflight of the very tag it names, whose push names the GitHub workflows it may start, and waits while the answer is of another version; breaks: a person changes the version to one a customer workflow runs on and releases on the old version's review, never told the workflow may start", () => {
+  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | reviewed === undefined || plan.basis === undefined → reviewed === undefined || offer.git !== undefined
+  it("OP-GIT-BASIS: A Git production's release is pressed by the basis of the review shown, whose push names the GitHub workflows its tag may start; breaks: HQ takes a press for another release than the person read", () => {
     const tagged = {
       ...READY,
       tag: {
@@ -355,23 +360,52 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
       },
     };
     const flow = gitProduction([tagged]);
-    const named = releaseRequestOf(flow.release, "v0.1.0");
-    if ("refused" in named) throw new Error("The release of the asked tag must be sent");
-    expect({
-      sent: named.git?.preflight,
-      pushes: gitTagPushes(flow.release.git.preflight),
-      other: releaseRequestOf(flow.release, "v0.2.0"),
-      unasked: gitPreflightOfTag(flow.release.git.preflight, "v0.2.0"),
-    }).toEqual({
-      sent: [tagged],
-      pushes: [
-        { repo: "api", repository: "acme/api", workflows: [".github/workflows/release.yml"] },
-      ],
-      other: { refused: GIT_PREFLIGHT_PENDING, says: false },
-      unasked: undefined,
+    const plan = {
+      basis: "rb1.git",
+      candidateKey: "c1",
+      hash: "a".repeat(64),
+      operations: [],
+      vault: { state: "unknown", why: "git_production", gaps: [] },
+      tags: [],
+      git: [tagged],
+    } satisfies ReleaseServicePlan;
+    const named = releaseRequestOf(flow.release, "v0.1.0", plan, undefined, "c1", {
+      tag: "v0.1.0",
+      groupHead: GROUP,
+      entries: [{ service: "api", sha: API }],
+      target: "git",
+      releaseTarget: ATTACHMENT,
     });
+    if ("refused" in named) throw new Error("The reviewed release must be sent");
+    expect([named.basis, gitTagPushes(flow.release.git.preflight)]).toEqual([
+      "rb1.git",
+      [{ repo: "api", repository: "acme/api", workflows: [".github/workflows/release.yml"] }],
+    ]);
   });
 }
+
+const asPlan = Schema.decodeUnknownSync(ReleaseServicePlan);
+
+// witness: packages/shared/src/hqRelease.ts | git: Schema.optionalKey(Schema.Array(HqGitReleasePreflight)) → git: Schema.optionalKey(Schema.Array(Schema.String))
+plainIt(
+  "OP-GIT-PLAN: A Git production's review reads as HQ writes it, each repository with the remote it was checked for; breaks: every release to a Git branch says the page and HQ disagree and cannot be pressed",
+  () => {
+    // As HQ's spec/delivery.md "Preflight" gives the remote: no `via` and no `githubAppId`.
+    const { via: _via, githubAppId: _app, ...remote } = REMOTE;
+    const plan = asPlan({
+      basis: "rb1.git",
+      hash: "a".repeat(64),
+      operations: [],
+      notCarried: [],
+      containers: [],
+      byHand: [],
+      vault: { state: "unknown", why: "git_production", gaps: [] },
+      tags: [],
+      git: [{ ...READY, remote }],
+    });
+    expect(plan.git).toEqual([READY]);
+  },
+);
 
 type Press = keyof typeof CHANGE_PRESSES;
 const reviewed = { orgId: ORG, link: CHANGE_LINK };

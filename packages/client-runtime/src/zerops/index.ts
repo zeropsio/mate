@@ -216,7 +216,6 @@ export {
   compareForRelease,
   flowReleaseOf,
   gitReleaseReviewed,
-  type GitPreflightAnswer,
   effectsWithReasons,
   gitTagPushes,
   liveRelease,

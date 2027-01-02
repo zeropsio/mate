@@ -31,7 +31,7 @@ import { Says } from "./says.ts";
 import { HqProblem } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
 
-import { HqRepoRemote, RepoName, Sha } from "./hqChanges.ts";
+import { RepoName, Sha } from "./hqChanges.ts";
 import { HqEnvironmentAttachment, HqTargetTimestamp } from "./hqEnvironment.ts";
 import { HqPushRef } from "./hqDeploys.ts";
 import { HqNotCarried, HqSettingChange } from "./hqWorkVerdict.ts";
@@ -140,7 +140,6 @@ const releaseTargetMatches = (value: {
 /** One remote's review-time observation, with the host verdict and no credential values. */
 export const HqGitReleasePreflight = Schema.Struct({
   repo: RepoName,
-  remote: HqRepoRemote,
   ref: HqPushRef,
   before: Schema.NullOr(Sha),
   sha: Sha,
@@ -148,8 +147,7 @@ export const HqGitReleasePreflight = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   checkedAt: HqTargetTimestamp,
   /**
-   * The release's tag push to GitHub, for a preflight asked for a tag (`preflight-git-release`'s
-   * `tag`) of a repository the application keeps there: the tag asked, the repository's
+   * The release's tag push to GitHub, for a repository the application keeps there: its tag, the repository's
    * `owner/name`, and the workflow files of the reviewed commit that may start a run on it;
    * `known: false` with none where HQ could not read them. Absent for any other repository.
    */
@@ -532,6 +530,8 @@ export const ReleaseServicePlan = Schema.Struct({
   public: Schema.optionalKey(Schema.Array(ServicePublic)),
   /** The release's tag pushes to GitHub (`ReleaseTagPush`). */
   tags: Schema.Array(ReleaseTagPush),
+  /** A Git production's: each repository checked against its remote branch, also one that is not ready. */
+  git: Schema.optionalKey(Schema.Array(HqGitReleasePreflight)),
 });
 export type ReleaseServicePlan = typeof ReleaseServicePlan.Type;
 
@@ -588,30 +588,15 @@ export const CreateReleaseRequest = Schema.Struct({
    */
   selection: Schema.optionalKey(Schema.Array(Schema.String)),
   ...targetFields,
-  preflight: Schema.optionalKey(Schema.Array(HqGitReleasePreflight)),
 }).check(
   Schema.makeFilter((value) => {
     const verdict = releaseTargetMatches(value);
     if (verdict !== undefined) return verdict;
     if (value.target !== undefined && value.releaseTarget === undefined)
       return "Expected the reviewed attachment for an explicit target";
-    if (value.target !== "git")
-      return value.preflight === undefined ? undefined : "Expected Git preflight only for Git";
-    const target = value.releaseTarget?.target;
-    if (target?.kind !== "git" || value.preflight === undefined)
-      return "Expected the reviewed direct-delivery preflight";
-    if (value.selection !== undefined) return "Expected chosen changes only for Zerops";
-    const entries = new Map(value.entries.map((entry) => [entry.service, entry.sha]));
-    return value.preflight.length === entries.size &&
-      new Set(value.preflight.map((review) => review.repo)).size === entries.size &&
-      value.preflight.every(
-        (review) =>
-          review.verdict === "ready" &&
-          review.ref === `refs/heads/${target.branch}` &&
-          entries.get(review.repo) === review.sha,
-      )
-      ? undefined
-      : "Expected a ready preflight for each fixed repository sha";
+    return value.target === "git" && value.selection !== undefined
+      ? "Expected chosen changes only for Zerops"
+      : undefined;
   }),
 );
 export type CreateReleaseRequest = typeof CreateReleaseRequest.Type;

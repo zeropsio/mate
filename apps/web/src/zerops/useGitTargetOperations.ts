@@ -230,19 +230,6 @@ export function useGitTargetOperations(appId: string) {
                 options,
               );
             },
-            /**
-             * HQ reads the release's remote branches now, for the release's `tag`: what it answers is
-             * returned here and told nowhere else.
-             */
-            preflight: (asked: { readonly tag: string }) =>
-              operations.run(
-                {
-                  kind: "preflight-git-release",
-                  ...scope,
-                  tag: asked.tag,
-                },
-                options,
-              ),
             runAgain: async (environmentId: HqEnvironmentId, repo: string) => {
               await operations.run(
                 { kind: "run-git-again", ...scope, environmentId, repo },

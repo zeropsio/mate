@@ -195,20 +195,20 @@ it("ZV-GIT-PUSH-OPEN: A push whose branch HQ still reads is on its way, and one 
     return {
       stage: stage.line,
       production: production.line,
-      blocked: production.blocked,
+      refused: production.release.reason,
       board: board?.text,
     };
   };
   expect(read(null)).toEqual({
     stage: "Pushing ccccccc…",
     production: "Pushing v2.0.0…",
-    blocked: true,
+    refused: "v2.0.0 is on its way. Release once it ends.",
     board: "Pushing main to main.",
   });
   expect(read(AT)).toEqual({
     stage: "It isn’t known whether main took ccccccc. Check main.",
     production: "It isn’t known whether main took v2.0.0. Check main.",
-    blocked: true,
+    refused: "It isn’t known whether main took v2.0.0. Check main.",
     board: "It isn’t known whether main took the push.",
   });
 });

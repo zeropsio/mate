@@ -334,7 +334,7 @@ const GIT_REPOS = [
     main: { branch: "main", head: GIT_SHA, movedAt: null, movedBy: null },
   },
 ];
-/** HQ's ready preflight of what the Git offer lists: each repository's head on its remote branch. */
+/** HQ's ready review of what the Git offer lists: each repository's head on its remote branch. */
 const GIT_READY = GIT_REPOS.slice(0, 2).map((repo) => ({
   repo: repo.name,
   remote: repo.remote!,
@@ -386,8 +386,8 @@ const pushed = (repo: string, sha: string): HqPushNavigationJob => ({
   },
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | review.verdict !== "ready" && → review.verdict === "diverged" &&
-it("PJ53: A release HQ's preflight refuses says HQ's reason, one HQ gave no answer for says why, and neither is ever offered; breaks: the review says it is checking the remote branch for ever", () => {
+// witness: packages/client-runtime/src/zerops/release.ts | verdict !== "ready" → verdict === "diverged"
+it("PJ53: A release HQ's review refuses says HQ's reason, one HQ gave no answer for says why, and neither is ever offered; breaks: the review says it is checking the remote branch for ever", () => {
   const flow = join({
     navigationOffers: { g1: GIT_OFFER },
     review: true,
@@ -419,16 +419,15 @@ it("PJ53: A release HQ's preflight refuses says HQ's reason, one HQ gave no answ
     ]),
   }).get("g1")!;
   const tag = flow.release.suggestion;
-  const why = (answer: GitPreflightAnswer | undefined) => {
+  const why = (reviews: ReadonlyArray<HqGitReleasePreflight> | undefined, failed?: string) => {
     const review = releaseReview({
       tag,
       gate: flow.release.gate,
       permission: flow.release.permission,
       git: gitReleaseReviewed(flow.release.git!, {
-        tag,
         entries: flow.release.entries,
-        repos: GIT_REPOS,
-        answer,
+        reviews,
+        failed,
       }),
       changes: flow.release.summary?.total ?? 0,
       onStage: undefined,
@@ -442,16 +441,17 @@ it("PJ53: A release HQ's preflight refuses says HQ's reason, one HQ gave no answ
   const [first, second] = GIT_READY;
   const pending = "Checking the remote branch…";
   for (const verdict of ["credential", "diverged", "declined", "unknown"] as const)
-    expect(
-      why({ tag, reviews: [{ ...first!, verdict, reason: `HQ says ${verdict}.` }, second!] }),
-    ).toEqual([`HQ says ${verdict}`, undefined]);
-  expect(why({ tag, reviews: [{ ...first!, verdict: "unknown" }, second!] })[0]).toBe(
+    expect(why([{ ...first!, verdict, reason: `HQ says ${verdict}.` }, second!])).toEqual([
+      `HQ says ${verdict}`,
+      undefined,
+    ]);
+  expect(why([{ ...first!, verdict: "unknown" }, second!])[0]).toBe(
     "Mate couldn't verify this release against the remote branch",
   );
-  expect(why({ tag, failed: "Couldn't reach HQ." })).toEqual(["Couldn't reach HQ", undefined]);
+  expect(why(undefined, "Couldn't reach HQ.")).toEqual(["Couldn't reach HQ", undefined]);
   expect(why(undefined)).toEqual([pending, undefined]);
-  expect(why({ tag: "v9.9.9", reviews: GIT_READY })).toEqual([pending, undefined]);
-  expect(why({ tag, reviews: GIT_READY })[1]).toBe(`Release ${tag}`);
+  expect(why([first!])).toEqual([pending, undefined]);
+  expect(why(GIT_READY)[1]).toBe(`Release ${tag}`);
 });
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | !isActiveChange(row.state), → false,
@@ -723,7 +723,8 @@ it("PJ-WHOLE-RELEASE: One service at another version prevents a whole-release Li
   ).toMatchObject({ word: "Checking", line: "Checking the release." });
 });
 
-import { gitReleaseReviewed, type GitPreflightAnswer } from "../../zerops/release.ts";
+import { gitReleaseReviewed } from "../../zerops/release.ts";
+import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { readyNext, failedNext, openOffer } from "../../zerops/__fixtures__/nextRelease.ts";
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | summaryRead: next?.summaryRead, → summaryRead: navigation?.summaryRead,

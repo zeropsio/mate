@@ -47,7 +47,6 @@ import {
   offersMoreThan,
   RELEASE_CHECKING,
   gitReleaseReviewed,
-  type GitPreflightAnswer,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -67,7 +66,6 @@ import {
   deployAnswerSaid,
   deployLogTarget,
   deployNoteSaid,
-  hqRefusalWords,
   type AppDeployRollout,
   type HqJob,
 } from "@t3tools/client-runtime/zerops/hq";
@@ -112,7 +110,6 @@ import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation"
 import { useFixMates } from "~/zerops/fixMates";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
-import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
@@ -857,50 +854,6 @@ export function useReleaseSheetData({
     flow.release.git === undefined ? { projectId: flow.groupId, groupId: flow.groupId } : undefined,
   );
 
-  // A branch production releases only what HQ just found ready on its remote branch: the review
-  // asks HQ to check it, for the version it names, on opening and whenever what goes out or that
-  // version changes, until it is pressed, and again once HQ refuses the press: what goes out may
-  // have moved since it was checked. Its answer for that version says which workflows its tag may
-  // start on GitHub; one for another version is no answer yet.
-  const preflight = useGitTargetOperations(flow.groupId).actions?.preflight;
-  const preflightRef = useRef(preflight);
-  preflightRef.current = preflight;
-  const [check, setCheck] = useState<{
-    readonly of: string;
-    readonly answer: GitPreflightAnswer;
-  }>();
-  const checkedTag = chosen.error === undefined ? (chosen.tag ?? suggestion) : undefined;
-  const checked =
-    flow.release.git === undefined || checkedTag === undefined
-      ? undefined
-      : `${checkedTag} ${flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ")}`;
-  // A press is on its way between them, so a refused one checks anew.
-  const checking = press.kind === "idle" || press.kind === "refused" ? checked : undefined;
-  const canCheck = preflight !== undefined;
-  useEffect(() => {
-    if (checking === undefined || checkedTag === undefined || !canCheck) return;
-    preflightRef.current?.({ tag: checkedTag }).then(
-      (reviews) => setCheck({ of: checking, answer: { tag: checkedTag, reviews } }),
-      (error: unknown) =>
-        setCheck({
-          of: checking,
-          answer: { tag: checkedTag, failed: failureWords(error, String(error)) },
-        }),
-    );
-  }, [canCheck, checking, checkedTag]);
-  // The offer as this review checked it: its gate, its request and its words read this one.
-  const checkedRelease = {
-    ...flow.release,
-    git:
-      flow.release.git &&
-      gitReleaseReviewed(flow.release.git, {
-        tag: checkedTag,
-        entries: flow.release.entries,
-        repos: flow.repos,
-        answer: check !== undefined && check.of === checked ? check.answer : undefined,
-      }),
-  };
-
   const reviewing = press.kind === "idle" || press.kind === "refused";
   const listedServices = useMemo(
     () => [...new Set(flow.release.entries.map((entry) => entry.service))],
@@ -927,6 +880,17 @@ export function useReleaseSheetData({
       ? releasePlanFailure(plan.view, planWaiting && planWait === "expired")
       : undefined;
   const shownPlan = reviewing ? reviewedPlan : sent?.plan;
+  // A branch production's offer as the review checked its remote: its gate, request and words read it.
+  const checkedRelease = {
+    ...flow.release,
+    git:
+      flow.release.git &&
+      gitReleaseReviewed(flow.release.git, {
+        entries: flow.release.entries,
+        reviews: reviewedPlan?.git,
+        failed: planFailure,
+      }),
+  };
   const reviewedRequest = releaseRequestOf(
     checkedRelease,
     chosen.tag,
@@ -1151,10 +1115,7 @@ export function useReleaseSheetData({
           ? { kind: "idle" }
           : {
               kind: "refused",
-              reason:
-                answer.code === "release_running" && flow.release.git !== undefined
-                  ? hqRefusalWords({ code: "conflict", reason: answer.code, gitRelease: true })
-                  : answer.reason,
+              reason: answer.reason,
               problems: answer.problems,
               code: answer.code,
             },

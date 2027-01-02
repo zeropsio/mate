@@ -40,7 +40,6 @@ function reviewOwner(
   const offer = flow?.release;
   return flow !== undefined &&
     offer !== undefined &&
-    offer.git === undefined &&
     offer.groupHead !== undefined &&
     // A release lists one service at least: an offer naming none has nothing to review (its gate says so).
     offer.entries.length > 0 &&
@@ -56,12 +55,11 @@ function reviewOwner(
             .map(({ service, commit }) => ({ service, sha: commit }))
             .toSorted((a, b) => a.service.localeCompare(b.service)),
           ...(shape === undefined ? {} : { productionShape: shape }),
-          ...(offer.releaseTarget === undefined
-            ? {}
-            : {
-                target: "zerops" as const,
-                releaseTarget: offer.releaseTarget,
-              }),
+          ...(offer.git !== undefined
+            ? { target: "git" as const, releaseTarget: offer.git.attachment }
+            : offer.releaseTarget === undefined
+              ? {}
+              : { target: "zerops" as const, releaseTarget: offer.releaseTarget }),
         },
       })
     : null;
@@ -116,9 +114,9 @@ function PreparedReview({ groupId }: { readonly groupId: string }) {
 }
 
 /**
- * HQ's review of a release to a Zerops production: what it creates and deploys there. Only the
- * review reads Production's services (navigation names none), so the release waits for it while
- * its gate allows; a Git production has its preflight instead. The review asked is always of the
+ * HQ's review of a release: what it creates and deploys in a Zerops production, and for a Git one
+ * each repository checked against its remote branch. Only the review reads either (navigation names
+ * neither), so the release waits for it while its gate allows. The review asked is always of the
  * request the group makes now (`releaseReviewId`); `again` reads the group again first, as the
  * sheet does itself where HQ says the group moved under the review (`reviewRound`).
  */
@@ -137,7 +135,7 @@ export function useReleaseServicePlan(
   const account = useAccountDataOptional();
   const orgId = useAccountOrgId();
   const offer = flow?.release;
-  const required = reviewing && offer !== undefined && offer.git === undefined;
+  const required = reviewing && offer !== undefined;
   const owner = required ? reviewOwner(flow, tag, candidate, first?.shape) : null;
   const demand = account?.demandDetail;
   const [round, setRound] = useState<ReviewRound>(REVIEW_SETTLED);
