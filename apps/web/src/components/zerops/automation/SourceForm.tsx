@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
 
-import type { SourceKind } from "./sourceKinds";
+import type { SourceKind } from "./automationWords";
 
 /** What each kind's form is for, over the form. */
 const SOURCE_FORM_WORDS: Record<

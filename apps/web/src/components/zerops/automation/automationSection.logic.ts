@@ -6,7 +6,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 
 import type { SourceRow } from "../projectAutomation/projectAutomation.logic";
 import type { AutomationTrouble } from "./automationStanding";
-import type { SourceKind } from "./sourceKinds";
+import { AUTOMATION_WORDS, type SourceKind } from "./automationWords";
 
 /** One thing that feeds a project's Automation. */
 export interface Feed {
@@ -24,7 +24,7 @@ export interface Feed {
 /** What feeds it: the Board first and always; webhooks and schedules one by its name, more counted. */
 export function feedsOf(rows: ReadonlyArray<SourceRow>, waiting: number): ReadonlyArray<Feed> {
   const feeds: Array<Feed> = [
-    { key: "board", kind: "board", name: "The Board", waiting, disconnected: false },
+    { key: "board", kind: "board", name: AUTOMATION_WORDS.board, waiting, disconnected: false },
   ];
   const many = (kind: "webhook" | "schedule") => {
     const of = rows.filter((row) => row.kind === kind);
@@ -80,12 +80,9 @@ export function troubleSaid(
       return { words: "Budget reached", tone: "danger" };
     case "no-mates":
       return {
-        words:
-          trouble.waiting === 0
-            ? "No Mates yet"
-            : oneOrMany(trouble.waiting, "1 task waits", `${String(trouble.waiting)} tasks wait`),
+        words: trouble.waiting === 0 ? "No Mates yet" : AUTOMATION_WORDS.tasksWait(trouble.waiting),
         tone: "neutral",
-        ...(admin ? { press: "Add Mates" } : {}),
+        ...(admin ? { press: AUTOMATION_WORDS.addMates } : {}),
       };
     case "source":
       return {

@@ -34,7 +34,7 @@ import { createRoot } from "react-dom/client";
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import type { PoolMate } from "~/components/zerops/automation/useProjectAutomation";
-import type { SourceKind } from "~/components/zerops/automation/sourceKinds";
+import type { SourceKind } from "~/components/zerops/automation/automationWords";
 import { SourceForm } from "~/components/zerops/automation/SourceForm";
 import { TasksFromView, type TasksFromControls } from "~/components/zerops/automation/TasksFrom";
 import { Button } from "~/components/ui/button";

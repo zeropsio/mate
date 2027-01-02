@@ -21,6 +21,7 @@ import { appLazy } from "~/lib/appChunks";
 import { cn } from "~/lib/utils";
 
 import { AUTOMATION_TITLE, AutomationHelp } from "../project/projectHelp";
+import { AUTOMATION_WORDS } from "./automationWords";
 import { feedsOf, troubleSaid, type Feed } from "./automationSection.logic";
 import { EmptyFaces, EmptySources, SourceMark } from "./marks";
 import { useProjectAutomation, type ProjectAutomationRead } from "./useProjectAutomation";
@@ -114,7 +115,9 @@ function AutomationBand({
         render={<Link {...automationLocation(groupId)} />}
         title={
           <span className="flex min-w-0 items-center gap-3 overflow-hidden">
-            <span className="flex-none text-muted-foreground max-sm:sr-only">Tasks from</span>
+            <span className="flex-none text-muted-foreground max-sm:sr-only">
+              {AUTOMATION_WORDS.tasksFrom}
+            </span>
             {feeds.map((feed) => (
               <FeedSaid feed={feed} key={feed.key} />
             ))}

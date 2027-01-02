@@ -22,7 +22,7 @@ import {
   type AutomationRowReading,
 } from "./automation/automationRow.logic";
 import { AutomationSeat } from "./automation/AutomationSeat";
-import { useAutomationGlance } from "./automation/useProjectAutomation";
+import { useAutomationGlance } from "./automation/useAutomationGlance";
 import { ROW_BOX, TITLE_END, TagsRoom, rowBoxStyle } from "./MateRowBox";
 import { LINE_LEAD } from "./MateReply";
 import { MateSlot } from "./MateSlot";

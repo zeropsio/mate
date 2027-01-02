@@ -1033,12 +1033,9 @@ export function AutomatedModelView({
       <Text role="alert" variant="error">
         {refusal}
       </Text>
-    ) : held === null || currentOffer === undefined ? (
-      statusOf(
-        setting,
-        (facts) => currentOffer?.name ?? facts.model,
-        "the model automated Mates run",
-      )
+    ) : held === null && currentOffer !== undefined ? undefined : currentOffer === undefined ? (
+      // Its name is the row's title: the line says what is not known, or a model we do not offer.
+      statusOf(setting, (facts) => facts.model, "the model automated Mates run")
     ) : (
       modelPriceWords(currentOffer)
     );

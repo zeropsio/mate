@@ -1,18 +1,19 @@
 import { projectOffers } from "@t3tools/client-runtime/data";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { FolderXIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { LogoTile } from "~/components/ui/logo-tile";
-import { AutomationPage } from "~/components/zerops/automation/AutomationPage";
+import { AUTOMATION_WORDS } from "~/components/zerops/automation/automationWords";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectPageContent } from "~/components/zerops/ProjectPage";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { appLazy } from "~/lib/appChunks";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
@@ -22,12 +23,20 @@ import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { SettingsRepositoryPage } from "./code/SettingsRepositoryPage";
 import { LinksSection } from "./links/LinksSection";
+import { backToProject, PageTop } from "./PageTop";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { PlacesSection } from "./places/PlacesSection";
 import { ProjectOwnSettings } from "./ProjectSettingsPage";
 import { placeSubPages, type RepositoryQuery, type SettingsSearch } from "./settingsNext.logic";
 import { useProjectName } from "~/zerops/projectDoor";
 import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
+
+/** Its forms and the organization's rows come with the page, never with a project's first screen. */
+const AutomationPage = appLazy(() =>
+  import("~/components/zerops/automation/AutomationPage").then((module) => ({
+    default: module.AutomationPage,
+  })),
+);
 
 export function SettingsNext({
   groupId,
@@ -119,12 +128,16 @@ function ProjectSettings({
         />
       ) : null}
       {tab === "automation" ? (
-        <AutomationPage
-          connectReturned={connectReturned}
-          groupId={groupId}
+        <Suspense
+          fallback={<PageTop back={backToProject(groupId)} name={AUTOMATION_WORDS.title} />}
           key={connectReturned?.key}
-          source={search.source}
-        />
+        >
+          <AutomationPage
+            connectReturned={connectReturned}
+            groupId={groupId}
+            source={search.source}
+          />
+        </Suspense>
       ) : null}
       {tab === "access" ? (
         <AccessSection accessChanges={accessChanges} groupId={groupId} requests={requests} />

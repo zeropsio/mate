@@ -14,7 +14,7 @@ import {
 import { cn } from "~/lib/utils";
 
 import { GITHUB_MARK, GitHubIcon } from "../../Icons";
-import type { SourceKind } from "./sourceKinds";
+import type { SourceKind } from "./automationWords";
 
 const SOURCE_ICONS = {
   board: SquareKanbanIcon,

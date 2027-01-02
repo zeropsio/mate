@@ -14,9 +14,8 @@ import { PageBody } from "~/components/ui/page";
 import { AutomationMates } from "./AutomationMates";
 import { OrganizationGroupsView, useRowsOwner } from "./OrganizationGroups";
 import { SourceFormPage } from "./SourceFormPage";
-import type { SourceKind } from "./sourceKinds";
+import { type SourceKind, AUTOMATION_WORDS } from "./automationWords";
 import { TasksFromView, useSourcesReadOnReturn, type TasksFromControls } from "./TasksFrom";
-import { AUTOMATION_WORDS } from "./automationWords";
 import {
   useOrgRunAdmin,
   useProjectAutomation,
@@ -62,7 +61,6 @@ export function AutomationPage({
       />
     );
   const known = !sources.reading && automation.mates !== undefined;
-  const { standing } = automation;
   return (
     <PageBody data-zerops-surface="automation-page">
       <PageTop back={backToProject(groupId)} name={AUTOMATION_WORDS.title} />
@@ -77,7 +75,7 @@ export function AutomationPage({
           <AutomationMates automation={automation} groupId={groupId} />
           <OrganizationGroupsView
             admin={admin ? runAdmin : null}
-            keyStops={standing.kind === "set" && standing.trouble?.kind === "key"}
+            keyStops={automation.key === "missing"}
             limits={automation.limits}
             owner={owner}
           />

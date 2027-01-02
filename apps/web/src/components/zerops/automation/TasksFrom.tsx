@@ -22,9 +22,8 @@ import { Section } from "../../ui/section";
 import { SectionHelp } from "../../ui/section-help";
 import { Text } from "../../ui/text";
 import type { SourceRow } from "../projectAutomation/projectAutomation.logic";
-import { AUTOMATION_WORDS } from "./automationWords";
+import { AUTOMATION_WORDS, SOURCE_KINDS, type SourceKind } from "./automationWords";
 import { SourceMark } from "./marks";
-import { SOURCE_KINDS, type SourceKind } from "./sourceKinds";
 
 /** What an Owner or Admin does with the sources. */
 export interface TasksFromControls {

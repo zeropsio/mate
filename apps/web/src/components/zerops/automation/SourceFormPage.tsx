@@ -21,7 +21,7 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { GitMirrorDialog } from "../GitMirrorDialog";
 import { connectionMissing } from "../projectAutomation/projectAutomation.logic";
 import { SourceForm, sourceFormTitle } from "./SourceForm";
-import type { SourceKind } from "./sourceKinds";
+import type { SourceKind } from "./automationWords";
 import { useSourceFormReads, type ProjectSourcesRead } from "./useProjectAutomation";
 
 /** A source's form is drawn on a press, never on the first screen: its code comes in the background. */

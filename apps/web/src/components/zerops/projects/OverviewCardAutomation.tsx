@@ -14,7 +14,7 @@ import {
   type CardAutomation,
 } from "../automation/automationRow.logic";
 import { AutomationSeat } from "../automation/AutomationSeat";
-import { useAutomationGlance } from "../automation/useProjectAutomation";
+import { useAutomationGlance } from "../automation/useAutomationGlance";
 import { tasksWaitingWords } from "../SidebarMateRow.logic";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { CardMateSlot } from "./overviewSlots";

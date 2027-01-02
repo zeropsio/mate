@@ -56,7 +56,7 @@ export function OrganizationGroupsView({
   keyStops,
 }: {
   readonly owner: RowsOwner | null;
-  /** No key is what stops the project's Automation (`automationStanding`). */
+  /** No key yet: what every automated Mate waits for, so what comes first. */
   readonly keyStops: boolean;
   /** The key's read and writes; `null` for anyone but the Owner or an Admin. */
   readonly admin: OrgRunAdmin | null;

@@ -21,23 +21,18 @@ import { automationStanding } from "./automationStanding";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { slackRefusal } from "../../settings/taskSourcesSettings.logic";
-import type { SourceKind } from "./sourceKinds";
+import type { SourceKind } from "./automationWords";
 import { appTakesIssuesAtom, appTasksWaitingAtom, hqNavigationAtom } from "~/state/zerops";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { AutomatedKeyState } from "~/zerops/automatedMate.logic";
-import {
-  useAppIntake,
-  useAutomatedBudgetReached,
-  useAutomatedKey,
-  useOrgAiKeys,
-} from "~/zerops/useAutomationSettings";
+import { useAppIntake, useAutomatedKey, useOrgAiKeys } from "~/zerops/useAutomationSettings";
 import { useAddAutomatedMates } from "~/zerops/newMate";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { useAddMateOffer, useOrgRight } from "~/zerops/useHqOffers";
+import { useAddMateOffer, useOrgOffers, useOrgRight } from "~/zerops/useHqOffers";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAppTaskSource, useGithubApp, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -178,6 +173,8 @@ export function useProjectAutomation(
   const addMates = useAddAutomatedMates();
   const mayPut = useBoardOffers(groupId)?.put;
   const addMateOffer = useAddMateOffer();
+  // Automated Mates are the organization's: its Owner and Admins add them.
+  const orgOffer = useOrgOffers()("add_automated_mate");
   const month = limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null;
   const fed = sources.rows.filter((row) => row.kind !== "failed");
   const mateKeys = useMemo(
@@ -224,7 +221,7 @@ export function useProjectAutomation(
     /** Asks for the key they run on, and nothing more. */
     setKey: () => addMates(groupId, { keyOnly: true }),
     /** Whether HQ offers the reader to add Mates here. */
-    addMatesOffer: addMateOffer(groupId),
+    addMatesOffer: orgOffer.kind === "refused" ? orgOffer : addMateOffer(groupId),
     /** HQ says the reader may put a task on the Board; `undefined` while that is read. */
     mayPut,
   };
@@ -311,42 +308,5 @@ export function useSourceFormReads(groupId: string, open: SourceKind, sources: P
     onGithub,
     githubApp: reaching === undefined ? undefined : appName(reaching),
     slackChannels,
-  };
-}
-
-/**
- * How a project's Automation stands for its one row in the menu and on the overview card, from
- * what their lists already hold (its automated Mates, whether HQ's navigation names a source) and
- * what is read once for the account: the tasks waiting, the key and the month. Nothing is read for
- * the project itself.
- */
-export function useAutomationGlance(
-  groupId: string,
-  facts: {
-    /** Its automated Mates, those still being made included. */
-    readonly mates: number;
-    /** Whether one of them is still being made. */
-    readonly coming: boolean;
-    /** Whether any of them ever had a task. */
-    readonly worked: boolean;
-    /** HQ's navigation names a source that feeds it. */
-    readonly fed: boolean;
-  },
-) {
-  const waiting = useAtomValue(appTasksWaitingAtom(groupId));
-  const key = useAutomatedKey();
-  const budgetReached = useAutomatedBudgetReached();
-  return {
-    standing: automationStanding({
-      mates: facts.mates,
-      coming: facts.coming,
-      worked: facts.worked,
-      sources: facts.fed ? 1 : 0,
-      disconnected: [],
-      waiting,
-      key,
-      budgetReached,
-    }),
-    waiting,
   };
 }

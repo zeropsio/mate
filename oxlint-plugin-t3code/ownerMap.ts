@@ -132,6 +132,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "a project's Automation",
     owner: [
       `${WEB}/components/zerops/automation/useProjectAutomation.ts`,
+      `${WEB}/components/zerops/automation/useAutomationGlance.ts`,
       `${WEB}/components/zerops/automation/automationStanding.ts`,
       `${WEB}/components/zerops/automation/automationRow.logic.ts`,
     ],

@@ -17,7 +17,7 @@ import {
   slackChannelChoices,
   type slackRefusal,
 } from "../../settings/taskSourcesSettings.logic";
-import type { SourceKind } from "../automation/sourceKinds";
+import type { SourceKind } from "../automation/automationWords";
 
 /** What every source's row says. */
 interface SourceWords {

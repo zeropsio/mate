@@ -1,4 +1,4 @@
-import { SOURCE_KINDS, type SourceKind } from "~/components/zerops/automation/sourceKinds";
+import { SOURCE_KINDS, type SourceKind } from "~/components/zerops/automation/automationWords";
 import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
 const settingsTabs = [
