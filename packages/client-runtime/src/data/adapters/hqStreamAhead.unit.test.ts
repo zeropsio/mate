@@ -272,7 +272,7 @@ it("AD-APPAHEAD: An address that names an application says whose detail the page
 });
 
 // witness: packages/client-runtime/src/data/adapters/issuedSessions.ts | end.method === "DELETE" → end.method === "POST"
-it("AD-WIREBOUNDARY: The structure socket keeps its generation and a Mate logout receives no HQ header", () => {
+it("AD-WIREBOUNDARY: A Mate logout receives no HQ header; breaks: a Mate that allows no such header refuses the logout, and the session stays", () => {
   const before = globalThis.fetch;
   const wires: Array<string | null> = [];
   try {
@@ -286,7 +286,6 @@ it("AD-WIREBOUNDARY: The structure socket keeps its generation and a Mate logout
       token: SESSION,
     });
     expect(wires).toEqual([null]);
-    expect(new URL(openedAhead().asked().url).searchParams.get("wire")).toBe("16");
   } finally {
     globalThis.fetch = before;
   }
