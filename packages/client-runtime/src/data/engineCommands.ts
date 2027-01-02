@@ -540,6 +540,31 @@ export const engineAnswerMirrorAsk =
       .pipe(unlessSettled);
 
 /**
+ * How a change the Mate asked to send to GitHub ended, on its card: `sent`, with the address of
+ * the pull request HQ's send opened or kept; `declined`, not now. Never a token.
+ */
+export type GithubSendAskAnswerInput = {
+  readonly threadId: string;
+  readonly requestId: string;
+} & ({ readonly outcome: "sent"; readonly url: string } | { readonly outcome: "declined" });
+
+/** A change asked to be sent to GitHub, answered: the outcome and, sent, its pull request. */
+export const engineAnswerGithubSendAsk =
+  (environmentId: string, input: GithubSendAskAnswerInput) => (host: MateEngineHost) =>
+    host.operations
+      .answer({
+        environmentId,
+        conversationId: input.threadId,
+        requestId: input.requestId,
+        answer:
+          input.outcome === "sent"
+            ? { kind: "github-send", outcome: "sent", url: input.url }
+            : { kind: "github-send", outcome: "declined" },
+        summary: input.outcome,
+      })
+      .pipe(unlessSettled);
+
+/**
  * The tab answers a decline or a put for another Mate. HQ delivers puts that name the ask.
  */
 export type BoardAskAnswerInput = {

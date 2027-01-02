@@ -31,6 +31,7 @@ import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
 import {
   birthRefusalWords,
   chatLinkRefusalWords,
+  githubSendRefusalWords,
   HQ_NOT_OPEN,
   mergersRefusalWords,
   outsideProductionRefusalWords,
@@ -130,6 +131,7 @@ export type HqWrites = Pick<
   | "recordVaultChange"
   | "recordAddressChange"
   | "startConnect"
+  | "startGithubSend"
   | "startFollows"
   | "unfollowRepoUpstream"
   | "checkRepoRemote"
@@ -1180,6 +1182,37 @@ export function makeHqExecutor(ports: {
           return {
             ...answered(requestId, intent.appId),
             affected: [{ family: "hqAppDetail", id: `${intent.appId}/connects` }],
+            outcome: { kind: "pending" },
+          };
+        }
+        if (intent.kind === "send-change-to-github") {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          yield* Effect.tryPromise({
+            try: () =>
+              api.startGithubSend(intent.appId, intent.change, {
+                id: intent.id,
+                repo: intent.repo,
+                repository: intent.repository,
+                ...(intent.githubAppId === undefined ? {} : { githubAppId: intent.githubAppId }),
+                branch: intent.branch,
+                title: intent.title,
+                body: intent.body,
+                seen: intent.seen,
+              }),
+            // HQ's refusal at once is said as a send says it, never as a connection would.
+            catch: (cause) =>
+              cause instanceof HqError && cause.kind === "refused"
+                ? { ...faultOf(cause), message: githubSendRefusalWords(cause) }
+                : faultOf(cause),
+          });
+          return {
+            ...answered(requestId, intent.appId),
+            affected: [{ family: "hqAppDetail", id: `${intent.appId}/githubSends` }],
             outcome: { kind: "pending" },
           };
         }

@@ -1340,6 +1340,68 @@ function mirrorAskActivity(
   );
 }
 
+/** The activity a change asked to be sent to GitHub once is: one card in its run. */
+export const GITHUB_SEND_ASK_ACTIVITY_KIND = "github-send.requested";
+
+/**
+ * What the card for a change asked to be sent to GitHub once reads: the ask as the agent made it
+ * (the code repository, the change and the commit it stands at there, the branch, the pull
+ * request's title and description, the GitHub repository it suggests and why), and how it stands —
+ * open, sent (with its pull request's address), declined, who and when, or closed some other way,
+ * a newer ask of the change replacing it among them. Never a token.
+ */
+export interface GithubSendAskActivityPayload {
+  readonly requestId: string;
+  readonly repo: string;
+  readonly change: number;
+  readonly head: string;
+  readonly branch: string;
+  readonly title: string;
+  readonly body: string;
+  readonly repository: string | null;
+  readonly reason: string | null;
+  readonly state: "open" | "sent" | "declined" | "closed";
+  readonly answer: { readonly by: Principal; readonly at: number } | null;
+  /** Sent: its pull request's address; `null` before, or not recorded. */
+  readonly url: string | null;
+}
+
+const GITHUB_SEND_ASK_STATES: Readonly<Record<string, GithubSendAskActivityPayload["state"]>> = {
+  open: "open",
+  answered: "sent",
+  declined: "declined",
+};
+
+function githubSendAskActivity(
+  request: Request,
+  ask: Extract<RequestAsk, { readonly kind: "github-send" }>,
+  card: string | null,
+): OrchestrationThreadActivity {
+  const payload: GithubSendAskActivityPayload = {
+    requestId: request.id,
+    repo: ask.repo,
+    change: ask.change,
+    head: ask.head,
+    branch: ask.branch,
+    title: ask.title,
+    body: ask.body,
+    repository: ask.repository,
+    reason: ask.reason,
+    state: GITHUB_SEND_ASK_STATES[request.state] ?? "closed",
+    answer: request.answer === undefined ? null : { by: request.answer.by, at: request.answer.at },
+    url: request.answer?.url ?? null,
+  };
+  return activity(
+    `${request.id}#github-send`,
+    GITHUB_SEND_ASK_ACTIVITY_KIND,
+    "Send to GitHub requested",
+    { ...payload },
+    card,
+    request.at,
+    request.seq,
+  );
+}
+
 /** The activity work proposed for the Board is: one card in its run. */
 export const BOARD_ASK_ACTIVITY_KIND = "board.proposed";
 
@@ -1430,6 +1492,7 @@ function requestActivities(
   if (ask.kind === "vault" || ask.kind === "secret") return [vaultAskActivity(request, ask, card)];
   if (ask.kind === "origin") return [originAskActivity(request, ask, card)];
   if (ask.kind === "mirror") return [mirrorAskActivity(request, ask, card)];
+  if (ask.kind === "github-send") return [githubSendAskActivity(request, ask, card)];
   if (ask.kind === "start") {
     const payload: StartAskActivityPayload = {
       requestId: request.id,

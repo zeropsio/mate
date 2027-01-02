@@ -1041,6 +1041,50 @@ export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0])
 }
 
 /**
+ * Why HQ did not send a change to GitHub (`POST …/changes/:number/github-sends`, or the send's
+ * end in the application's detail), where a send says it otherwise than a connection would: what
+ * happened, and what the person can do. HQ names each as the refusal's reason or, at a send's end,
+ * as its code.
+ */
+const GITHUB_SEND_WORDS: Readonly<Record<string, string>> = {
+  branch_taken:
+    "That branch on GitHub holds work this change didn't put there, so nothing was sent. Choose another branch name and send again.",
+  protected_ref:
+    "That branch is the GitHub repository's main branch, which a send never writes. Choose another branch name and send again.",
+  unrelated:
+    "That GitHub repository shares no history with this code, so nothing was sent. Choose the repository this code came from.",
+  github_refused:
+    "GitHub refused it: a rule of that repository, or a permission Mate's GitHub app lacks there. Check the repository's settings on GitHub, then send again.",
+  already_connected:
+    "This code is connected to that GitHub repository already, so nothing was sent: accepting the change opens its pull request there.",
+  changed:
+    "The change moved on since this was shown, so nothing was sent. Your Mate asks again with the new version.",
+  bad_branch:
+    "GitHub doesn't take that branch name. Use letters, digits, dashes, dots and slashes, then send again.",
+  bad_name: "That isn't a GitHub repository's name. Choose one from the list.",
+  archived:
+    "That repository is archived on GitHub, so nothing can be pushed there. Unarchive it on GitHub, or choose another repository.",
+  app_ambiguous:
+    "More than one of the organization's GitHub apps reaches that repository. Choose it again under one account, then send again.",
+  github_unavailable: "GitHub didn't answer just now, so nothing was sent. Try again in a moment.",
+  not_structure_writer: "Only an Owner or Admin can send code to GitHub.",
+};
+
+/** HQ's refusal of a send to GitHub in the person's words: a send's own, else as HQ's refusals read. */
+export function githubSendRefusalWords(refusal: {
+  readonly code: string;
+  readonly reason?: string | undefined;
+}): string {
+  const said = (key: string | undefined) =>
+    key !== undefined && Object.hasOwn(GITHUB_SEND_WORDS, key) ? GITHUB_SEND_WORDS[key] : undefined;
+  return (
+    said(refusal.reason) ??
+    said(refusal.code) ??
+    hqRefusalWords({ code: refusal.code, reason: refusal.reason })
+  );
+}
+
+/**
  * Why HQ did not link a chat account (`POST /api/chat-links`), where its words are this route's own:
  * a code it holds no open link of in the organization, or one cut short. Every other refusal is said
  * as `hqRefusalWords` says it.

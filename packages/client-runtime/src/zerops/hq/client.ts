@@ -67,6 +67,7 @@ import {
   type HqGithubInstallRequest,
   type HqGithubManifestRequest,
   type StartConnectRequest,
+  type StartGithubSendRequest,
 } from "@t3tools/shared/hqGithub";
 import type { StartFollowsRequest } from "@t3tools/shared/hqChanges";
 import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
@@ -1619,6 +1620,15 @@ export interface HqApi {
    * (`POST /api/apps/:appId/follows`).
    */
   readonly startFollows: (appId: string, request: StartFollowsRequest) => Promise<void>;
+  /**
+   * One change sent to GitHub once, as one pull request, with no token: HQ's operation `id`,
+   * carried to its end without this tab (`POST /api/apps/:appId/changes/:number/github-sends`).
+   */
+  readonly startGithubSend: (
+    appId: string,
+    change: number,
+    request: StartGithubSendRequest,
+  ) => Promise<void>;
   /** Its Mates no longer fetch the GitHub repository `seen` (`DELETE …/upstream`). */
   readonly unfollowRepoUpstream: (appId: string, repo: string, seen: string) => Promise<void>;
   /**
@@ -4234,6 +4244,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/connects`,
         { method: "POST", body: JSON.stringify(request satisfies StartConnectRequest) },
+        true,
+      );
+    },
+    startGithubSend: async (appId, change, request) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/changes/${String(change)}/github-sends`,
+        { method: "POST", body: JSON.stringify(request satisfies StartGithubSendRequest) },
         true,
       );
     },

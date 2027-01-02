@@ -917,6 +917,8 @@ export {
   overlayEngineShell,
   MIRROR_ASK_ACTIVITY_KIND,
   type MirrorAskActivityPayload,
+  GITHUB_SEND_ASK_ACTIVITY_KIND,
+  type GithubSendAskActivityPayload,
   START_ASK_ACTIVITY_KIND,
   type StartAskActivityPayload,
   BOARD_ASK_ACTIVITY_KIND,

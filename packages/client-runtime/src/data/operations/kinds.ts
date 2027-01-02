@@ -38,6 +38,7 @@ import {
   followGithubRepository,
   stopFollowingGithubRepository,
 } from "./hqGithubRemote.ts";
+import { sendChangeToGithub } from "./hqGithubSend.ts";
 import { setRepoCap } from "./hqRepoStorage.ts";
 import { setMergers } from "./hqMergers.ts";
 import { HQ_MODE_WRITE_KINDS } from "./hqModes.ts";
@@ -108,6 +109,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   checkGithubRepository,
   stopFollowingGithubRepository,
   deleteRepository,
+  sendChangeToGithub,
   setRepoCap,
   setMergers,
   ...HQ_MODE_WRITE_KINDS,

@@ -26,6 +26,7 @@ import type {
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
   engineContinueAfterLimit,
+  engineAnswerGithubSendAsk,
   engineAnswerMirrorAsk,
   engineAnswerBoardAsk,
   engineAnswerOriginAsk,
@@ -43,6 +44,7 @@ import {
   engineRespondToUserInput,
   engineStartTurn,
   viaEngine,
+  type GithubSendAskAnswerInput,
   type MirrorAskAnswerInput,
   type BoardAskAnswerInput,
   type OriginAskAnswerInput,
@@ -190,6 +192,17 @@ export function createThreadEnvironmentAtoms<R, E>(
       label: "environment-data:commands:thread:answer-mirror-ask",
       execute: (input: MirrorAskAnswerInput, registry, environmentId) =>
         viaEngine(registry, environmentId, engineAnswerMirrorAsk(environmentId, input)),
+      scheduler,
+      concurrency,
+    }),
+    /**
+     * A change the Mate asked to send to GitHub, answered on its card: sent (HQ's send is done, at
+     * the pull request it names) or declined.
+     */
+    answerGithubSendAsk: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:answer-github-send-ask",
+      execute: (input: GithubSendAskAnswerInput, registry, environmentId) =>
+        viaEngine(registry, environmentId, engineAnswerGithubSendAsk(environmentId, input)),
       scheduler,
       concurrency,
     }),
