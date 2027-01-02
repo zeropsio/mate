@@ -440,12 +440,13 @@ function BarCount({ children }: { readonly children: ReactNode }) {
   );
 }
 
+const releaseWord = (release: MateBarRelease): string =>
+  release.word ?? MATE_BAR_WORDS.release[release.look];
+
 /** The button's words to a screen reader: its word, then what waits. */
 const releaseLabel = (release: MateBarRelease): string => {
-  const word =
-    release.version === undefined
-      ? MATE_BAR_WORDS.release[release.look]
-      : `${MATE_BAR_WORDS.release[release.look]} ${release.version}`;
+  const said = releaseWord(release);
+  const word = release.version === undefined ? said : `${said} ${release.version}`;
   return release.waits === null ? word : `${word}, ${MATE_BAR_WORDS.releaseWaits(release.waits)}`;
 };
 
@@ -474,9 +475,11 @@ function ReleasePart({
       {glyph}
       {/* A failed release says so at every width: its mark alone names nothing. */}
       {release.look === "failed" ? (
-        <span className="@md/app-bar:hidden">{MATE_BAR_WORDS.releaseFailedShort}</span>
+        <span className="@md/app-bar:hidden">
+          {release.word ?? MATE_BAR_WORDS.releaseFailedShort}
+        </span>
       ) : null}
-      <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
+      <span className="hidden @md/app-bar:inline">{releaseWord(release)}</span>
       {/* What just went live, quietly beside the word; the card names it whole. */}
       {release.version === undefined ? null : (
         <Text className="hidden @md/app-bar:inline" render={<span />} variant="meta">
@@ -842,7 +845,7 @@ export function AppBarView({
               <Button
                 aria-expanded={tasksOpen}
                 aria-haspopup="dialog"
-                aria-label={`${MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}${goes === null ? "" : `, ${MATE_BAR_WORDS.release[goes]}`}${ready === null ? "" : `, ${MATE_BAR_WORDS.releaseWaits(ready)}`}`}
+                aria-label={`${MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}${goes === null || bar.release === null ? "" : `, ${releaseWord(bar.release)}`}${ready === null ? "" : `, ${MATE_BAR_WORDS.releaseWaits(ready)}`}`}
                 className="[--mark-ground:var(--color-popover)]"
                 data-pressed={tasksOpen ? "" : undefined}
                 onClick={(event) => {

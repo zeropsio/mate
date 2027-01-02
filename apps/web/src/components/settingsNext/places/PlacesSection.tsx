@@ -20,6 +20,7 @@ export function PlacesSection({
   sub,
   addresses,
   access,
+  release,
 }: {
   readonly groupId: string;
   readonly place?: string | undefined;
@@ -28,6 +29,7 @@ export function PlacesSection({
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
   /** The project's access reads, which a place's settings changes access through. */
   readonly access: ComponentProps<typeof PlaceAccessPeople>["reads"];
+  readonly release: ComponentProps<typeof PlacePage>["release"];
 }) {
   const frontDoor = useFrontDoorAsk(groupId);
   const rows = useAtomValue(placeRowsAtom(groupId, frontDoor.asker));
@@ -43,5 +45,5 @@ export function PlacesSection({
         sub={sub}
       />
     );
-  return <PlacePage groupId={groupId} place={place} rows={rows} />;
+  return <PlacePage groupId={groupId} place={place} release={release} rows={rows} />;
 }

@@ -233,6 +233,7 @@ export function releaseRunSays(
     | "detail"
     | "failure"
     | "line"
+    | "pushed"
     | "receipt"
     | "rollbackOf"
     | "standing"
@@ -263,6 +264,7 @@ export function releaseRunSays(
   }
   if (tone === "busy")
     return { words: rollback ? back(RELEASE_ROW_WORDS.rollingBack) : release.word, failed };
-  const word = over && tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word;
+  const word =
+    over && tone === "failed" && release.pushed !== true ? RELEASE_DIDNT_GO_LIVE : release.word;
   return { words: rollback ? saidFacts([back(RELEASE_ROW_WORDS.rollBackTo), word]) : word, failed };
 }

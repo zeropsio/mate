@@ -15,7 +15,7 @@ import { otherVersions } from "./serviceRun.ts";
 
 /** A failure's cause in a clause, as far as the flow knows it. */
 function causeOf(failure: ReleaseFailure): string | undefined {
-  if (failure.kind === "deploy-failed" && failure.services.length > 0)
+  if (failure.git === undefined && failure.kind === "deploy-failed" && failure.services.length > 0)
     return `${listWords(failure.services)} did not deploy`;
   // HQ's own sentence for a refusal or a stall, its first: said once, without its full stop.
   const words = failure.error?.split(/[;\n]/u)[0]?.trim().replace(/\.$/u, "");
@@ -67,6 +67,7 @@ export function releaseEndedEvents(
       endedAt: failure.at ?? taggedAt,
       // What it could not create comes first: HQ refusing its deploys follows from it.
       cause: missing.length > 0 ? `${listWords(missing)} could not be created` : causeOf(failure),
+      ...(failure.git === undefined ? {} : { git: failure.git }),
       // What ran when it failed is known only while production has not moved since.
       stillRuns: liveIndex > index && live?.pushed !== true ? live?.tag : undefined,
       ...(release.parts.length === 0 ||

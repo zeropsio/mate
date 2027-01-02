@@ -3,47 +3,55 @@
  * stands there, then every release, newest first. Its services run outside Mate, so the page
  * lists none, and no release offers a way back.
  */
-import { gitCiLine, gitWhereLine } from "@t3tools/client-runtime/zerops";
-import { useMemo, type ReactNode } from "react";
+import { gitProduction } from "@t3tools/client-runtime/data/projections/place";
+import { Atom } from "effect/reactivity";
+import { useMemo, type ComponentProps, type ReactNode } from "react";
 
 import { makersOf } from "~/components/zerops/place/releaseSummary.logic";
 import { useNextReleaseSummary } from "~/components/zerops/place/useNextReleaseSummary";
-import { failureSpeaks, readyOfFlow } from "~/components/zerops/system";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { failureSpeaks } from "~/components/zerops/system";
 import { useReleaseMoment } from "~/hooks/useHourClock";
-import { useProjectFlows } from "~/zerops/projectFlows";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useHqAddress } from "~/zerops/projectFlows";
 import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useOpenReview } from "~/zerops/review";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { PageRow } from "../pageRows";
 import type { PlaceWorkParts } from "./PlaceWork";
 import { NextReleaseRow, ReleaseRunRow, RunMark } from "./PlaceRuns";
-import { saidFacts } from "./places.logic";
 
 const NO_PRESSES: ReadonlySet<string> = new Set();
 const noRollBack = () => {};
+const UNREAD = Atom.make(undefined);
 
 export function GitProductionWork({
   groupId,
   environmentId,
+  release,
   children,
 }: {
   readonly groupId: string;
   /** The place's key: its HQ environment. */
   readonly environmentId: string;
+  /** The application's next release, as its settings' one read of it says. */
+  readonly release: ComponentProps<typeof NextReleaseRow>["release"];
   readonly children: (work: PlaceWorkParts | undefined) => ReactNode;
 }) {
-  const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
-  const flow = flows.get(groupId);
+  const orgId = useAccountOrgId();
+  const hqAddress = useHqAddress();
+  const viewer = useZeropsSession().activeOrganization ?? undefined;
+  const key = useMemo(
+    () => (orgId === null ? null : { orgId, appId: groupId, hqAddress, viewer, environmentId }),
+    [environmentId, groupId, hqAddress, orgId, viewer],
+  );
+  const production = useProjection(gitProduction, key, UNREAD);
   const openReview = useOpenReview();
   const moment = useReleaseMoment();
-  const { release } = useApplicationPlaces(groupId);
   const makerFaces = useMakerFaces(groupId);
   const summed = useNextReleaseSummary(groupId);
   const personName = useReleaseAsker();
-  const stop = flow?.environments.find(({ id }) => id === environmentId);
-  if (flow === undefined || stop?.target.kind !== "git") return children(undefined);
-  const { git, target } = stop;
+  if (production === undefined) return children(undefined);
   const top = [
     ...(release.offered || release.releasing || failureSpeaks(release)
       ? [
@@ -51,73 +59,40 @@ export function GitProductionWork({
             count={summed.summary.kind === "waits" ? summed.summary.count : undefined}
             faces={summed.faces}
             key="next"
-            ready={readyOfFlow(flow)}
+            ready={undefined}
             release={release}
           />,
         ]
       : []),
-    ...(git === undefined
-      ? []
-      : git.repositories.map((repo) => {
-          const remote = git.remotes.find((entry) => entry.repo === repo.repo)?.url;
-          const ci = gitCiLine(repo);
-          // On its way, the row above says so.
-          const said =
-            git.standing === "not-released" || release.releasing
-              ? undefined
-              : saidFacts([git.line, git.nextAction === "" ? undefined : git.nextAction]);
-          const checks =
-            ci === undefined
-              ? undefined
-              : [ci.words, ci.failed.map(({ name }) => name).join(", ")]
-                  .filter((part) => part !== "")
-                  .join(": ");
-          return (
-            <PageRow
-              key={`where-${repo.repo}`}
-              line={saidFacts([said, checks])}
-              title={gitWhereLine("production", target, remote)}
-            />
-          );
-        })),
+    ...production.repositories.map(({ repo, goes, stands }) => (
+      // On its way, the row above says so.
+      <PageRow key={`where-${repo}`} line={release.releasing ? undefined : stands} title={goes} />
+    )),
   ];
   const runs: PlaceWorkParts["runs"] =
-    flow.releases.length > 0
+    production.releases.length > 0
       ? {
           kind: "rows",
-          rows: flow.releases.map((entry) => {
-            const recorded = entry.history?.changes ?? [];
-            return (
-              <ReleaseRunRow
-                backTo={false}
-                groupId={groupId}
-                key={entry.tag}
-                nameOf={personName}
-                onOpen={(tag, from) => {
-                  openReview({ kind: "release", groupId, tag }, { from });
-                }}
-                onRollBack={noRollBack}
-                pending={NO_PRESSES}
-                release={entry}
-                summary={{
-                  count: entry.history === undefined ? undefined : recorded.length,
-                  faces: makerFaces(
-                    makersOf(
-                      recorded.map(({ number }) => ({
-                        mateProjectId: flow.merged.find((change) => change.number === number)
-                          ?.mateProjectId,
-                      })),
-                    ),
-                  ),
-                }}
-                when={moment}
-              />
-            );
-          }),
+          rows: production.releases.map(({ release: entry, makers }) => (
+            <ReleaseRunRow
+              backTo={false}
+              groupId={groupId}
+              key={entry.tag}
+              nameOf={personName}
+              onOpen={(tag, from) => {
+                openReview({ kind: "release", groupId, tag }, { from });
+              }}
+              onRollBack={noRollBack}
+              pending={NO_PRESSES}
+              release={entry}
+              summary={{ count: makers?.length, faces: makerFaces(makersOf(makers ?? [])) }}
+              when={moment}
+            />
+          )),
         }
-      : flow.releasesRead === "unread"
+      : production.releasesRead === "unread"
         ? { kind: "reading" }
-        : flow.releasesRead === "refused"
+        : production.releasesRead === "refused"
           ? undefined
           : {
               kind: "rows",

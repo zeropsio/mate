@@ -33,6 +33,7 @@ import { sameCommit, shortCommit } from "../versionName.ts";
 import {
   RELEASE_NOTHING_NEW_ON_MAIN,
   lastReleaseFailure,
+  releaseMissedWords,
   type FlowReleaseRow,
 } from "../release.ts";
 import {
@@ -188,7 +189,9 @@ function releaseFailureSaid(failure: ReleaseFailure | undefined) {
   if (failure === undefined) return undefined;
   return {
     text:
-      failure.kind === "refused" ? `${failure.tag} was refused` : `${failure.tag} didn't go live`,
+      failure.kind === "refused"
+        ? `${failure.tag} was refused`
+        : releaseMissedWords(failure.tag, failure.git),
     detail: failure.error,
     verb: null,
     reviewNext: true as const,

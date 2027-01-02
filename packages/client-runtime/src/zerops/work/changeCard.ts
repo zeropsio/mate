@@ -25,6 +25,7 @@ import {
   PROCESS_STEP_WORDS as PROCESS_STEP,
 } from "../phaseWords.ts";
 import { changeNow, type ChangeNow } from "./changeNow.ts";
+import { GIT_MISS_WORDS, releaseMissedWords } from "../release.ts";
 import { mergeAskOrder, type ProcessMergeAsk } from "./mergeAsk.ts";
 import {
   FIRST_PRESS,
@@ -262,8 +263,15 @@ const deliveryRows: {
       press: { runs, offers: [{ act: "open-release", label: "Open release" }] },
     };
   },
-  "release-failed": ({ tag }, at) => ({
-    status: { wrong: `${tag ?? "Its release"} didn’t go live` },
+  "release-failed": ({ tag, missed }, at) => ({
+    status: {
+      wrong:
+        missed === undefined
+          ? `${tag ?? "Its release"} didn’t go live`
+          : tag === undefined
+            ? GIT_MISS_WORDS[missed]
+            : releaseMissedWords(tag, missed),
+    },
     ...releasePress(at),
   }),
   "stage-failed": (_, at) => ({ status: { wrong: "Stage didn’t build" }, ...releasePress(at) }),

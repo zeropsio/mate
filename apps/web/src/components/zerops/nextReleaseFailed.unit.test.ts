@@ -117,3 +117,17 @@ it("MN-NEXT-FAILED-KEY: Where Production's deploy key is refused too, the next r
   });
   expect(JSON.stringify(drawn!.toJSON())).toContain("See why");
 });
+
+// witness: apps/web/src/components/zerops/system/NextRelease.logic.ts | if (release.failed !== undefined && release.missed !== undefined) → if (false)
+it("MN-NEXT-GIT: The next release of a Git production says of the last one only whether it was pushed; breaks: the page says a release didn't go live, which Mate cannot know of a repository", () => {
+  const said = (missed: "none" | "part" | "unknown") =>
+    nextReleaseView({
+      release: { offered: true, releasing: false, carries: 2, failed: "v0.1.4", missed },
+      ready,
+    });
+  expect([said("none"), said("part"), said("unknown")]).toMatchObject([
+    { pill: "v0.1.4 wasn't pushed", facts: [] },
+    { pill: "v0.1.4 was only partly pushed", facts: [] },
+    { pill: "The push of v0.1.4 isn't confirmed", facts: [] },
+  ]);
+});

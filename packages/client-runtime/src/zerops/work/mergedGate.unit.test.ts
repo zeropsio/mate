@@ -349,3 +349,19 @@ it("WSA-RELEASERBEFOREMERGE: Before Merge the Production step names who can rele
     ).toBe(expected);
   }
 });
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts | if (shown === null || gate.pushes !== true) return shown; → return shown;
+it("WSA-GITBAR: The menu says Pushed or Not pushed of a Git production's last release; breaks: a push reads as live, which Mate cannot know of a repository", () => {
+  const bar = (over: object) => {
+    const gate = mergedGateOf(
+      { ...open, pushes: true, ...over },
+      { live: wentLive, phases: { making: [], checked: [], live: ["c:1"] } },
+    );
+    return mateBarRelease(gate, viewOf(gate), {})?.word;
+  };
+  expect([
+    bar({ next: landed }),
+    bar({ next: failedNext, missed: "none" }),
+    bar({ next: failedNext, missed: "part" }),
+  ]).toEqual(["Pushed", "Not pushed", "Partly pushed"]);
+});

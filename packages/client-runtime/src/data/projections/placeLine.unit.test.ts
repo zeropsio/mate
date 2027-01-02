@@ -422,7 +422,7 @@ it("PJ-PLACE-UNKNOWN: A lost release answer leaves Production’s release unknow
   expect(placeSentence(failedDeploy, true)).toContain("Deploy status unknown");
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | word("Partly pushed", "warning") → word("Push failed", "warning")
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | word(GIT_MISS_WORDS.part, "warning") → word(GIT_MISS_WORDS.none, "warning")
 it("PJ-PLACE-GIT: A partial push, failed CI and a push that ended unknown each say which happened", () => {
   const said = (standing: string) =>
     placeSentence({
@@ -436,7 +436,7 @@ it("PJ-PLACE-GIT: A partial push, failed CI and a push that ended unknown each s
   expect(["partly", "pushed", "unresolved"].map(said)).toEqual([
     expect.stringContaining("Partly pushed"),
     expect.stringContaining("CI failed"),
-    expect.stringContaining("Not known"),
+    expect.stringContaining("Push not confirmed"),
   ]);
 });
 

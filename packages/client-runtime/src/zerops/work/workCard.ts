@@ -9,6 +9,7 @@ import { changeCheck, checkWords, type CheckWords } from "./checkWords.ts";
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
+import type { GitMiss } from "../release.ts";
 import { requestedChangesOf } from "../githubWait.ts";
 import type { ChangeReleaseHistory } from "../changeHistory.ts";
 import { changeListTone, type ChangeWords } from "../changeWords.ts";
@@ -519,7 +520,12 @@ export interface WorkChangeRecord {
 
 /** The application's next release, which carries a merged change, and how far its run is. */
 export interface WorkNextRelease {
-  readonly release?: Pick<HqWork["release"], "tag" | "inFlight" | "reason" | "carries"> | undefined;
+  readonly release?:
+    | (Pick<HqWork["release"], "tag" | "inFlight" | "reason" | "carries"> & {
+        /** Its last one failed on the way to a Git production: how much of it was not pushed. */
+        readonly missed?: GitMiss;
+      })
+    | undefined;
   readonly meter?: { readonly done: number; readonly total: number } | null | undefined;
 }
 
@@ -548,6 +554,7 @@ export function nextReleaseSaid(
         : gate.g === "outside"
           ? "outside-production"
           : null,
+    ...(gate.g === "failed" && gate.pushes === true ? { missed: gate.missed ?? "none" } : {}),
   };
 }
 
@@ -973,7 +980,11 @@ function carryingRelease(
   // HQ says the release that carried it failed whether or not a next one stands to carry it.
   if (workBuildFailed(work, "release")) {
     const failed = release?.inFlight;
-    return failed == null ? { state: "failed" } : { tag: failed, state: "failed" };
+    return {
+      ...(failed == null ? {} : { tag: failed }),
+      state: "failed",
+      ...(release?.missed === undefined ? {} : { missed: release.missed }),
+    };
   }
   if (release == null) return undefined;
   const carries = releaseCarries(work, number, release);

@@ -1,5 +1,6 @@
 /** Words and action targets for the web's Needs you rows. */
 import type { NeedsYouItem, NeedsYouPerson } from "@t3tools/client-runtime/data";
+import type { GitMiss } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqWaitRule } from "@t3tools/shared/hqStream";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
@@ -176,6 +177,8 @@ export interface WaitingRelease {
   readonly name: string;
   readonly outcome: Extract<NeedsYouItem, { tag: string }>["kind"];
   readonly tag: string;
+  /** To a Git production: how much of it was not pushed. */
+  readonly missed?: GitMiss;
 }
 
 /** Merged work people asked the viewer to put live: one release carries it all. */

@@ -50,12 +50,16 @@ export const ReleaseTrayContext = createContext<{
   readonly actions: HTMLElement | null;
   /** Its release was just sent: the head says it runs before HQ's gate does. */
   readonly onSent: (sent: SentRelease | undefined) => void;
+  /** Its review found what holds the release: the head says so instead of HQ's offer. */
+  readonly onHeld: (held: boolean) => void;
 } | null>(null);
 
 /** A release sent from the card: the version it makes, and what Production runs until it is live. */
 export interface SentRelease {
   readonly tag: string;
   readonly runs: string | null;
+  /** Production is a Git repository: what runs there is not ours to say. */
+  readonly pushes?: true;
 }
 
 /**

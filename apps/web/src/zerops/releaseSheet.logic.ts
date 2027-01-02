@@ -740,6 +740,18 @@ export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): strin
     : `Add ${listWords(keys)} first`;
 }
 
+/** The release of a press whose answer never came, once HQ lists it (`ReviewPress.unconfirmed`). */
+export const confirmedRelease = (
+  press: ReviewPress,
+  releases: ReadonlyArray<{ readonly tag: string }>,
+  inFlight: string | undefined,
+): string | undefined =>
+  press.kind === "refused" &&
+  press.unconfirmed !== undefined &&
+  (inFlight === press.unconfirmed || releases.some(({ tag }) => tag === press.unconfirmed))
+    ? press.unconfirmed
+    : undefined;
+
 /** The slide and the press both require the review on screen. */
 export type ReleasePressState =
   | { readonly kind: "ready" }
@@ -875,6 +887,7 @@ export function releaseProcessOf(input: {
   const unknown =
     (outcome.kind === "stalled" && outcome.unknown === true) ||
     (at === "failed" && input.creation?.state === "not-known");
+  const missed = outcome.kind === "failed" || outcome.kind === "stalled" ? outcome.git : undefined;
   return {
     process: "release",
     tag: input.tag,
@@ -882,6 +895,7 @@ export function releaseProcessOf(input: {
     ...(input.replaces.kind === "release" && at !== "ready" ? { from: input.replaces.tag } : {}),
     at,
     ...(unknown ? { unknown: true as const } : {}),
+    ...(missed === undefined ? {} : { missed }),
     ...(at === "ready" || input.released === undefined ? {} : { released: input.released }),
     mayRelease: input.mayRelease,
     ...(input.releaser === undefined ? {} : { releaser: input.releaser }),

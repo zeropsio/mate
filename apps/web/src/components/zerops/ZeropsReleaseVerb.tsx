@@ -3,7 +3,7 @@ import { useProjectRelease } from "~/zerops/projectDoor";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
-import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import { flowVerbKey, flowVerbLabel, type GitMiss } from "@t3tools/client-runtime/zerops";
 import type { ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
@@ -47,6 +47,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     ...offered,
     releasing: offered.releasing || pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
+    missed: release.missed,
     tag: release.suggestion ?? undefined,
     carries: release.known && !release.reading ? release.count : undefined,
     commits: release.commits,
@@ -101,6 +102,8 @@ export interface ReleaseOffer {
    * for every reader; `undefined` where it landed.
    */
   readonly failed: string | undefined;
+  /** To a Git production: how much of it was not pushed (`projectRelease.missed`). */
+  readonly missed?: GitMiss | undefined;
   /** The version it would cut, where the flow suggested one. */
   readonly tag: string | undefined;
   /**

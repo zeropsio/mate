@@ -603,7 +603,7 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const bare = lane.id === "merged" && releases; → const bare = false;
-it("ZV-BOARD-BARE-RELEASE: A release of commits that came in without a change stands under Merged, whose heading offers it and says why no row does; breaks: what waits for production is offered nowhere on the Board", () => {
+it("MN-BARERELEASE: A release of commits that came in without a change stands under Merged, whose heading offers it and says why no row does; breaks: what waits for production is offered nowhere on the Board", () => {
   const read = { state: "known", board: boardOf([], 0, {}) } as const;
   const stand = (releases: boolean) =>
     boardLanes(read, undefined, new Set(), 0, undefined, undefined, undefined, undefined, releases);

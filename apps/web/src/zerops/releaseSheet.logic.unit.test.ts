@@ -2,6 +2,7 @@ import type { VaultView } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
 import {
+  confirmedRelease,
   givenMeanwhile,
   rollbackLeaves,
   releasePlanFailure,
@@ -299,4 +300,16 @@ it("CDS-HAND-FOLLOWED: A roll back opened while it runs says in HQ's words why i
   expect(leaves()).toEqual([undefined, "api was replaced by v0.3.0"]);
   expect(leaves({})).toEqual([undefined, undefined]);
   expect(leaves({ leftByHand: ["web"] })).toEqual(["keeps the version set by hand", undefined]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | press.unconfirmed !== undefined && → press.unconfirmed === undefined &&
+it("CDS-RELEASE-CONFIRMED: A release nobody heard the answer of is confirmed once HQ lists it or has it on its way, and one HQ refused never; breaks: the sheet says it isn't confirmed while HQ's list holds its result", () => {
+  const lost = { kind: "refused", reason: "It isn't confirmed.", unconfirmed: "v2" } as const;
+  const listed = [{ tag: "v2" }, { tag: "v1" }];
+  expect([
+    confirmedRelease(lost, listed, undefined),
+    confirmedRelease(lost, [], "v2"),
+    confirmedRelease(lost, [{ tag: "v1" }], "v1"),
+    confirmedRelease({ kind: "refused", reason: "No." }, listed, "v2"),
+  ]).toEqual(["v2", "v2", undefined, undefined]);
 });

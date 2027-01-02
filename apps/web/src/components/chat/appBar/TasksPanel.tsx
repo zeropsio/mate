@@ -18,6 +18,7 @@ import {
   type MateTaskGroup,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import { RELEASE_HELD } from "@t3tools/client-runtime/zerops/appOffers";
 import { releasingWords } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
@@ -398,15 +399,18 @@ function ReleaseTray({
   const titleId = useId();
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [sent, setSent] = useState<SentRelease>();
-  const tray = useMemo(() => ({ actions, onSent: setSent }), [actions]);
+  const [held, setHeld] = useState(false);
+  const tray = useMemo(() => ({ actions, onSent: setSent, onHeld: setHeld }), [actions]);
   const { opens, waits } = release;
   // Sent from its card, it runs here at once, in the words HQ's gate says a moment later.
   const running = release.look === "offered" ? sent : undefined;
   const look = running === undefined ? release.look : "releasing";
   const { head: said, detail } =
     running !== undefined
-      ? releasingWords(running.tag, running.runs)
-      : (release.production ?? { head: release.said, detail: release.detail });
+      ? releasingWords(running.tag, running.runs, running.pushes)
+      : held && release.look === "offered"
+        ? { head: RELEASE_HELD, detail: undefined }
+        : (release.production ?? { head: release.said, detail: release.detail });
   const holds = releaseHolds(release);
   const open = asked && holds && opens.kind === "card";
   const marked = look === "releasing" || look === "rollingBack" || look === "failed";
@@ -438,7 +442,7 @@ function ReleaseTray({
             <Text className="font-medium" id={titleId} render={<h2 />} variant="headline">
               {said}
             </Text>
-            {release.production === undefined ? null : (
+            {release.production === undefined || release.pushes === true ? null : (
               <Badge tone="success">{MATE_BAR_WORDS.live}</Badge>
             )}
             {/* Folded, a release that runs or failed wears its mark after its words, which keep

@@ -30,7 +30,7 @@ import {
   STAGE_RESTARTING,
   type StageLacks,
 } from "../../../zerops/stageLacks.ts";
-import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
+import { GIT_MISS_WORDS, RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
 import { releaseLiveAt } from "../../../zerops/releaseEnded.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { changesCountWords } from "../../../zerops/projectAttention.ts";
@@ -247,11 +247,11 @@ export function placeStands(
         case "pushing":
           return word("Pushing", "info", true);
         case "partly":
-          return word("Partly pushed", "warning");
+          return word(GIT_MISS_WORDS.part, "warning");
         case "unresolved":
-          return word("Not known", "neutral");
+          return word(GIT_MISS_WORDS.unknown, "neutral", false, "Not known");
         case "refused":
-          return word("Push failed", "danger", false, "Failed");
+          return word(GIT_MISS_WORDS.none, "danger");
         case "not-released":
           return word("Nothing pushed yet", "neutral", false, "Empty");
         case "checking":

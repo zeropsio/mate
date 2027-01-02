@@ -11,7 +11,9 @@ import {
   RELEASE_CHECKING,
   RELEASE_FROM_ROOT,
   RELEASE_STATUS_UNKNOWN,
+  releaseMissedWords,
   releaseUnknownWords,
+  type GitMiss,
 } from "../release.ts";
 import type { AskChoice } from "./mergeAsk.ts";
 import { carriedWords, type ReleaseCarried, type ReleaseCommits } from "../carriedWords.ts";
@@ -23,6 +25,10 @@ export interface MergedGateRelease {
   readonly merged: boolean;
   /** Another organization has Production now (`projectRelease.moved`). */
   readonly moved?: true;
+  /** Production is a Git repository: a release is a push, and what runs is that repository's. */
+  readonly pushes?: true;
+  /** Its last release to there, where not all of it is known pushed (`projectRelease.missed`). */
+  readonly missed?: GitMiss;
   /** HQ has not read what waits, so `merged` says nothing yet. */
   readonly reading: boolean;
   /** Whether the reader may make releases, whatever holds this one. */
@@ -81,7 +87,12 @@ const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined };
 type AfterMerge = "you" | ReadonlyArray<GatePerson> | null;
 
 type Headline = Pick<HqReleaseNext, "label" | "line" | "tone" | "moving">;
-export type MergedGateState = { readonly headline?: Headline } & GateCard;
+export type MergedGateState = {
+  readonly headline?: Headline;
+  /** Production is a Git repository (`MergedGateRelease.pushes`), and what its last push missed. */
+  readonly pushes?: true;
+  readonly missed?: GitMiss;
+} & GateCard;
 
 type GateCard =
   /** HQ has not said of the application's next release. */
@@ -214,6 +225,17 @@ export function mergedGateOf(
   release: MergedGateRelease,
   work: Pick<HqWork, "live" | "phases"> | undefined,
   reader: MergedGateReader = NO_READER,
+): MergedGateState {
+  const gate = gateOf(release, work, reader);
+  return release.pushes === true
+    ? { ...gate, pushes: true, ...(release.missed === undefined ? {} : { missed: release.missed }) }
+    : gate;
+}
+
+function gateOf(
+  release: MergedGateRelease,
+  work: Pick<HqWork, "live" | "phases"> | undefined,
+  reader: MergedGateReader,
 ): MergedGateState {
   if (release.moved === true)
     return {
@@ -628,7 +650,9 @@ function ownReleaserLine(gate: MergedGateState): ReleaseCardLine | null {
     // The reader may release: the press beside the line says so, so the line says only what the
     // press does not (playbook 12-21: a state the control already shows gets no words).
     case "ready":
-      return gate.runs === null ? null : said(`Production runs ${gate.runs}`);
+      return gate.runs === null
+        ? null
+        : said(gate.pushes === true ? `Last pushed ${gate.runs}` : `Production runs ${gate.runs}`);
     case "unknown":
       return said(EVERYTHING_GOES, someLive(gate));
     case "noRelease":
@@ -653,23 +677,36 @@ function ownReleaserLine(gate: MergedGateState): ReleaseCardLine | null {
 }
 
 /** While a release of `version` runs: Production keeps `runs` until it is live. */
-export const releasingLine = (version: string, runs: string | null): ReleaseCardLine =>
-  said(version, runs === null ? null : staysOn(runs));
+export const releasingLine = (
+  version: string,
+  runs: string | null,
+  pushes?: true,
+): ReleaseCardLine => said(version, runs === null || pushes === true ? null : staysOn(runs));
 
 /** The same as a head and the line under it, for the gate and for a release just sent. */
 export const releasingWords = (
   version: string,
   runs: string | null,
-): { readonly head: string; readonly detail: string } => ({
+  pushes?: true,
+): { readonly head: string; readonly detail?: string } => ({
   head: `Releasing ${version}`,
-  detail: runs === null ? "Production keeps its version until every step passes" : staysOn(runs),
+  ...(pushes === true
+    ? {}
+    : {
+        detail:
+          runs === null ? "Production keeps its version until every step passes" : staysOn(runs),
+      }),
 });
 
 const staysOn = (runs: string): string => `Your users stay on ${runs} until it's live`;
 
 /** How Production's last release ended, where it did not land. */
 const didntLandWords = (gate: Extract<MergedGateState, { readonly g: "failed" }>): string =>
-  gate.unknown === true ? releaseUnknownWords(gate.version) : `${gate.version} didn't go live`;
+  gate.pushes === true
+    ? releaseMissedWords(gate.version, gate.missed ?? (gate.unknown === true ? "unknown" : "none"))
+    : gate.unknown === true
+      ? releaseUnknownWords(gate.version)
+      : releaseMissedWords(gate.version);
 
 export function releaseCardLine(gate: MergedGateState, reads: GateClock): ReleaseCardLine | null {
   switch (gate.g) {
@@ -680,12 +717,16 @@ export function releaseCardLine(gate: MergedGateState, reads: GateClock): Releas
     case "noProduction":
       return releaserLine(gate, reads);
     case "releasing":
-      return releasingLine(gate.version, gate.runs);
+      return releasingLine(gate.version, gate.runs, gate.pushes);
     case "failed": {
       // What stopped stays said first; an ask to release again stands beside it.
       const beside =
         askedBeside(gate.request, reads) ??
-        (gate.runs === null ? null : `last full release ${gate.runs}`);
+        (gate.runs === null
+          ? null
+          : gate.pushes === true
+            ? `last pushed ${gate.runs}`
+            : `last full release ${gate.runs}`);
       return said(didntLandWords(gate), beside);
     }
     case "released": {
@@ -848,8 +889,11 @@ export function mergedGateView(
       return {
         ...view,
         ...(nowMs - landed <= RELEASED_FOR_MS ? { tone: "ok" as const } : {}),
-        detail: `${gate.version} went live ${since}, and nothing was merged since.`,
-        production: { head: "Production", detail: `${gate.version} live since ${since}` },
+        detail: `${gate.version} ${gate.pushes === true ? "was pushed" : "went live"} ${since}, and nothing was merged since.`,
+        production: {
+          head: "Production",
+          detail: `${gate.version} ${gate.pushes === true ? "pushed" : "live since"} ${since}`,
+        },
       };
     }
     case "ready":
@@ -889,7 +933,7 @@ export function mergedGateView(
     case "releasing":
       return {
         ...view,
-        detail: gate.runs === null ? view.detail : `${staysOn(gate.runs)}.`,
+        detail: gate.runs === null || gate.pushes === true ? view.detail : `${staysOn(gate.runs)}.`,
         pill: { word: headline.label, tone: "info", pulse: headline.moving, press: "log" },
         presses: [{ press: "log", label: "Show the log", primary: false }],
       };
@@ -897,11 +941,16 @@ export function mergedGateView(
       return {
         ...view,
         detail: joined(
-          gate.runs === null ? null : `Production still runs ${gate.runs}.`,
+          gate.runs === null || gate.pushes === true ? null : `Production still runs ${gate.runs}.`,
           askedWords(gate.request, reads) ?? view.detail,
         ),
         pill: {
-          word: gate.unknown ? RELEASE_STATUS_UNKNOWN : `${gate.version} failed`,
+          word:
+            gate.pushes === true
+              ? view.head
+              : gate.unknown
+                ? RELEASE_STATUS_UNKNOWN
+                : `${gate.version} failed`,
           tone: "danger",
           pulse: false,
           press: "log",

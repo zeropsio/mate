@@ -1,3 +1,4 @@
+import type { GitMiss } from "../release.ts";
 import type { ProcessPart, WorkProcess } from "./processSteps.ts";
 export type ChangeNow =
   /** No Draft yet: not begun, its Mate at it, or a builder's piece on its own part. */
@@ -13,7 +14,11 @@ export type ChangeNow =
       readonly total?: number | undefined;
     }
   | { readonly is: "stage-failed" }
-  | { readonly is: "release-failed"; readonly tag?: string | undefined }
+  | {
+      readonly is: "release-failed";
+      readonly tag?: string | undefined;
+      readonly missed?: GitMiss | undefined;
+    }
   | { readonly is: "merged-setup" }
   | {
       readonly is: "goes-live";
@@ -56,7 +61,8 @@ function mergedNow(work: Extract<WorkProcess, { readonly at: "merged" }>): Chang
     return { is: "releasing", ...work.release };
   if (work.stage === "failed") return { is: "stage-failed" };
   if (elsewhere) return { is: "goes-out-elsewhere" };
-  if (work.release?.state === "failed") return { is: "release-failed", tag: work.release.tag };
+  if (work.release?.state === "failed")
+    return { is: "release-failed", tag: work.release.tag, missed: work.release.missed };
   return work.setup === true
     ? { is: "merged-setup" }
     : { is: "goes-live", tag: work.release?.tag, others: work.others };

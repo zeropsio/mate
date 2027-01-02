@@ -548,11 +548,47 @@ const entriesAt = (
     release.parts.some((part) => part.service === service && words.includes(part.word)),
   );
 
+/** The word of a release to a Git production that arrived: what runs is that repository's. */
+export const GIT_PUSHED = "Pushed";
+
+/** How a release to a Git production ended without all of it known pushed: none of it was, a part, or nobody can tell. */
+export type GitMiss = "none" | "part" | "unknown";
+
+/** The short words for it, as HQ's `became` says them. */
+export const GIT_MISS_WORDS: Readonly<Record<GitMiss, string>> = {
+  none: "Not pushed",
+  part: "Partly pushed",
+  unknown: "Push not confirmed",
+};
+
+/** `undefined` for a release to Zerops, whose end is a deploy's. */
+export const gitMissOf = (
+  release: Pick<FlowRelease, "pushed" | "parts" | "standing">,
+): GitMiss | undefined =>
+  release.pushed !== true
+    ? undefined
+    : release.standing === "not_known"
+      ? "unknown"
+      : release.parts.some(({ word }) => word === "live")
+        ? "part"
+        : "none";
+
+/** A release that did not land, by its tag: HQ knows of a Git one only whether its push arrived. */
+export const releaseMissedWords = (tag: string, git?: GitMiss): string =>
+  git === undefined
+    ? `${tag} didn't go live`
+    : git === "part"
+      ? `${tag} was only partly pushed`
+      : git === "unknown"
+        ? `The push of ${tag} isn't confirmed`
+        : `${tag} wasn't pushed`;
+
 /**
  * A release's row, given whether production is confirmed to run it now (`current`); a roll back is
  * offered to one HQ says may be restored.
  */
 export function releaseRow(release: FlowRelease, { current = false } = {}): FlowReleaseRow {
+  const git = gitMissOf(release);
   const unanswered =
     release.failure === undefined &&
     !releaseWentLive(release.standing) &&
@@ -570,13 +606,18 @@ export function releaseRow(release: FlowRelease, { current = false } = {}): Flow
       : release.standing;
   const moving = release.rollbackOf === undefined ? PLACE_STATE_WORDS.releasing : "Rolling back";
   const labels: Record<ReleaseStandingWord, string> = {
-    live: pushed ? "Pushed" : "Went live",
-    was_live: pushed ? "Pushed" : "Went live",
+    live: pushed ? GIT_PUSHED : "Went live",
+    was_live: pushed ? GIT_PUSHED : "Went live",
     waiting: moving,
     rolling: moving,
-    failed: "Deploy failed",
-    refused: release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE,
-    not_known: RELEASE_STATUS_UNKNOWN,
+    failed: git === undefined ? "Deploy failed" : GIT_MISS_WORDS[git],
+    refused:
+      release.verdict === "refused"
+        ? "Refused"
+        : git === undefined
+          ? RELEASE_DIDNT_GO_LIVE
+          : GIT_MISS_WORDS[git],
+    not_known: pushed ? GIT_MISS_WORDS.unknown : RELEASE_STATUS_UNKNOWN,
   };
   const word = confirmed
     ? "Live"

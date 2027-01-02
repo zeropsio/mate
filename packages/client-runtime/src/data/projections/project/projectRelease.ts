@@ -24,7 +24,7 @@ import { isRuntimeService } from "../../../zerops/topology.ts";
 import { projectListingScope, projectServices } from "../services.ts";
 import { releaseAct } from "../../../zerops/appOffers.ts";
 import type { ReleaseCarried, ReleaseCommits } from "../../../zerops/carriedWords.ts";
-import { RELEASE_CHECKING, RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
+import { RELEASE_CHECKING, RELEASE_FROM_ROOT, type GitMiss } from "../../../zerops/release.ts";
 
 export interface ProjectReleaseRead {
   readonly next?: HqReleaseNext;
@@ -58,6 +58,10 @@ export interface ProjectReleaseRead {
   readonly suggestion: string | null;
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
+  /** Production is a Git repository: a release is a push, and what runs there is not HQ's to know. */
+  readonly pushes?: true;
+  /** Of a `failed` one to such a Production, how much of it was not pushed. */
+  readonly missed?: GitMiss;
   readonly says: string | null;
   readonly halves: string | null;
   /**
@@ -148,6 +152,41 @@ function productionUntold(
   );
 }
 
+/** How the release `tag` HQ says failed ended in a Git production, by its recorded pushes. */
+function gitProduction(
+  read: ProjectionReads,
+  appId: string,
+  next: Pick<HqReleaseNext, "word" | "tag">,
+): Pick<ProjectReleaseRead, "pushes" | "missed"> {
+  const production = knownAppDeploys(read, appId)?.environments?.find(
+    ({ tier }) => tier === "production",
+  );
+  if (production?.target?.kind !== "git") return {};
+  if (next.word !== "failed" && next.word !== "unknown") return { pushes: true };
+  const pushes = ("jobs" in production ? production.jobs : undefined) ?? [];
+  const arrived = pushes.some(
+    ({ kind, ref, state }) => kind === "push" && ref === next.tag && state === "pushed",
+  );
+  return {
+    pushes: true,
+    missed: next.word === "unknown" ? "unknown" : arrived ? "part" : "none",
+  };
+}
+
+/** How much a stopped release to a Git production did not push, for a row that names it alone. */
+export function missedPush(
+  read: ProjectionReads,
+  appId: string,
+  kind: "release-failed" | "release-unknown",
+  tag: string,
+): { readonly missed?: GitMiss } {
+  const { missed } = gitProduction(read, appId, {
+    word: kind === "release-unknown" ? "unknown" : "failed",
+    tag,
+  });
+  return missed === undefined ? {} : { missed };
+}
+
 function releaseOf(read: ProjectionReads, orgId: string, appId: string): ProjectReleaseRead {
   const app = read.fact("hqApp", appId);
   // Until HQ said of the application and its releases, or while it offers no release, nothing is
@@ -194,6 +233,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     inFlight: next.inFlight,
     suggestion: offer.suggestion,
     failed: failed ? (next.tag ?? null) : null,
+    ...gitProduction(read, appId, next),
     says: offered
       ? [fromRoot ? RELEASE_FROM_ROOT : null, halves].filter(Boolean).join(" · ") || null
       : next.line,

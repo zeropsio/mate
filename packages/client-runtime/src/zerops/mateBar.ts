@@ -23,6 +23,7 @@ import { changeWorkKey, taskWorkKey, type HqWorkAsk, type HqWorkRow } from "@t3t
 import { mateCrews, type CrewFaceState, type MateCrewsSeat } from "./crew/crewLineUp.ts";
 import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
 import { carriedWords, type ReleaseCommits } from "./carriedWords.ts";
+import { GIT_MISS_WORDS, GIT_PUSHED } from "./release.ts";
 import { stageLacksSentence, type StageLacks } from "./stageLacks.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import type { WorkStanding } from "./work/workCard.ts";
@@ -180,6 +181,10 @@ export interface MateBarRelease {
   readonly waits: ReleaseWaitMark | null;
   /** Beside the word of a release that just landed: its version. */
   readonly version?: string;
+  /** Production is a Git repository: a release is a push, never said live. */
+  readonly pushes?: true;
+  /** There, its word in place of its look's. */
+  readonly word?: string;
 }
 
 const counted = (count: number): number | null => (count > 0 ? count : null);
@@ -205,6 +210,20 @@ export function mateBarRelease(
     | (Pick<MergedGateView, "head" | "tone"> &
         Partial<Pick<MergedGateView, "detail" | "production">>)
     | null,
+  rollbacks: Readonly<Record<string, string>>,
+): MateBarRelease | null {
+  const shown = releaseLook(gate, view, rollbacks);
+  if (shown === null || gate.pushes !== true) return shown;
+  const release = { ...shown, pushes: true as const };
+  if (release.look === "released") return { ...release, word: GIT_PUSHED };
+  return release.look === "failed"
+    ? { ...release, word: GIT_MISS_WORDS[gate.missed ?? "none"] }
+    : release;
+}
+
+function releaseLook(
+  gate: MergedGateState,
+  view: Parameters<typeof mateBarRelease>[1],
   rollbacks: Readonly<Record<string, string>>,
 ): MateBarRelease | null {
   if (view === null) return null;

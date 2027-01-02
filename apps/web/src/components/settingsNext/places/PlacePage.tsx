@@ -8,7 +8,7 @@ import {
 import { Navigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { KeyRoundIcon, Settings2Icon, SignpostIcon } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useState, type ComponentProps, type ReactElement } from "react";
 
 import { Loading } from "~/components/ui/loading";
 import { PageBody } from "~/components/ui/page";
@@ -54,11 +54,13 @@ export function PlacePage({
   groupId,
   place,
   rows,
+  release,
 }: {
   readonly groupId: string;
   /** The place's key in the URL (`placeAnswers`), or its HQ environment's id. */
   readonly place: string;
   readonly rows: PlaceRowsRead;
+  readonly release: ComponentProps<typeof GitProductionWork>["release"];
 }) {
   const { row, page } = placeRowOf(rows.rows, place);
   // A place this page saw being removed and now gone leads back to its project, where its row
@@ -83,7 +85,7 @@ export function PlacePage({
     row !== undefined && row.git === undefined && row.movedAway !== true ? place : undefined;
   if (row?.git !== undefined && row.kind === "production")
     return (
-      <GitProductionWork environmentId={place} groupId={groupId} key={place}>
+      <GitProductionWork environmentId={place} groupId={groupId} key={place} release={release}>
         {(work) => (
           <PlaceFacts groupId={groupId} place={place} projectId={undefined} row={row} work={work} />
         )}

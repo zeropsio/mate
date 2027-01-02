@@ -50,7 +50,7 @@ it("ZV-STANDING-WORD: A release stands where HQ's word says, and one HQ says not
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE → "Refused"
+// witness: packages/client-runtime/src/zerops/release.ts | ? RELEASE_DIDNT_GO_LIVE → ? "Refused"
 it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word, a roll back on its way as a roll back, and a release HQ refused to make apart from one whose deploys it refused; breaks: an approved release HQ could not deploy reads as one somebody refused", () => {
   const word = (standing: ReleaseStandingWord, over: Partial<FlowRelease> = {}) => {
     const failure =

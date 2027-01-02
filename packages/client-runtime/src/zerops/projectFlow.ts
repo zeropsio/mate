@@ -41,7 +41,7 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
 import { changePressWords } from "./applicationLadder.ts";
-import { recordedLive } from "./release.ts";
+import { recordedLive, releaseMissedWords, type GitMiss } from "./release.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
 import { mergedByOf } from "./work/changeByline.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
@@ -578,6 +578,8 @@ export interface ReleaseEndedEvent {
   readonly rollbackOf?: string;
   /** A live one whose production is a Git repository (`FlowRelease.pushed`). */
   readonly pushed?: true;
+  /** A failed one whose production is a Git repository: how much of it was not pushed. */
+  readonly git?: GitMiss;
   /** When HQ made the release. */
   readonly taggedAt: string;
   /** When it ended, as far as the flow says, to place it: its deploy's end, else when HQ made it. */
@@ -600,7 +602,11 @@ export function releaseEndedTitle(
   event: ReleaseEndedEvent,
 ): ReadonlyArray<string | { readonly tag: string }> {
   const tag = { tag: event.tag };
-  if (event.outcome !== "live") return ["Release ", tag, " didn't go live"];
+  if (event.outcome !== "live") {
+    const [before = "", after = ""] = releaseMissedWords("\n", event.git).split("\n");
+    const lead = event.git === undefined ? "Release " : before;
+    return [...(lead === "" ? [] : [lead]), tag, after];
+  }
   // The tag a roll back was released as is its own bookkeeping: what runs is the release it went back to.
   if (event.rollbackOf !== undefined) return ["Rolled back to ", { tag: event.rollbackOf }];
   if (event.pushed === true) return [tag, " was pushed"];
@@ -650,9 +656,23 @@ export function productionTurnNotes(
     (event) =>
       event.outcome === "failed" &&
       Date.parse(event.endedAt) > spoke &&
-      (live === undefined || Date.parse(event.taggedAt) > Date.parse(live.taggedAt)),
+      (live === undefined || Date.parse(event.taggedAt) > Date.parse(live.taggedAt)) &&
+      // Of a Git production no live release is read: a later push took this one's place.
+      !(
+        event.git !== undefined &&
+        ended.some(
+          ({ outcome, taggedAt }) =>
+            outcome === "live" && Date.parse(taggedAt) > Date.parse(event.taggedAt),
+        )
+      ),
   );
-  if (failed !== undefined) {
+  if (failed?.git !== undefined) {
+    const cause = failed.cause?.trim().slice(0, AGENT_NOTE_TITLE);
+    const said = releaseMissedWords(`Release ${failed.tag}`, failed.git);
+    notes.push(
+      `${said} to production's repository${cause === undefined || cause === "" ? "" : `: ${cause}`}.`,
+    );
+  } else if (failed !== undefined) {
     // A long cause is cut so what still runs and where to read more stay in the line.
     const cause = failed.cause?.trim().slice(0, AGENT_NOTE_TITLE);
     notes.push(

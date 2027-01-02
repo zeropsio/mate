@@ -398,6 +398,8 @@ export function observePresses(
         waiters.set(id, (waiters.get(id) ?? new Set()).add(resolve));
         if (entry.event === "retry" || entry.event === "missing") check(entry);
       }),
+    /** Whether another open window made the press and may still be sending it. */
+    sentElsewhere: (id: string) => pending.get(id)?.other === true,
     ask: (id: string) => {
       const entry = pending.get(id);
       if (!entry) return false;

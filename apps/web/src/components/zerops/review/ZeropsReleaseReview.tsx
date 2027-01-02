@@ -32,6 +32,7 @@ import {
   releaseReview,
   releaseVersionField,
   rollbackReview,
+  GIT_MISS_WORDS,
   RELEASE_CHECKING,
   RELEASE_READING,
   RELEASE_READING_WORKING,
@@ -56,6 +57,7 @@ import {
   RELEASE_STEPS_AHEAD,
   type RolloutStep,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { RELEASE_HELD } from "@t3tools/client-runtime/zerops/appOffers";
 import { releasingLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { MateFace } from "../primitives";
@@ -906,6 +908,10 @@ function ReleaseSheet(props: {
   readonly reader: ProcessReader;
   /** A write of its own on its way, or the press held: its presses stand disabled. */
   readonly writing: boolean;
+  /** Something holds the offered release: its title says so, never that it is ready. */
+  readonly held?: boolean;
+  /** Production is a Git repository: a release is a push, and nothing says what runs there. */
+  readonly pushes?: true;
   /** Its Release pressed and not yet answered. */
   readonly pressing?: boolean | undefined;
   /** The held slide pressed. */
@@ -970,7 +976,7 @@ function ReleaseSheet(props: {
   const nothing = props.alone !== undefined && props.rollback !== true;
   const title = nothing
     ? RELEASE_SHEET_WORDS.nothing(
-        props.replaces.kind === "release" ? props.replaces.tag : undefined,
+        props.replaces.kind === "release" && props.pushes !== true ? props.replaces.tag : undefined,
       )
     : RELEASE_SHEET_WORDS.title(
         props.rollback === true ? "rollback" : "release",
@@ -1008,13 +1014,21 @@ function ReleaseSheet(props: {
       : undefined;
   const replaced = props.replaces.kind === "release" ? props.replaces.tag : null;
   // Under a head of its own, that head says it runs from the press on, before HQ's gate does.
-  const onSent = use(ReleaseTrayContext)?.onSent;
+  const tray = use(ReleaseTrayContext);
+  const { onSent, onHeld } = tray ?? {};
+  const held = props.held === true && outcome.kind === "offered";
+  useEffect(() => {
+    if (onHeld === undefined || !held) return undefined;
+    onHeld(true);
+    return () => onHeld(false);
+  }, [held, onHeld]);
+  const { pushes } = props;
   const sent = runs && props.rollback !== true ? props.tag : undefined;
   useEffect(() => {
     if (onSent === undefined || sent === undefined) return undefined;
-    onSent({ tag: sent, runs: replaced });
+    onSent({ tag: sent, runs: replaced, ...(pushes === undefined ? {} : { pushes }) });
     return () => onSent(undefined);
-  }, [onSent, replaced, sent]);
+  }, [onSent, pushes, replaced, sent]);
   // Once it stopped, the steps lead with its way out, the changes under them past a rule.
   const stepsShown = props.alone === undefined && !delivered && !slides && !runs;
   const steps = (
@@ -1073,7 +1087,7 @@ function ReleaseSheet(props: {
             </Text>
           ) : undefined
         ) : runs ? (
-          <ReleaseCardLineText line={releasingLine(props.tag, replaced)} />
+          <ReleaseCardLineText line={releasingLine(props.tag, replaced, pushes)} />
         ) : card.line == null || nothing ? undefined : (
           <ReleaseCardLineText line={card.line} />
         )
@@ -1086,12 +1100,17 @@ function ReleaseSheet(props: {
             ? title
             : outcome.kind === "released" && outcome.receipt !== undefined
               ? outcome.receipt.label
-              : outcome.kind === "offered" ||
-                  outcome.kind === "releasing" ||
-                  outcome.kind === "released" ||
-                  outcome.kind === "failed"
-                ? RELEASE_CARD_WORDS.title[outcome.kind]
-                : title
+              : (outcome.kind === "failed" || outcome.kind === "stalled") &&
+                  outcome.git !== undefined
+                ? GIT_MISS_WORDS[outcome.git]
+                : held
+                  ? RELEASE_HELD
+                  : outcome.kind === "offered" ||
+                      outcome.kind === "releasing" ||
+                      outcome.kind === "released" ||
+                      outcome.kind === "failed"
+                    ? RELEASE_CARD_WORDS.title[outcome.kind]
+                    : title
       }
       titleId={props.titleId}
     >
@@ -1515,6 +1534,15 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         ) : null
       }
       reading={planWait === undefined ? undefined : WAIT_WORDS[planWait]}
+      held={
+        releaser === undefined &&
+        checkedVersion?.error === undefined &&
+        !nothing &&
+        offered &&
+        (blocked ||
+          props.servicePlanFailure !== undefined ||
+          (problems !== undefined && problems.length > 0))
+      }
       foot={foot}
       goBack={
         rollBackTo === undefined || props.onRollBack === undefined
@@ -1679,6 +1707,20 @@ function GitReleaseView(
         : props.problems;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const ready = model.verdict.state === "release-ready";
+  const invalid = checkedVersion?.error !== undefined;
+  const { delivery } = props.git;
+  // Not read yet is no refusal: the press waits, and a version that can't be is the field's to say.
+  const reading =
+    offered &&
+    !invalid &&
+    ((!props.gate.allowed && props.gate.reason === RELEASE_CHECKING) ||
+      (props.gate.allowed &&
+        (props.servicePlanPending === true ||
+          delivery === undefined ||
+          (delivery.release.allowed &&
+            props.git.preflight === undefined &&
+            props.git.check === undefined))));
+  const nothing = offered && model.verdict.tone === "done";
   const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(true) : undefined;
   const presser =
     props.started?.by === undefined || props.started.by === "you"
@@ -1689,20 +1731,24 @@ function GitReleaseView(
     outcome: outcome.kind,
     press: press.kind,
     allowed: props.permission?.allowed,
-    version:
-      version === undefined
-        ? undefined
-        : { changing: false, invalid: checkedVersion?.error !== undefined },
+    version: version === undefined || nothing ? undefined : { changing: false, invalid },
     refusal: press.kind === "refused" ? press.code : undefined,
   });
   const asksMate = mateFixes(problems, props.fixer);
-  const release: ReadonlyArray<ProcessPress> = !offered
-    ? []
-    : asksMate
-      ? [askPress(props.fixer)]
-      : model.primary === undefined
-        ? []
-        : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
+  // Held, the slide still stands with its version beside it, takes the press and says why.
+  const release: ReadonlyArray<ProcessPress> =
+    !offered || nothing || releaser !== undefined
+      ? []
+      : asksMate
+        ? [askPress(props.fixer)]
+        : [
+            {
+              act: "release",
+              label: model.primary?.label ?? "Release",
+              tip: model.consequence,
+              look: "primary",
+            },
+          ];
   const found = problems !== undefined && problems.length > 0;
   // Its tag on GitHub, as a Zerops production's says it: before the press from HQ's review of this
   // very tag, once pressed from what the release records.
@@ -1752,6 +1798,9 @@ function GitReleaseView(
             <SheetLine words={outcome.receipt.line} />
           ) : !offered ||
             ready ||
+            reading ||
+            invalid ||
+            nothing ||
             releaser !== undefined ||
             refused !== undefined ||
             found ? null : (
@@ -1769,7 +1818,9 @@ function GitReleaseView(
               }
             />
           )}
-          {ready && refused === undefined && props.releaseSaid !== undefined ? (
+          {(ready || reading || invalid) &&
+          refused === undefined &&
+          props.releaseSaid !== undefined ? (
             <SheetLine words={props.releaseSaid} />
           ) : null}
           <ReleaseTagLines lines={tagLines} tags={offered ? undefined : props.tags} />
@@ -1812,7 +1863,20 @@ function GitReleaseView(
       tag={tag}
       titleId={props.titleId}
       why={undefined}
-      writing={!ready || checkedVersion?.error !== undefined || press.kind === "running"}
+      alone={nothing ? model.verdict.why : undefined}
+      held={
+        offered &&
+        releaser === undefined &&
+        !reading &&
+        !invalid &&
+        !nothing &&
+        (!ready || found || refused !== undefined)
+      }
+      pushes
+      pressing={press.kind === "running"}
+      onReleaseHeld={props.onReleaseHeld}
+      reading={reading ? WAIT_WORDS[props.servicePlanWait ?? "started"] : undefined}
+      writing={!ready || invalid || press.kind === "running"}
     >
       {rows.length === 0 && props.outside === undefined ? null : (
         <WhatGoesOut count={String(rows.length)} outcome={outcome}>

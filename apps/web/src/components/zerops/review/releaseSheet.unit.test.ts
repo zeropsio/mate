@@ -1254,6 +1254,28 @@ it("RV-GITAGAIN: A Git production's sheet whose review HQ refused offers the rev
   expect(held).not.toContain("Review again");
 });
 
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | (!ready || found || refused !== undefined) → false
+it("RV-GITHELD: A Git production's blocked review says the release waits, never that it is ready, and a half typed version keeps its field and its press; breaks: Ready to release stands over GitHub's refusal, or the version settings vanish while a person types", () => {
+  const blocked = gitSheet(
+    undefined,
+    { servicePlanFailure: "The branch moved." },
+    "The branch moved.",
+  );
+  expect([
+    blocked.includes("Ready to release"),
+    blocked.includes("Can&#x27;t release yet"),
+  ]).toEqual([false, true]);
+  expect(gitSheet([GIT_REVIEW], {})).toContain("Ready to release");
+  const typed = gitSheet([GIT_REVIEW], {
+    tag: "1.2.",
+    version: { value: "1.2.", onChange: () => {}, tags: [], suggestions: [], nextPatch: "v1.2.1" },
+  });
+  expect([typed.includes("Release settings"), typed.includes("Can&#x27;t release yet")]).toEqual([
+    true,
+    false,
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ) : !offered || → ) : false ||
 it("RV-GITONCE: A pressed Git release's sheet says what its push did once, and shows no other release's delivery; breaks: a person reads GitHub's refusal three times, or the release before as the one they pressed", () => {
   const line = "v1.2.0 wasn't pushed: GitHub refused 85a654c.";

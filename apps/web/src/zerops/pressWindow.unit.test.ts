@@ -345,6 +345,41 @@ it("CDS-STILLSENDING: A press another window has just sent is left to that windo
   page.stop();
 });
 
+// witness: apps/web/src/zerops/accountOperations.ts | windowPresses?.sentElsewhere(before.requestId) === true → false
+it("CDS-RELEASE-TWOTABS: A release pressed while another window sends the same one waits for its answer and then goes, so HQ decides; breaks: the second window says the release isn't confirmed though HQ holds its result", async () => {
+  const release = {
+    kind: "release",
+    orgId: "org",
+    appId: "app",
+    tag: "v2",
+    basis: "r1.x",
+  } as const;
+  const other = { ...release, requestId: "one", sentAt: NOW } satisfies SavedPress;
+  const sent: string[] = [];
+  const page = tab("org", (id) => {
+    sent.push(id);
+    return Effect.never;
+  });
+  accountLocalStorage.setItem(key("one"), JSON.stringify(other));
+  window.dispatchEvent(
+    Object.assign(new Event("storage"), {
+      key: accountStorageKey(key("one")),
+      oldValue: null,
+      newValue: JSON.stringify(other),
+    }),
+  );
+  await turn();
+  void page.ops.press({ ...release, groupHead: "m", entries: [] });
+  await turn();
+  expect(sent).toEqual([]);
+  accountLocalStorage.removeItem(key("one"));
+  letGo(other);
+  await turn();
+  await turn();
+  expect(sent).toHaveLength(1);
+  page.stop();
+});
+
 // witness: apps/web/src/zerops/accountOperations.ts | windowPresses?.ask(held.requestId); →
 it("CDS-NOTNOWLOST: A Not now whose answer HQ could not give stands free and asks again when pressed; breaks: it says Answering with no word and no way on", async () => {
   const notNow = {

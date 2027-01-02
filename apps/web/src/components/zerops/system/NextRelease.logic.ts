@@ -8,6 +8,7 @@
  * (`cardReady`). Pure: no React.
  */
 import { recordedLive } from "@t3tools/client-runtime/zerops";
+import { releaseMissedWords, type GitMiss } from "@t3tools/client-runtime/zerops";
 import { carriedWords, type ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import {
@@ -89,6 +90,8 @@ export function nextReleaseView(input: {
     readonly keyless?: true | undefined;
     /** The last release that ended without landing (`ReleaseOffer.failed`); `undefined` where none did. */
     readonly failed?: string | undefined;
+    /** To a Git production: how much of it was not pushed (`projectRelease.missed`). */
+    readonly missed?: GitMiss | undefined;
     /** How many changes it carries (`ReleaseOffer.carries`). */
     readonly carries?: number | undefined;
     /** What it carries where that is no change (`ReleaseOffer.commits`). */
@@ -116,6 +119,16 @@ export function nextReleaseView(input: {
   }
   if (!release.offered && !failureSpeaks(release)) return { kind: "none" };
   const title = readyForProductionWords(release.carries, release.commits);
+  // What runs at a Git production is its repository's: only the push is said.
+  if (release.failed !== undefined && release.missed !== undefined)
+    return {
+      kind: "failed",
+      pill: releaseMissedWords(release.failed, release.missed),
+      title,
+      facts: [],
+      verb: "See why",
+      tag: release.failed,
+    };
   if (release.failed !== undefined) {
     const told = productionStanding(release.standing ?? {});
     const standing =

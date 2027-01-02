@@ -20,10 +20,13 @@ import type { HqReleaseFailure } from "@t3tools/shared/hqRelease";
 import { creationReason } from "./groupDeploys.ts";
 import { formatRunClock } from "./runClock.ts";
 import {
+  GIT_MISS_WORDS,
+  gitMissOf,
   recordedLive,
   releaseMoment,
   releaseMoving,
   type FlowReleaseRow,
+  type GitMiss,
   type ReleaseComparison,
 } from "./release.ts";
 import type { Moved } from "./releaseCompare.ts";
@@ -261,17 +264,20 @@ export function releaseOutcomeOf(input: {
     const { services } = failure;
     return {
       kind: "failed",
+      ...(failure.git === undefined ? {} : { git: failure.git }),
       ...(tagged.problems === undefined ? {} : { problems: tagged.problems }),
       detail:
         failure.kind === "refused"
           ? (failure.error ?? "The release was refused")
-          : services.length === 0
-            ? "Its production deploy failed"
-            : oneOrMany(
-                services.length,
-                `The deploy of ${services[0]} failed`,
-                `The deploys of ${listWords(services)} failed`,
-              ),
+          : failure.git !== undefined
+            ? GIT_MISS_WORDS[failure.git]
+            : services.length === 0
+              ? "Its production deploy failed"
+              : oneOrMany(
+                  services.length,
+                  `The deploy of ${services[0]} failed`,
+                  `The deploys of ${listWords(services)} failed`,
+                ),
       ...(failure.kind === "refused" || failure.error === undefined
         ? {}
         : { error: failure.error }),
@@ -289,6 +295,7 @@ export function releaseOutcomeOf(input: {
       kind: "stalled",
       at: failure?.at ?? tagged?.taggedAt,
       ...(failure?.kind === "not-known" ? { unknown: true } : {}),
+      ...(failure?.git === undefined ? {} : { git: failure.git }),
       ...(failure === undefined || !endedUnlanded(failure) || failure.error === undefined
         ? {}
         : { error: failure.error }),
@@ -330,6 +337,8 @@ export interface ReleaseFailure {
   readonly error: string | undefined;
   /** The services whose deploys failed, by the order the release lists them. */
   readonly services: ReadonlyArray<string>;
+  /** How much of it a Git production's push left behind; absent for one to Zerops. */
+  readonly git?: GitMiss;
 }
 
 /**
@@ -338,9 +347,17 @@ export interface ReleaseFailure {
  */
 export function releaseFailure(release: FlowReleaseRow): ReleaseFailure | undefined {
   const { failure, tag } = release;
+  const git = gitMissOf(release);
   if (failure == null) {
     return failure === undefined && release.standing === "not_known"
-      ? { tag, kind: "not-known", at: undefined, error: undefined, services: [] }
+      ? {
+          tag,
+          kind: "not-known",
+          at: undefined,
+          error: undefined,
+          services: [],
+          ...(git === undefined ? {} : { git }),
+        }
       : undefined;
   }
   const error =
@@ -355,6 +372,7 @@ export function releaseFailure(release: FlowReleaseRow): ReleaseFailure | undefi
     at: failure.at ?? undefined,
     error,
     services: failure.failed,
+    ...(git === undefined ? {} : { git }),
   };
 }
 

@@ -708,6 +708,15 @@ export function accountOperations(
     pressId,
     lastChangePressOf: (change) => changePresses(changeKey(change)),
     press: async (intent) => {
+      const before = heldChange(intent);
+      // The same release another window is sending: its answer comes first, and HQ decides on this one.
+      if (
+        before !== undefined &&
+        !("link" in before) &&
+        samePress(before, bodyOf(intent)) &&
+        windowPresses?.sentElsewhere(before.requestId) === true
+      )
+        await windowPresses.answered(before.requestId);
       const held = heldChange(intent);
       if (held) {
         // Nothing of the change can go before HQ answers for it, so the press asks.

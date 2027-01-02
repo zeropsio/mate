@@ -12,6 +12,7 @@ import { gitDeliveryOfRelease, type GitDelivery } from "./gitDelivery.ts";
 import type { MovedCommits } from "./releaseCompare.ts";
 import {
   GIT_PREFLIGHT_PENDING,
+  type GitMiss,
   RELEASE_CHECKING,
   releaseNothingReason,
   releaseUnknownWords,
@@ -20,6 +21,7 @@ import {
   type GitReleaseRepository,
   type FlowReleaseRow,
 } from "./release.ts";
+import { RELEASE_HELD } from "./appOffers.ts";
 
 /**
  * The word on every door to a change's review. Never *Merge*: that is the review's own button,
@@ -143,6 +145,8 @@ export type ReviewPress =
       readonly problems?: ReadonlyArray<HqProblem> | undefined;
       /** HQ's code for it (`too_large`), where its operation kept one. */
       readonly code?: string | undefined;
+      /** HQ may have taken it: the version it was for, which its records then list. */
+      readonly unconfirmed?: string;
     }
   /**
    * Done: where HQ answered the deploys it asked for stand, where it answered (`hqDeploys`), and
@@ -199,6 +203,8 @@ export type ReleaseOutcome =
       readonly at: string | undefined;
       readonly unknown?: true;
       readonly error?: string | undefined;
+      /** To a Git production: how much of it was not known pushed. */
+      readonly git?: GitMiss;
     }
   /**
    * It was live, and a newer release HQ did not refuse sits above it: `live` is what production
@@ -207,6 +213,8 @@ export type ReleaseOutcome =
   | { readonly kind: "superseded"; readonly by: string; readonly live: string | undefined }
   | {
       readonly kind: "failed";
+      /** To a Git production: how much of it was not pushed. */
+      readonly git?: GitMiss;
       readonly problems?: ReadonlyArray<HqProblem> | undefined;
       readonly detail?: string | undefined;
       /** HQ's words for the failed deploy: the platform's message (`releaseFailure`). */
@@ -452,7 +460,7 @@ function gitReleaseReview(
     verdict: {
       state: ready ? "release-ready" : "release-blocked",
       tone: ready ? "ok" : "attention",
-      title: ready ? "Ready to release" : "Can't release now",
+      title: ready ? "Ready to release" : RELEASE_HELD,
       why: ready
         ? input.changes === undefined
           ? "What merged since the last release is not known yet"

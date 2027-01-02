@@ -137,6 +137,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
 import {
+  confirmedRelease,
   pressedEffects,
   releasePlanFailure,
   releasePressState,
@@ -1113,6 +1114,7 @@ export function useReleaseSheetData({
               reason: answer.reason,
               problems: answer.problems,
               code: answer.code,
+              ...(answer.unconfirmed === true ? { unconfirmed: tag } : {}),
             },
       );
     }
@@ -1121,6 +1123,15 @@ export function useReleaseSheetData({
     setMade(taken);
     onMade?.(taken);
   };
+
+  // A press with no answer ended once HQ lists its release: the sheet follows that release.
+  const confirmed = confirmedRelease(press, flow.releases, flow.release.inFlight);
+  useEffect(() => {
+    if (confirmed === undefined) return;
+    setPress({ kind: "idle" });
+    setMade(confirmed);
+    onMade?.(confirmed);
+  }, [confirmed, onMade]);
 
   const wayOut = useReleaseWayOut(flow, follows.tag);
   // What HQ does in production for the followed release, as its jobs there stand: the steps'

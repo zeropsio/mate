@@ -1,3 +1,5 @@
+import { missedPush } from "../project/projectRelease.ts";
+import type { GitMiss } from "../../../zerops/release.ts";
 import { heldAskOf } from "../mate/heldAsk.ts";
 import { repairAsk } from "../../../zerops/work/workStep.ts";
 import { namedWork } from "../appWork.ts";
@@ -106,6 +108,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly kind: "release-failed" | "release-unknown";
       readonly appId: string;
       readonly tag: string;
+      /** To a Git production: how much of it was not pushed. */
+      readonly missed?: GitMiss;
     }
   | {
       /**
@@ -722,6 +726,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                 appId,
                 sourceKey: row.key,
                 tag: row.key.slice("release:".length),
+                ...missedPush(read, appId, row.kind, row.key.slice("release:".length)),
               };
             case "release-asked": {
               const asked = releases?.asks?.release;

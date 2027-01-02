@@ -283,7 +283,13 @@ function rowOf(
     return {
       key,
       kind: "release",
-      release: { outcome: item.kind, groupId: item.appId, name: appName, tag: item.tag },
+      release: {
+        outcome: item.kind,
+        groupId: item.appId,
+        name: appName,
+        tag: item.tag,
+        ...(item.missed === undefined ? {} : { missed: item.missed }),
+      },
     };
   if (item.kind === "old-key") {
     const place: Pick<WaitingMate, "name" | "tint" | "shape" | "chief"> =

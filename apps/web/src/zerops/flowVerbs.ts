@@ -48,6 +48,8 @@ export type FlowVerbOutcome =
   | {
       readonly ok: false;
       readonly reason: string;
+      /** HQ may have taken it: its records say so later. */
+      readonly unconfirmed?: true;
       readonly problems?: ReadonlyArray<HqProblem>;
       /** HQ's code for it, where the verb's operation keeps one (a merge's `too_large`). */
       readonly code?: string;
@@ -207,6 +209,7 @@ export function useFlowVerbs(): FlowVerbs {
         return {
           ok: false,
           reason,
+          ...(progress.stage === "uncertain" ? { unconfirmed: true as const } : {}),
           ...(progress.stage === "refused" && progress.problems !== undefined
             ? { problems: progress.problems }
             : {}),

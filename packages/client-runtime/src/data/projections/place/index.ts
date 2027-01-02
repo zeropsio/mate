@@ -14,6 +14,7 @@ import { inventoryTopology } from "../inventoryTopology.ts";
 import type { PlatformAccessKey } from "../platformAccess.ts";
 import type { ServiceStatus } from "../../../zerops/platformStatus.ts";
 import type { ZeropsServiceUsage } from "../../../zerops/topology.ts";
+import { appDeliveriesDemand } from "../../families/hqAppDeliveries.ts";
 import { hqAppsScope } from "../../families/hqNavigation.ts";
 import { usageOwnerOf } from "../../families/usage.ts";
 import type { DetailDemand } from "../../demand.ts";
@@ -28,6 +29,10 @@ import { productionPlaceOf, zeropsEnvironments } from "./productionPlace.ts";
 import { placeLineOf, type PlaceLineRead } from "./placeLine.ts";
 import { placeRowsOfApplication, type PlaceRowsKey, type PlaceRowsRead } from "./placeRows.ts";
 import { placeReadersOf } from "./placeReaders.ts";
+import { gitProductionOf } from "./gitProduction.ts";
+import type { ProductionStandingInput } from "../../../zerops/work/placeLine.ts";
+import type { FlowReleaseRow } from "../../../zerops/release.ts";
+import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
 
@@ -396,6 +401,52 @@ export const placeRows: Projection<PlaceRowsKey, PlaceRowsRead> = {
   derive: placeRowsOfApplication,
   equals: sameValue,
   demand: placeReads,
+};
+
+/** A Production delivered to Git, as the reader asks for its page. */
+export interface GitProductionKey {
+  readonly orgId: string;
+  readonly appId: string;
+  /** The organization's official HQ, whose addresses name its changes. */
+  readonly hqAddress: string | undefined;
+  readonly viewer: ZeropsOrganization | undefined;
+  /** HQ's id of the environment. */
+  readonly environmentId: string;
+}
+
+/** What a Git Production's page lists: where a release goes, and every release it took. */
+export interface GitProductionRead {
+  readonly repositories: ReadonlyArray<{
+    readonly repo: string;
+    /** Where a release goes: "Moves on release · pushes to …". */
+    readonly goes: string;
+    /** How the last push stands there, with CI's word; none before the first release. */
+    readonly stands: string | undefined;
+  }>;
+  /** Newest first, each with the maker of every change it took; none where HQ recorded none. */
+  readonly releases: ReadonlyArray<{
+    readonly release: FlowReleaseRow;
+    readonly makers: ReadonlyArray<{ readonly mateProjectId: string | undefined }> | undefined;
+  }>;
+  readonly releasesRead: "unread" | "answered" | "refused";
+  /** What its standing is said from. */
+  readonly standing: ProductionStandingInput | undefined;
+}
+
+/**
+ * `place.releases` of a Production delivered to Git · the application's flow, its releases and
+ * jobs held while drawn · where a release goes, how its last push stands in each repository, and
+ * every release, newest first; none while it is unread, and for any other place.
+ */
+export const gitProduction: Projection<GitProductionKey, GitProductionRead | undefined> = {
+  name: "gitProduction",
+  keyOf: (key) => JSON.stringify(key),
+  derive: gitProductionOf,
+  equals: sameValue,
+  demand: (_read, { appId }) => [
+    { family: "hqAppDetail", ownerId: appId },
+    appDeliveriesDemand(appId),
+  ],
 };
 
 /** An application's Production where it is a Zerops project, as HQ's environment says it. */

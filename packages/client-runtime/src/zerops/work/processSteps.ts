@@ -15,7 +15,7 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { changePressWords } from "../applicationLadder.ts";
 import type { ChangeLiveRelease, ChangeReleaseMove } from "../changeHistory.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
-import { RELEASE_STATUS_UNKNOWN } from "../release.ts";
+import { GIT_MISS_WORDS, RELEASE_STATUS_UNKNOWN, type GitMiss } from "../release.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
 import type { GithubFreeMove } from "../standingTable.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
@@ -369,6 +369,8 @@ type WorkMoment =
          */
         readonly tag?: string | undefined;
         readonly state: "ready" | "running" | "failed";
+        /** A failed one to a Git production: how much of it was not pushed. */
+        readonly missed?: GitMiss | undefined;
         readonly done?: number | undefined;
         readonly total?: number | undefined;
       };
@@ -484,6 +486,8 @@ export interface ReleaseProcess {
   readonly rollback?: boolean | undefined;
   /** HQ cannot tell how it ended: the step it stopped on says so, never that it failed. */
   readonly unknown?: true;
+  /** A failed one to a Git production: how much of it was not pushed. */
+  readonly missed?: GitMiss | undefined;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
   /**
@@ -1525,7 +1529,12 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             release.state === "running" && release.total !== undefined
               ? { done: release.done ?? 0, total: release.total }
               : undefined,
-          word: release.state === "failed" ? PROCESS_STEP.releaseFailed : undefined,
+          word:
+            release.state !== "failed"
+              ? undefined
+              : release.missed === undefined
+                ? PROCESS_STEP.releaseFailed
+                : GIT_MISS_WORDS[release.missed],
           press: { act: "open-release", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" },
         },
       ];
@@ -1893,6 +1902,17 @@ function releaseStepViews(
     );
   });
   if (rest.length > 0) return [first, ...rest];
+  // A push has no steps: how much of it HQ knows to have arrived stands alone.
+  if (release.at === "failed" && release.missed !== undefined)
+    return [
+      first,
+      step(
+        "ended",
+        release.missed === "unknown" ? "waiting" : "failed",
+        GIT_MISS_WORDS[release.missed],
+        { cause: release.cause },
+      ),
+    ];
   // HQ gives no steps of an older release: how it did not go live stands alone.
   if (release.unknown === true)
     return [first, step("ended", "waiting", RELEASE_STATUS_UNKNOWN, { cause: release.cause })];

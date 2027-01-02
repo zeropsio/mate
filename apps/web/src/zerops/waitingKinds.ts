@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { waitingWords, type NeedsYouPerson } from "@t3tools/client-runtime/data";
 import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { releaseMissedWords } from "@t3tools/client-runtime/zerops";
 import { githubFreeMove } from "@t3tools/client-runtime/zerops/standingTable";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -335,9 +336,11 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
         : `Release ${release.name} again`,
     row: ({ release }) => ({
       title:
-        release.outcome === "release-unknown"
-          ? `Deploy status unknown for ${release.tag}`
-          : `Release ${release.tag} failed`,
+        release.missed !== undefined
+          ? releaseMissedWords(release.tag, release.missed)
+          : release.outcome === "release-unknown"
+            ? `Deploy status unknown for ${release.tag}`
+            : `Release ${release.tag} failed`,
       word: NEED_WORDS.seeWhy,
     }),
   },
