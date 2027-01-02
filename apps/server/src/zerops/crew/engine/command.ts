@@ -137,6 +137,13 @@ interface FinishRead {
  */
 export type MateChangesRead = ReadonlyArray<MateDraftChange> | null;
 
+/** A conversation's record as a new crew finds it: its last event, and the Mate's run under way in it. */
+export interface CrewRecordHead {
+  readonly conversationId: ConversationId;
+  readonly upTo: number;
+  readonly mateRun: RunId | null;
+}
+
 export type CrewInput =
   | {
       readonly _tag: "ReturnCopy";
@@ -197,6 +204,8 @@ export type CrewInput =
       readonly upTo: number;
       readonly events: ReadonlyArray<KnownEngineEvent>;
     }
+  /** The records the Mate held as this crew was made, each followed from where it stood then. */
+  | { readonly _tag: "FollowFrom"; readonly records: ReadonlyArray<CrewRecordHead> }
   /**
    * A login's plan's usage windows still open, fullest first, from its instance's snapshot
    * (`planUsage.ts`): a gauge, never an outcome. None: the login reports no usage now.

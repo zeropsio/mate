@@ -43,6 +43,7 @@ const header = (conversationId: ConversationId, seq: number) => ({
 
 const crewWith = (cursors: Readonly<Record<string, number>>): CrewState => ({
   ...initialCrewState(crewOwnerId("main")),
+  applied: {} as NonNullable<CrewState["applied"]>,
   order: ["backend"],
   members: { backend: { handle: "backend", conversationId: BACKEND } as MemberRecord },
   cursors,
@@ -56,6 +57,8 @@ const scene = (
   records: Record<string, Array<EngineEvent>>,
   /** How many of the first `Observed` tells the crew does not take in. */
   unrecorded = 0,
+  /** The crew as the Mate starts to read for it, and the end of the Mate's own record then. */
+  from: { readonly crew: CrewState; readonly mateAt: number } = { crew: crewWith({}), mateAt: 0 },
 ) =>
   Effect.gen(function* () {
     let failures = unrecorded;
@@ -63,7 +66,7 @@ const scene = (
     const changeSubscription = yield* PubSub.subscribe(changes);
     const lastReads = yield* Queue.unbounded<void>();
     const tells = yield* Queue.unbounded<void>();
-    let state = crewWith({});
+    let state = from.crew;
     const told: Array<{ readonly input: CrewInput; readonly commandId: string }> = [];
     yield* observeCrew({
       changes: Stream.fromSubscription(changeSubscription),
@@ -86,9 +89,15 @@ const scene = (
           if (input._tag === "Observed") {
             state = crewWith({ ...state.cursors, [input.conversationId]: input.upTo });
           }
+          if (input._tag === "FollowFrom") {
+            const cursors = Object.fromEntries(
+              input.records.map(({ conversationId, upTo }) => [conversationId, upTo]),
+            );
+            state = { ...state, cursors };
+          }
           yield* Queue.offer(tells, undefined);
         }),
-      conversations: Effect.succeed([MATE]),
+      conversations: Effect.succeed([{ conversationId: MATE, upTo: from.mateAt, mateRun: null }]),
       gauges: Stream.empty,
       signIns: Stream.empty,
       processes: Effect.succeed(Stream.empty),
@@ -188,6 +197,26 @@ it.effect(
           [MATE, 1, 1, [1]],
           [MATE, 2, 4, [4]],
         ]);
+      }),
+    ).pipe(Effect.provideService(Clock.Clock, INSTANT)),
+);
+
+// witness: apps/server/src/zerops/crew/engine/CrewObserver.ts | if (state.applied === null && Object.keys(state.cursors).length === 0 && records.length > 0) { → if (false) {
+it.effect(
+  "CD-NEWREADS: A crew only just made takes the Mate's conversations from where they stand, hearing each later turn and none from before it; breaks: on a Mate with hundreds of turns behind it a new crew reads them all first, and its lead's finished turn shows as Planning for two minutes with nobody at work",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const turn = (seq: number) =>
+          ({ _tag: "RunEnded", ...header(MATE, seq) }) as unknown as EngineEvent;
+        const mate = [turn(1), turn(2), turn(3)];
+        const world = yield* scene({ [MATE]: mate }, 0, {
+          crew: initialCrewState(crewOwnerId("main")),
+          mateAt: 3,
+        });
+        mate.push(turn(4));
+        yield* world.changed(MATE);
+        expect(observedRanges(world.told)).toEqual([[MATE, 4, 4, [4]]]);
       }),
     ).pipe(Effect.provideService(Clock.Clock, INSTANT)),
 );

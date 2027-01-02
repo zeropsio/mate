@@ -2376,7 +2376,14 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           crewState: state,
           tell: tellObserved,
           conversations: Effect.map(engine.conversations, (list) =>
-            list.views.map((view) => view.conversationId),
+            list.views.map((view) => ({
+              conversationId: view.conversationId,
+              upTo: view.seq,
+              mateRun:
+                crewOfConversation(view.conversationId) === undefined
+                  ? (view.activeRun?.id ?? null)
+                  : null,
+            })),
           ),
           gauges: planUsageReadings(instances.providers, instances.changes),
           signIns: Stream.merge(

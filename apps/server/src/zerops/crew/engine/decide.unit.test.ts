@@ -5,6 +5,7 @@ import {
   CrewSnapshot,
   WakeId,
   ConversationId,
+  RunId,
   type CrewCommand,
   type CrewCopyShown,
   crewOwnerId,
@@ -1158,6 +1159,25 @@ it("CD131: A noted error about a piece stands while the piece is held and clears
     "landed",
     null,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (mateRun !== null) → if (mateRun === null)
+it("CD-MADEMIDTURN: A crew made while its Mate runs a turn holds a landing into the Mate's checkout until that turn ends; breaks: a crew that reads the Mate's conversation from now on never heard the turn begin, and lands under its feet", () => {
+  const w = new CrewWorld();
+  const mate = ConversationId.make("mate-thread");
+  w.tell({
+    _tag: "FollowFrom",
+    records: [{ conversationId: mate, upTo: 1, mateRun: RunId.make(`${mate}/r/1`) }],
+  });
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "First");
+  w.start("backend");
+  run(w, "check");
+  w.settleAll("crew.tree.start", () => true, { kind: "already-there" });
+  finish(w, "backend");
+  const during = w.task(1).state;
+  mateRun(w, 2, "RunEnded");
+  expect([during, w.task(1).state]).toEqual(["ready", "landing"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | member?.kind === "writer" && member.pool === null && state.mate.runId !== null → member?.kind === "writer" && member.pool !== null && state.mate.runId !== null

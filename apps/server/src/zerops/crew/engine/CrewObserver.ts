@@ -9,7 +9,9 @@
  *   crew's step folds them and stores the new cursor in the same transaction, so each event is
  *   handled once, and again after a restart only if its step never committed. A page with nothing
  *   the crew reads is not told; the next told range covers it. At start every crewmate's
- *   conversation and every conversation the engine lists is caught up.
+ *   conversation and every conversation the engine lists is caught up; a crew nobody made yet
+ *   first takes each as read up to now (`FollowFrom`): the Mate's turns so far came before it,
+ *   and read one range at a time they held its own crewmates' turns back for minutes.
  * - **A deploy** the Mate's conversation shows (`zerops_deploy` onto a service, a dev server moved
  *   onto its supervisor) is an event the crew reads: it is folded with the cursor that passes it,
  *   and the crew freezes a host once.
@@ -33,7 +35,7 @@ import * as Stream from "effect/Stream";
 import type { ConversationId, EngineEvent, KnownEngineEvent } from "@t3tools/contracts";
 
 import type { EventsUnreadable } from "../../../engine/MateEngine.ts";
-import type { CrewInput } from "./command.ts";
+import type { CrewInput, CrewRecordHead } from "./command.ts";
 import { crewReads } from "./decide.observed.ts";
 import {
   copyDenied,
@@ -84,8 +86,8 @@ export interface CrewObserverInputs {
    * the crew did not take the input in, so its reader never moves past it.
    */
   readonly tell: (input: CrewInput, commandId: string) => Effect.Effect<void, CrewInputUnrecorded>;
-  /** The conversations the engine holds besides the crew's: the Mate's own. */
-  readonly conversations: Effect.Effect<ReadonlyArray<ConversationId>>;
+  /** The conversations the engine holds besides the crew's, the Mate's own, as they stand now. */
+  readonly conversations: Effect.Effect<ReadonlyArray<CrewRecordHead>>;
   readonly gauges: Stream.Stream<CrewGaugeReading>;
   /** Logins whose sign-in or signer moved. */
   readonly signIns: Stream.Stream<ReadonlyArray<string>>;
@@ -172,15 +174,27 @@ export const observeCrew = (inputs: CrewObserverInputs): Effect.Effect<void, nev
 
     // Subscribed before the first catch-up, so no change between the two is missed.
     yield* inputs.changes.pipe(Stream.runForEach(enqueue), Effect.forkScoped);
+    const state = yield* inputs.crewState;
+    const records = yield* inputs.conversations;
+    // A crew nobody made yet has read nothing: it starts at each record's end.
+    if (state.applied === null && Object.keys(state.cursors).length === 0 && records.length > 0) {
+      const now = yield* Clock.currentTimeMillis;
+      yield* inputs
+        .tell({ _tag: "FollowFrom", records }, `follow:${now}`)
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("crew: a new crew reads the Mate's records from their start", cause),
+          ),
+        );
+    }
     yield* Queue.take(pending).pipe(
       Effect.tap((conversationId) => Effect.sync(() => queued.delete(conversationId))),
       Effect.flatMap(catchUp),
       Effect.forever,
       Effect.forkScoped,
     );
-    const state = yield* inputs.crewState;
     for (const member of membersInOrder(state)) yield* enqueue(member.conversationId);
-    for (const conversationId of yield* inputs.conversations) yield* enqueue(conversationId);
+    for (const { conversationId } of records) yield* enqueue(conversationId);
 
     let gauges = 0;
     yield* inputs.gauges.pipe(

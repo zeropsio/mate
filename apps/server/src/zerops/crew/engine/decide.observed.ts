@@ -11,7 +11,7 @@ import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { NO_REPORT, PERSON_STOPPED, attemptEndingOf } from "../crewMachines.ts";
-import { deliveryOfCommand } from "./command.ts";
+import { type CrewRecordHead, deliveryOfCommand } from "./command.ts";
 import {
   isStarting,
   isOpenTask,
@@ -116,6 +116,23 @@ export const observed = (
     else crewmateReading(event)?.(b, member);
   }
   b.emit({ _tag: "ObservedUpTo", observed: conversationId, upTo });
+};
+
+/**
+ * A crew only just made takes each record the Mate holds from where it stands: what was said before
+ * the crew is none of its business, but for the turn the Mate is in now.
+ */
+export const followFrom = (b: Builder, records: ReadonlyArray<CrewRecordHead>): void => {
+  for (const { conversationId, upTo, mateRun } of records) {
+    if (b.state.cursors[conversationId] !== undefined) continue;
+    b.emit({ _tag: "ObservedUpTo", observed: conversationId, upTo });
+    if (mateRun !== null)
+      b.emit({
+        _tag: "MateRunChanged",
+        mate: conversationId as CrewState["ownerId"],
+        runId: mateRun,
+      });
+  }
 };
 
 /**

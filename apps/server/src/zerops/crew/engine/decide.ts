@@ -25,7 +25,7 @@ import { frozenHosts, type CrewState } from "./state.ts";
 import { Rejected, Builder } from "./decide.step.ts";
 import { settle } from "./decide.advance.ts";
 import { tool } from "./decide.tools.ts";
-import { observed } from "./decide.observed.ts";
+import { followFrom, observed } from "./decide.observed.ts";
 import { readCopyAgain, readDeploy, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
@@ -95,6 +95,8 @@ const handle = (b: Builder, input: CrewInput): void => {
       return tool(b, input.handle, input.call);
     case "Observed":
       return observed(b, input.conversationId, input.from, input.upTo, input.events);
+    case "FollowFrom":
+      return followFrom(b, input.records);
     case "Gauge":
       return usageRead(b, input.login, input.windows);
     case "LoginsChanged":
