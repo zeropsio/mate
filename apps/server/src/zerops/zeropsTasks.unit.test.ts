@@ -709,7 +709,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsTasks.ts | const take = takeOf(run.principal) ?? number; → const take = takeOf(run.principal);
 it.effect(
-  "RH-UNNUMBEREDANSWER: A run from before HQ numbered its givings answers a follow-up and a stop with the number they came with, also after a restart; breaks: HQ never learns what became of a person's message, and must go on taking words that name no giving",
+  "RH-UNNUMBEREDANSWER: A run from before HQ numbered its givings answers a follow-up, a Retry and a stop with the number they came with, also after a restart; breaks: HQ never learns what became of a person's message, and must go on taking words that name no giving",
   () =>
     Effect.gen(function* () {
       const desk = deskAt(endedView(undefined, 5));
@@ -720,6 +720,26 @@ it.effect(
       const again = yield* tasks(undefined, engineAt(desk), first.baseDir);
       yield* again.link.message("task-1", comment("7"), change, 41);
       assert.deepInclude(again.rig.reports.at(-1), answered);
+      const failed = endedView(undefined, 5);
+      const retried = yield* tasks(
+        undefined,
+        engineAt(
+          deskAt({
+            ...failed,
+            lastEnded: {
+              ...failed.lastEnded,
+              end: { kind: "failed", class: "provider", words: "It broke." },
+            },
+          } as unknown as ConversationView),
+        ),
+      );
+      const retry = { ...comment("1"), id: "task-retry:1" };
+      yield* retried.link.message("task-1", retry, undefined, 41);
+      assert.deepInclude(retried.rig.reports.at(-1), {
+        state: "failed",
+        take: 41,
+        messages: [{ id: "task-retry:1", outcome: "worked" }],
+      });
       const stopped = yield* tasks(undefined, engineAt(desk));
       yield* stopped.link.stop(
         { type: "task-stop", taskId: "task-1", reason: "Stopped", take: 41 },
