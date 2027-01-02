@@ -615,7 +615,6 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   browser_new: "Only a browser you already confirmed can do this.",
   browser_ended: "It was signed out from another browser, so it stays signed out.",
   browser_not_found: "It is signed out already.",
-  session_not_found: "This visit is no longer known, so nothing was done.",
   session_required: "Your sign-in ran out. Sign in again.",
   assistant_required: "The app's connection to Mate ended. Connect it again.",
   organisation_required: "You belong to more than one organization. Choose one to continue.",
@@ -996,10 +995,11 @@ function refusalWords(refusal: Said): string | undefined {
     // An open reason this build does not know has no words of its own: hqRefusalWords says it generally.
     const remote =
       refusal.remote ?? (reason === undefined ? undefined : { reason: decodeRemoteReason(reason) });
-    return remote === undefined || typeof remote.reason !== "string"
-      ? undefined
-      : remoteRefusalWords(remote);
+    if (remote === undefined) return undefined;
+    // What only a send to GitHub is refused with reads in the send's own words.
+    return typeof remote.reason === "string" ? remoteRefusalWords(remote) : sendWords(reason);
   }
+  if (refusal.code === "conflict" && reason === "changed") return sendWords(reason);
   if (isGitRequestRefusal(reason)) return GIT_REQUEST_WORDS[reason];
   if (
     refusal.gitSetup &&
@@ -1075,16 +1075,17 @@ const GITHUB_SEND_WORDS: Readonly<Record<string, string>> = {
   not_structure_writer: "Only an Owner or Admin can send code to GitHub.",
 };
 
+const sendWords = (key: string | undefined): string | undefined =>
+  key !== undefined && Object.hasOwn(GITHUB_SEND_WORDS, key) ? GITHUB_SEND_WORDS[key] : undefined;
+
 /** HQ's refusal of a send to GitHub in the person's words: a send's own, else as HQ's refusals read. */
 export function githubSendRefusalWords(refusal: {
   readonly code: string;
   readonly reason?: string | undefined;
 }): string {
-  const said = (key: string | undefined) =>
-    key !== undefined && Object.hasOwn(GITHUB_SEND_WORDS, key) ? GITHUB_SEND_WORDS[key] : undefined;
   return (
-    said(refusal.reason) ??
-    said(refusal.code) ??
+    sendWords(refusal.reason) ??
+    sendWords(refusal.code) ??
     hqRefusalWords({ code: refusal.code, reason: refusal.reason })
   );
 }

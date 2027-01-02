@@ -75,10 +75,7 @@
         "try": [],
         "buildId": "v14",
         "latestBuildId": "v15",
-        "snapshot": {
-          "services": [],
-          "vaultDigest": "v16"
-        }
+        "snapshot": null
       },
       "versions": [
         {

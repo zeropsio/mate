@@ -26,11 +26,6 @@
   },
   {
     "code": "conflict",
-    "reason": "Only Zerops service creation has an infrastructure review.",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "Production declarations could not be read.",
     "expires": "refusal-words"
   },

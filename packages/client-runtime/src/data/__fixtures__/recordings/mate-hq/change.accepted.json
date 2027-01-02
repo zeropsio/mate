@@ -92,10 +92,7 @@
         "try": [],
         "buildId": "v19",
         "latestBuildId": "v19",
-        "snapshot": {
-          "services": [],
-          "vaultDigest": "v3"
-        }
+        "snapshot": null
       },
       "versions": [
         {

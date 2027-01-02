@@ -822,10 +822,13 @@
                 "id": "v117",
                 "tag": "v86",
                 "requestedBy": "v100",
-                "state": "live",
-                "endedAt": "v118",
+                "standing": {
+                  "word": "live",
+                  "at": "v118",
+                  "why": null,
+                  "parts": []
+                },
                 "leftOut": [],
-                "failed": [],
                 "steps": [
                   {
                     "name": "build",
@@ -4649,10 +4652,13 @@
                 "id": "v487",
                 "tag": "v30",
                 "requestedBy": "v100",
-                "state": "live",
-                "endedAt": "v488",
+                "standing": {
+                  "word": "live",
+                  "at": "v488",
+                  "why": null,
+                  "parts": []
+                },
                 "leftOut": [],
-                "failed": [],
                 "steps": [
                   {
                     "name": "build",
@@ -5542,10 +5548,13 @@
                 "id": "v590",
                 "tag": "v86",
                 "requestedBy": "v100",
-                "state": "live",
-                "endedAt": "v591",
+                "standing": {
+                  "word": "live",
+                  "at": "v591",
+                  "why": null,
+                  "parts": []
+                },
                 "leftOut": [],
-                "failed": [],
                 "steps": [
                   {
                     "name": "build",

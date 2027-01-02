@@ -254,10 +254,7 @@
               "try": [],
               "buildId": "v41",
               "latestBuildId": "v41",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -410,10 +407,7 @@
               "try": [],
               "buildId": "v56",
               "latestBuildId": "v56",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -544,10 +538,7 @@
               "try": [],
               "buildId": "v67",
               "latestBuildId": "v67",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -672,10 +663,7 @@
               "try": [],
               "buildId": "v79",
               "latestBuildId": "v79",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -800,10 +788,7 @@
               "try": [],
               "buildId": "v91",
               "latestBuildId": "v91",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -928,10 +913,7 @@
               "try": [],
               "buildId": "v103",
               "latestBuildId": "v103",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1062,10 +1044,7 @@
               "try": [],
               "buildId": "v115",
               "latestBuildId": "v115",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1205,10 +1184,7 @@
               "try": [],
               "buildId": "v127",
               "latestBuildId": "v127",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1339,10 +1315,7 @@
               "try": [],
               "buildId": "v139",
               "latestBuildId": "v139",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1482,10 +1455,7 @@
               "try": [],
               "buildId": "v152",
               "latestBuildId": "v152",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1616,10 +1586,7 @@
               "try": [],
               "buildId": "v164",
               "latestBuildId": "v164",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1759,10 +1726,7 @@
               "try": [],
               "buildId": "v177",
               "latestBuildId": "v177",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -1893,10 +1857,7 @@
               "try": [],
               "buildId": "v189",
               "latestBuildId": "v189",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -2042,10 +2003,7 @@
               "try": [],
               "buildId": "v202",
               "latestBuildId": "v203",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -2453,10 +2411,7 @@
               "try": [],
               "buildId": "v238",
               "latestBuildId": "v238",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -2602,10 +2557,7 @@
               "try": [],
               "buildId": "v251",
               "latestBuildId": "v252",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -2751,10 +2703,7 @@
               "try": [],
               "buildId": "v265",
               "latestBuildId": "v265",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -2900,10 +2849,7 @@
               "try": [],
               "buildId": "v278",
               "latestBuildId": "v279",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -3049,10 +2995,7 @@
               "try": [],
               "buildId": "v292",
               "latestBuildId": "v292",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
@@ -3198,10 +3141,7 @@
               "try": [],
               "buildId": "v305",
               "latestBuildId": "v306",
-              "snapshot": {
-                "services": [],
-                "vaultDigest": "v42"
-              }
+              "snapshot": null
             },
             "versions": [
               {
