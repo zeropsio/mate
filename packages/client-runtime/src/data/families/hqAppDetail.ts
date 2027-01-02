@@ -12,11 +12,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import {
-  decodeHqGitTarget,
-  isHqGitTargetKey,
-  type HqGitTargetRecord,
-} from "../adapters/hqGitTargets.ts";
 import { keepUnreadParts, readEach } from "./navigationRecord.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -58,8 +53,7 @@ export type HqAppDetailValue =
       readonly kind: "releaseOutside";
       readonly value: typeof HqAppDetailFields.releaseOutside.Type;
     }
-  | { readonly kind: "recipe"; readonly value: (typeof HqAppDetailFields)["recipe:stage"]["Type"] }
-  | HqGitTargetRecord;
+  | { readonly kind: "recipe"; readonly value: (typeof HqAppDetailFields)["recipe:stage"]["Type"] };
 
 const readProblems = Schema.decodeUnknownOption(HqAppDetailFields.problems);
 const readReleases = Schema.decodeUnknownOption(HqAppDetailFields.releases);
@@ -82,7 +76,6 @@ const readReleaseSummary = Schema.decodeUnknownOption(HqAppDetailFields.releaseS
 const readTier = Schema.decodeUnknownOption(HqAppDetailFields["recipe:stage"]);
 
 function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
-  if (isHqGitTargetKey(key)) return decodeHqGitTarget(raw, key);
   if (key === "problems")
     return Option.match(readProblems(raw), {
       onNone: () => null,
@@ -186,9 +179,7 @@ export const hqAppDetailFamily: FamilySpec<"hqAppDetail"> = {
   hq: {
     scope: "app-detail",
     idOf: (key, owner) =>
-      owner.ownerId === null || (!KEYS.has(key) && !isHqGitTargetKey(key))
-        ? null
-        : `${owner.ownerId}/${key}`,
+      owner.ownerId === null || !KEYS.has(key) ? null : `${owner.ownerId}/${key}`,
     keyOf: (id, owner) => id.slice((owner.ownerId ?? "").length + 1),
     decode: decodeDetail,
     unread: (value) => (value?.kind === "changes" ? (value.unreadParts ?? []) : []),

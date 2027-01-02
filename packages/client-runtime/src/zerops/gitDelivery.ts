@@ -2,7 +2,7 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqDeployEvidence, HqPushCiFailure, HqPushReceipt } from "@t3tools/shared/hqDeploys";
 import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
-import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
+import type { Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
 import { remoteStop } from "./repoConnection.ts";
@@ -18,7 +18,6 @@ export interface GitDeliveryEnvironment extends HqEnvironmentIdentity {
 export interface GitDeliveryFacts {
   readonly releases?: ReadonlyArray<Release> | undefined;
   readonly repos?: ReadonlyArray<RepoListEntry> | undefined;
-  readonly preflight?: Readonly<Record<string, HqGitReleasePreflight>> | undefined;
 }
 
 type GitStanding =
@@ -58,11 +57,9 @@ export interface GitDelivery {
   readonly nextAction: string;
   readonly blocked: boolean;
   /**
-   * Only HQ's last preflight or a push it refused as diverged blocks the release, and the review runs
-   * the preflight again on opening: a branch settled since then is released from there, so its door
-   * stays open while the release is blocked.
+   * Whether a release can go out by what stands now. A push the remote refused before is no
+   * blocker: the review asks HQ again whether the branch takes this one (`gitReleaseReviewed`).
    */
-  readonly recheck: boolean;
   readonly release: {
     readonly allowed: boolean;
     readonly reason: string | undefined;
@@ -285,24 +282,6 @@ export function gitDeliveryOf(
   const refusal = facts.repos?.find(
     (repo) => remoteStop(repo) !== undefined && delivers?.has(repo.name) !== false,
   );
-  const preflights = Object.values(facts.preflight ?? {}).filter((entry) => {
-    const repo = facts.repos?.find((repo) => repo.name === entry.repo);
-    return (
-      repo?.mainHead === entry.sha &&
-      repo.remote?.url === entry.remote.url &&
-      repo.remote.keptAt === entry.remote.keptAt &&
-      entry.ref === `refs/heads/${target.branch}`
-    );
-  });
-  const preflight = preflights.find((entry) => entry.verdict !== "ready");
-  // HQ found the branch ready after its push was refused: the person settled it.
-  const settled = preflights.some(
-    (entry) =>
-      entry.repo === failed?.repo &&
-      entry.verdict === "ready" &&
-      Date.parse(entry.checkedAt) > Date.parse(failed.job?.endedAt ?? failed.job?.at ?? ""),
-  );
-  const diverged = failed?.reason === "diverged" && !settled;
   const failedRemote = facts.repos?.find((repo) => repo.name === failed?.repo)?.remote;
   const attempted = failed?.job?.evidence?.attempt;
   const replaced =
@@ -312,41 +291,24 @@ export function gitDeliveryOf(
     failedRemote.url === attempted.remote.url &&
     failedRemote.repositoryId === attempted.remote.repositoryId &&
     failedRemote.invalidSince === null;
-  const credential =
-    refusal !== undefined ||
-    preflight?.verdict === "credential" ||
-    (failed?.reason === "credential" && !replaced && !settled);
-  const refusedRepo =
-    refusal ??
-    facts.repos?.find(
-      (repo) => repo.name === (preflight?.verdict === "credential" ? preflight.repo : failed?.repo),
-    );
-  const app = credential && refusedRepo?.remote?.via === "app";
-  const token = credential && !app;
+  const token = refusal !== undefined && refusal.remote?.via !== "app";
   const stop = refusal && remoteStop(refusal);
-  const refusedWords = !app
+  const refusedWords = token
     ? "The remote refused Mate's token, so this release can't go out. Replace the token in this production's settings, then release again."
-    : stop === undefined
-      ? `GitHub refused Mate's app, so this release can't go out. Check the app's access to ${refusedRepo.name} on GitHub, then check again.`
-      : [
-          "The GitHub connection has stopped, so this release can't go out.",
-          stop.via === "app" ? stop.line : undefined,
-        ]
-          .filter((words) => words !== undefined)
-          .join(" ");
+    : [
+        "The GitHub connection has stopped, so this release can't go out.",
+        stop?.via === "app" ? stop.line : undefined,
+      ]
+        .filter((words) => words !== undefined)
+        .join(" ");
   const reason =
     target.delivery !== "direct"
       ? "Pull-request delivery is not available here yet."
       : blocker !== undefined
         ? line
-        : credential
+        : refusal !== undefined
           ? refusedWords
-          : preflight !== undefined
-            ? (preflight.reason ??
-              `The remote preflight is ${preflight.verdict}; this release can't go out.`)
-            : diverged
-              ? "The remote branch has commits Mate doesn't, so this release can't go out."
-              : undefined;
+          : undefined;
   const actor =
     blocker?.evidence?.nextActor ?? (replaced ? undefined : failed?.job?.evidence?.nextActor);
   return {
@@ -368,10 +330,6 @@ export function gitDeliveryOf(
       (replaced ? undefined : failed?.job?.evidence?.nextAction) ??
       (token ? "Replace token" : ""),
     blocked: reason !== undefined,
-    recheck:
-      target.delivery === "direct" &&
-      blocker === undefined &&
-      (app ? stop === undefined : !credential && (preflight !== undefined || diverged)),
     release: {
       allowed: reason === undefined,
       reason,

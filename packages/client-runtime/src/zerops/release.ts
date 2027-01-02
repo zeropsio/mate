@@ -128,12 +128,53 @@ export interface GitReleaseReviewFacts {
   readonly repositories: ReadonlyArray<GitReleaseRepository> | undefined;
   /** HQ's ready preflight of every listed repository (`readyGitPreflight`): what a release sends. */
   readonly preflight?: ReadonlyArray<HqGitReleasePreflight> | undefined;
-  /** Why the review's own preflight run got no answer from HQ, while it has none. */
+  /** Why the review's preflight lets nothing out: HQ's reason, or why it gave no answer. */
   readonly check?: string | undefined;
+}
+
+/** What HQ answered a review that asked it for the preflight of one version: its answer, or none. */
+export type GitPreflightAnswer =
+  | { readonly tag: string; readonly reviews: ReadonlyArray<HqGitReleasePreflight> }
+  | { readonly tag: string; readonly failed: string };
+
+/**
+ * A Git release as its review holds it, over HQ's answer to that review: the preflight a release of
+ * `tag` sends, or why it can't go out. HQ keeps no preflight, so the answer is the review's own.
+ */
+export function gitReleaseReviewed(
+  git: GitReleaseReviewFacts,
+  input: {
+    readonly tag: string | undefined;
+    readonly entries: ReadonlyArray<ReleaseEntry>;
+    readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+    readonly answer: GitPreflightAnswer | undefined;
+  },
+): GitReleaseReviewFacts {
+  const { answer } = input;
+  if (answer === undefined || answer.tag !== input.tag) return git;
+  if ("failed" in answer) return { ...git, check: answer.failed };
+  const ready = readyGitPreflight({
+    entries: input.entries,
+    branch: git.attachment.target.branch,
+    repos: input.repos,
+    reviews: Object.fromEntries(answer.reviews.map((review) => [review.repo, review])),
+  });
+  if (ready !== undefined) return { ...git, preflight: gitPreflightOfTag(ready, input.tag) };
+  const stopped = answer.reviews.find(
+    (review) =>
+      review.verdict !== "ready" &&
+      input.entries.some(({ service, commit }) => service === review.repo && commit === review.sha),
+  );
+  return stopped === undefined
+    ? git
+    : { ...git, check: stopped.reason ?? GIT_PREFLIGHT_UNVERIFIED };
 }
 
 /** What a Git release says until HQ's preflight vouches for what it lists. */
 export const GIT_PREFLIGHT_PENDING = "Checking the remote branch…";
+
+/** HQ's words for a release it could not verify, where its answer names no reason. */
+const GIT_PREFLIGHT_UNVERIFIED = "Mate couldn't verify this release against the remote branch.";
 
 /**
  * HQ's preflight of a Git release, once it vouches for exactly what the release lists: a ready

@@ -4,6 +4,7 @@ import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { hqNavigation, hqEnvironmentOffers } from "../../projections/hqNavigation.ts";
 import { hqAwayAnswer, hqLineOf } from "../../projections/hqLink.ts";
+import { releasesNow } from "../../projections/placeOperations.ts";
 import { readsOfState, type AccountStore } from "../../store.ts";
 import { sameValue } from "../../projections/equal.ts";
 import {
@@ -29,6 +30,8 @@ import type { Operations } from "../coordinator.ts";
 import * as Effect from "effect/Effect";
 import type { HqWriteCommit } from "@t3tools/shared/hqStream";
 
+import { releaseAct } from "../../../zerops/appOffers.ts";
+import type { ReleaseGate } from "../../../zerops/release.ts";
 import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
 import {
   birthRefusalWords,
@@ -608,6 +611,12 @@ export function makeHqExecutor(ports: {
       });
     return said;
   };
+  const gateRefusal = (gate: ReleaseGate) => (gate.allowed ? undefined : gate.reason);
+  const offerRefusal = (offer: ReturnType<typeof hqOffer>) => {
+    if (offer.kind !== "allowed")
+      return offer.kind === "refused" ? offer.reason : "This Git operation isn't open to you yet.";
+    return undefined;
+  };
   const gitWrite = (id: string, intent: HqGitTargetIntent) =>
     Effect.gen(function* () {
       const held = candidates.get(id);
@@ -630,13 +639,12 @@ export function makeHqExecutor(ports: {
         "environmentId" in intent
           ? read.derived(hqEnvironmentOffers, intent)
           : nav.structure?.apps.find((candidate) => candidate.id === intent.appId)?.can;
-      const offer = hqOffer(can, HQ_GIT_OPERATION_VERBS[intent.kind]);
-      if (offer.kind !== "allowed")
-        return yield* Effect.fail(
-          gitFault(
-            offer.kind === "refused" ? offer.reason : "This Git operation isn't open to you yet.",
-          ),
-        );
+      const verb = HQ_GIT_OPERATION_VERBS[intent.kind];
+      const refused =
+        verb === "next-release"
+          ? gateRefusal(releaseAct(releasesNow(read, intent.appId)?.next, "review_release"))
+          : offerRefusal(hqOffer(can, verb));
+      if (refused !== undefined) return yield* Effect.fail(gitFault(refused));
       const api = ports.apiOf(intent.orgId);
       if (api === null) return yield* Effect.fail(gitFault(HQ_NOT_OPEN));
       const releaseClose = ports.gitStore!.onClose(() => {

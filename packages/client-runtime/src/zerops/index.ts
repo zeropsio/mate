@@ -219,7 +219,8 @@ export {
 export {
   compareForRelease,
   flowReleaseOf,
-  gitPreflightOfTag,
+  gitReleaseReviewed,
+  type GitPreflightAnswer,
   effectsWithReasons,
   gitTagPushes,
   liveRelease,

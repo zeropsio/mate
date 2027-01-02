@@ -211,7 +211,6 @@ it("ZV579: A Stage that delivers to a Git branch stands with the version it serv
               nextActor: "none",
               nextAction: "",
               blocked: false,
-              recheck: false,
               release: { allowed: false, reason: undefined, actions: [] },
             },
           },

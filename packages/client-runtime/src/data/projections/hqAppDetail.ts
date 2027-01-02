@@ -16,9 +16,7 @@ import {
   type RecipeTierUnread,
 } from "@t3tools/shared/hqRecipe";
 import type { Release } from "@t3tools/shared/hqRelease";
-import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
-import { isActiveChange, type HqGitAdoption } from "@t3tools/shared/hqChanges";
-import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
+import { isActiveChange } from "@t3tools/shared/hqChanges";
 
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -35,9 +33,6 @@ type HqAppRecipes = { readonly [T in RecipeTier]?: RecipeTierRead };
 
 export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly problems?: ReadonlyArray<HqProblem> | undefined;
-  readonly delivery?: HqDeliveryAnswer | undefined;
-  readonly preflight?: Readonly<Record<string, HqGitReleasePreflight>>;
-  readonly adoption?: Readonly<Record<string, HqGitAdoption>>;
   readonly releasePrepared?: typeof HqAppDetailFields.releasePrepared.Type;
   readonly releases: ReadonlyArray<Release> | undefined;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
@@ -153,14 +148,6 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     const records = recordsOf(read, key);
     const recipes: { [T in RecipeTier]?: RecipeTierRead } = {};
     const recipesUnread: { [T in RecipeTier]?: RecipeTierUnread } = {};
-    const preflight: Record<string, HqGitReleasePreflight> = {};
-    const adoption: Record<string, HqGitAdoption> = {};
-    let delivery: HqDeliveryAnswer | undefined;
-    for (const record of records.values()) {
-      if (record.kind === "preflight") preflight[record.repo] = record.value;
-      if (record.kind === "adoption") adoption[record.repo] = record.value;
-      if (record.kind === "delivery") delivery = record.value;
-    }
     for (const tier of ["mate", "stage", "production"] as const) {
       const value = tierOf(records.get(`recipe:${tier}`));
       if (value === undefined) continue;
@@ -172,9 +159,6 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     const changes = changesOf(changesRecord)?.map((change) => changeWithoutGone(read, key, change));
     return {
       problems: problemsOf(records.get("problems")),
-      delivery,
-      preflight,
-      adoption,
       releasePrepared: prepared?.kind === "releasePrepared" ? prepared.value : null,
       releases: releasesOf(records.get("releases")),
       repos: reposOf(records.get("repos")),

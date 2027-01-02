@@ -225,7 +225,7 @@ export function releaseTagsSaid(
       }
     | {
         readonly tag: string;
-        /** A Git production's preflight of this tag (`gitPreflightOfTag`). */
+        /** A Git production's preflight of this tag (`gitReleaseReviewed`). */
         readonly preflight: ReadonlyArray<HqGitReleasePreflight> | undefined;
       }
     | {

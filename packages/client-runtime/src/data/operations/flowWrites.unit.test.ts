@@ -9,7 +9,12 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
-import { GIT_PREFLIGHT_PENDING, gitPreflightOfTag, gitTagPushes } from "../../zerops/release.ts";
+import {
+  GIT_PREFLIGHT_PENDING,
+  gitPreflightOfTag,
+  gitReleaseReviewed,
+  gitTagPushes,
+} from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
@@ -297,16 +302,22 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
         },
       ],
     },
-    ...Object.fromEntries(
-      preflight.map((review) => [
-        `preflight:${review.repo}`,
-        { kind: "preflight", repo: review.repo, value: review } as const,
-      ]),
-    ),
   });
   const flow = projectFlow.derive(readsOfState(store.state()), key);
   registry.dispose();
-  return flow;
+  if (flow?.release.git === undefined) throw new Error("The Git production's flow must be read");
+  return {
+    ...flow,
+    release: {
+      ...flow.release,
+      git: gitReleaseReviewed(flow.release.git, {
+        tag: "v0.1.0",
+        entries: flow.release.entries,
+        repos: flow.repos,
+        answer: { tag: "v0.1.0", reviews: preflight },
+      }),
+    },
+  };
 }
 
 {
@@ -320,8 +331,7 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
       [{ ...READY, remote: { ...READY.remote, keptAt: "2026-10-13T11:00:00.000000Z" } }],
     ]) {
       const flow = gitProduction(preflight);
-      if (flow === undefined) throw new Error("The Git production's flow must be read");
-      expect(flow.release.git?.preflight).toBeUndefined();
+      expect(flow.release.git.preflight).toBeUndefined();
       expect(flow.release.gate.allowed).toBe(true);
       expect(releaseRequestOf(flow.release, "v0.1.0")).toEqual({
         refused: GIT_PREFLIGHT_PENDING,
@@ -342,14 +352,13 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
       },
     };
     const flow = gitProduction([tagged]);
-    if (flow === undefined) throw new Error("The Git production's flow must be read");
     const named = releaseRequestOf(flow.release, "v0.1.0");
     if ("refused" in named) throw new Error("The release of the asked tag must be sent");
     expect({
       sent: named.git?.preflight,
-      pushes: gitTagPushes(flow.release.git?.preflight),
+      pushes: gitTagPushes(flow.release.git.preflight),
       other: releaseRequestOf(flow.release, "v0.2.0"),
-      unasked: gitPreflightOfTag(flow.release.git?.preflight, "v0.2.0"),
+      unasked: gitPreflightOfTag(flow.release.git.preflight, "v0.2.0"),
     }).toEqual({
       sent: [tagged],
       pushes: [

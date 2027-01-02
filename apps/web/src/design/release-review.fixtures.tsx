@@ -390,7 +390,6 @@ const gitProduction = (workflows: ReadonlyArray<string>) =>
         nextActor: "person",
         nextAction: "Release",
         blocked: false,
-        recheck: false,
         release: { allowed: true, reason: undefined, actions: ["release"] },
       },
       replaceTokenPermission: undefined,

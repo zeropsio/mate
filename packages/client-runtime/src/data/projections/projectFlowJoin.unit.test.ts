@@ -21,7 +21,7 @@ import { emptyAccount, linkKeys } from "../model.ts";
 import { reduceAccount } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { runningRuntimes } from "./project/projectRelease.ts";
-import { gitDeliveryOf, type GitDelivery } from "../../zerops/gitDelivery.ts";
+import { gitDeliveryOf } from "../../zerops/gitDelivery.ts";
 import { releaseReview } from "../../zerops/reviewVerdict.ts";
 import { groupChangesOf, joinProjectFlows, type ReleaseLive } from "./projectFlowJoin.ts";
 
@@ -386,66 +386,50 @@ const pushed = (repo: string, sha: string): HqPushNavigationJob => ({
   },
 });
 
-// witness: packages/client-runtime/src/zerops/gitDelivery.ts | const preflight = preflights.find((entry) => entry.verdict !== "ready"); → const preflight = preflights.find((entry) => entry.verdict === "diverged");
-it("PJ53: A release whose preflight has a credential, diverged or unknown blocker is never offered", () => {
-  const reasons = {
-    credential: "GitHub refused this token; Workflows: Read and write is needed.",
-    diverged: "production has commits Mate doesn't; Mate didn't push over them.",
-    unknown: "GitHub asked Mate to wait until 12:00.",
-  } as const;
-  for (const verdict of ["credential", "diverged", "unknown"] as const) {
-    const delivery: GitDelivery = gitDeliveryOf(
-      {
-        id: GIT_ATTACHMENT.environmentId,
-        target: GIT_TARGET,
-        tier: "production",
-        jobs: [pushed("API_v2", GIT_OLD), pushed("Web-App", GIT_OLD)],
-      },
-      {
-        releases: [],
-        repos: GIT_REPOS,
-        preflight: {
-          API_v2: {
-            repo: "API_v2",
-            remote: GIT_REMOTE,
-            ref: "refs/heads/production",
-            before: GIT_OLD,
-            sha: GIT_SHA,
-            verdict,
-            reason: reasons[verdict],
-            checkedAt: GIT_AT,
+// witness: packages/client-runtime/src/zerops/release.ts | review.verdict !== "ready" && → review.verdict === "diverged" &&
+it("PJ53: A release HQ's preflight refuses says HQ's reason, one HQ gave no answer for says why, and neither is ever offered; breaks: the review says it is checking the remote branch for ever", () => {
+  const flow = join({
+    navigationOffers: { g1: GIT_OFFER },
+    review: true,
+    releases: new Map([["g1", []]]),
+    repos: new Map([["g1", GIT_REPOS]]),
+    permissions: new Map([["g1", { allowed: true }]]),
+    live: new Map([
+      [
+        "g1",
+        {
+          moved: { state: "known", moved: [] },
+          untold: [],
+          runs: undefined,
+          git: {
+            attachment: GIT_ATTACHMENT,
+            delivery: gitDeliveryOf(
+              {
+                id: GIT_ATTACHMENT.environmentId,
+                target: GIT_TARGET,
+                tier: "production",
+                jobs: [pushed("API_v2", GIT_OLD), pushed("Web-App", GIT_OLD)],
+              },
+              { releases: [], repos: GIT_REPOS },
+            ),
+            replaceTokenPermission: { allowed: true },
           },
         },
-      },
-    )!;
-    const flow = join({
-      navigationOffers: { g1: GIT_OFFER },
-      review: true,
-      releases: new Map([["g1", []]]),
-      repos: new Map([["g1", GIT_REPOS]]),
-      permissions: new Map([["g1", { allowed: true }]]),
-      live: new Map([
-        [
-          "g1",
-          {
-            moved: { state: "known", moved: [] },
-            untold: [],
-            runs: undefined,
-            git: {
-              attachment: GIT_ATTACHMENT,
-              delivery,
-              replaceTokenPermission: { allowed: true },
-              preflight: GIT_READY,
-            },
-          },
-        ],
-      ]),
-    }).get("g1")!;
+      ],
+    ]),
+  }).get("g1")!;
+  const tag = flow.release.suggestion;
+  const why = (answer: GitPreflightAnswer | undefined) => {
     const review = releaseReview({
-      tag: flow.release.suggestion,
+      tag,
       gate: flow.release.gate,
       permission: flow.release.permission,
-      git: flow.release.git,
+      git: gitReleaseReviewed(flow.release.git!, {
+        tag,
+        entries: flow.release.entries,
+        repos: GIT_REPOS,
+        answer,
+      }),
       changes: flow.release.summary?.total ?? 0,
       onStage: undefined,
       services: flow.release.entries.map(({ service }) => service),
@@ -453,14 +437,21 @@ it("PJ53: A release whose preflight has a credential, diverged or unknown blocke
       outcome: { kind: "offered" },
       now: Date.parse(GIT_AT),
     });
-    expect(flow.release.gate).toEqual({ allowed: false, reason: delivery.release.reason });
-    expect(review.verdict.why).toBe(delivery.release.reason?.replace(/\.$/u, ""));
-    expect(review.primary).toEqual(
-      verdict === "credential" ? { label: "Replace token", enabled: true, safe: false } : undefined,
-    );
-    expect(review.secondary?.label).toBe("Cancel");
-    expect(review.verdict.fix).toBeUndefined();
-  }
+    return [review.verdict.why, review.primary?.label];
+  };
+  const [first, second] = GIT_READY;
+  const pending = "Checking the remote branch…";
+  for (const verdict of ["credential", "diverged", "declined", "unknown"] as const)
+    expect(
+      why({ tag, reviews: [{ ...first!, verdict, reason: `HQ says ${verdict}.` }, second!] }),
+    ).toEqual([`HQ says ${verdict}`, undefined]);
+  expect(why({ tag, reviews: [{ ...first!, verdict: "unknown" }, second!] })[0]).toBe(
+    "Mate couldn't verify this release against the remote branch",
+  );
+  expect(why({ tag, failed: "Couldn't reach HQ." })).toEqual(["Couldn't reach HQ", undefined]);
+  expect(why(undefined)).toEqual([pending, undefined]);
+  expect(why({ tag: "v9.9.9", reviews: GIT_READY })).toEqual([pending, undefined]);
+  expect(why({ tag, reviews: GIT_READY })[1]).toBe(`Release ${tag}`);
 });
 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | !isActiveChange(row.state), → false,
@@ -732,6 +723,7 @@ it("PJ-WHOLE-RELEASE: One service at another version prevents a whole-release Li
   ).toMatchObject({ word: "Checking", line: "Checking the release." });
 });
 
+import { gitReleaseReviewed, type GitPreflightAnswer } from "../../zerops/release.ts";
 import { readyNext, failedNext, openOffer } from "../../zerops/__fixtures__/nextRelease.ts";
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | summaryRead: next?.summaryRead, → summaryRead: navigation?.summaryRead,

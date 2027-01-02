@@ -589,7 +589,7 @@ function projectFlow(
   // the gate says it is checking.
   const { repos, recipe, permission, live } = offered;
   const projected = live.git;
-  // The standing and preflight of this very attachment, never of one it replaced.
+  // The standing of this very attachment, never of one it replaced.
   const sameAttachment =
     gitTarget &&
     projected?.attachment.environmentId === attachment.environmentId &&
@@ -709,7 +709,6 @@ function projectFlow(
                     delivery,
                     repositories: read?.repositories,
                     replaceTokenPermission: projected?.replaceTokenPermission,
-                    preflight: sameAttachment ? projected.preflight : undefined,
                   },
                 }
               : {}),

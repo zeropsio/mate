@@ -46,7 +46,8 @@ import {
   releaseVersionSuggestions,
   offersMoreThan,
   RELEASE_CHECKING,
-  gitPreflightOfTag,
+  gitReleaseReviewed,
+  type GitPreflightAnswer,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -860,11 +861,14 @@ export function useReleaseSheetData({
   // asks HQ to check it, for the version it names, on opening and whenever what goes out or that
   // version changes, until it is pressed, and again once HQ refuses the press: what goes out may
   // have moved since it was checked. Its answer for that version says which workflows its tag may
-  // start on GitHub; one for another version is no answer yet (`gitPreflightOfTag`).
+  // start on GitHub; one for another version is no answer yet.
   const preflight = useGitTargetOperations(flow.groupId).actions?.preflight;
   const preflightRef = useRef(preflight);
   preflightRef.current = preflight;
-  const [check, setCheck] = useState<{ readonly of: string; readonly why: string }>();
+  const [check, setCheck] = useState<{
+    readonly of: string;
+    readonly answer: GitPreflightAnswer;
+  }>();
   const checkedTag = chosen.error === undefined ? (chosen.tag ?? suggestion) : undefined;
   const checked =
     flow.release.git === undefined || checkedTag === undefined
@@ -875,10 +879,27 @@ export function useReleaseSheetData({
   const canCheck = preflight !== undefined;
   useEffect(() => {
     if (checking === undefined || checkedTag === undefined || !canCheck) return;
-    preflightRef.current?.({ tag: checkedTag }).catch((error: unknown) => {
-      setCheck({ of: checking, why: failureWords(error, String(error)) });
-    });
+    preflightRef.current?.({ tag: checkedTag }).then(
+      (reviews) => setCheck({ of: checking, answer: { tag: checkedTag, reviews } }),
+      (error: unknown) =>
+        setCheck({
+          of: checking,
+          answer: { tag: checkedTag, failed: failureWords(error, String(error)) },
+        }),
+    );
   }, [canCheck, checking, checkedTag]);
+  // The offer as this review checked it: its gate, its request and its words read this one.
+  const checkedRelease = {
+    ...flow.release,
+    git:
+      flow.release.git &&
+      gitReleaseReviewed(flow.release.git, {
+        tag: checkedTag,
+        entries: flow.release.entries,
+        repos: flow.repos,
+        answer: check !== undefined && check.of === checked ? check.answer : undefined,
+      }),
+  };
 
   const reviewing = press.kind === "idle" || press.kind === "refused";
   const listedServices = useMemo(
@@ -907,7 +928,7 @@ export function useReleaseSheetData({
       : undefined;
   const shownPlan = reviewing ? reviewedPlan : sent?.plan;
   const reviewedRequest = releaseRequestOf(
-    flow.release,
+    checkedRelease,
     chosen.tag,
     reviewedPlan,
     undefined,
@@ -1105,7 +1126,13 @@ export function useReleaseSheetData({
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
     setChanged(undefined);
-    const answer = await verbs.release(flow, tag, reviewedPlan, candidate, plan.request);
+    const answer = await verbs.release(
+      { ...flow, release: checkedRelease },
+      tag,
+      reviewedPlan,
+      candidate,
+      plan.request,
+    );
     if (answer.ok) {
       setReceipt({
         requestId: answer.requestId,
@@ -1262,14 +1289,7 @@ export function useReleaseSheetData({
     others: flow.release.others,
     listed: listedServices,
     keyRenewal: renewKey,
-    git:
-      flow.release.git === undefined
-        ? undefined
-        : {
-            ...flow.release.git,
-            preflight: gitPreflightOfTag(flow.release.git.preflight, checkedTag),
-            check: check !== undefined && check.of === checked ? check.why : undefined,
-          },
+    git: checkedRelease.git,
     changesPending: !contentsKnown,
     comparisonFailure: flow.release.comparisonFailure,
     fixer: fixer?.name,

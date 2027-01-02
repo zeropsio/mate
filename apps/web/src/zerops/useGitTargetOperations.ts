@@ -231,8 +231,8 @@ export function useGitTargetOperations(appId: string) {
               );
             },
             /**
-             * HQ reads the release's remote branches now, for the release's `tag`; its answer
-             * arrives as the app's preflight and is returned.
+             * HQ reads the release's remote branches now, for the release's `tag`: what it answers is
+             * returned here and told nowhere else.
              */
             preflight: (asked: { readonly tag: string }) =>
               operations.run(

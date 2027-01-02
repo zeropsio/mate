@@ -213,8 +213,8 @@ it("ZV-GIT-PUSH-OPEN: A push whose branch HQ still reads is on its way, and one 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/gitDelivery.ts | const token = credential && !app; → const token = credential;
-it("ZV-GIT-APP-STOP: A Git release a stopped GitHub app holds says the connection's words and offers no token, one GitHub refused a working app is checked again, and a refused token is still replaced; breaks: a person is sent to replace a token the repository never had", () => {
+// witness: packages/client-runtime/src/zerops/gitDelivery.ts | const token = refusal !== undefined && refusal.remote?.via !== "app"; → const token = refusal !== undefined;
+it("ZV-GIT-APP-STOP: A Git release a stopped GitHub app holds says the connection's words and offers no token, a refused token is still replaced, and a push the remote refused before blocks no later release; breaks: a person is sent to replace a token the repository never had, or can never release again after one refused push", () => {
   const app = { ...remote, via: "app" as const, githubAppId: 31 };
   const suspended = {
     stands: {
@@ -237,58 +237,31 @@ it("ZV-GIT-APP-STOP: A Git release a stopped GitHub app holds says the connectio
     reason: "credential",
     evidence: null,
   };
-  const read = (repo: object, jobs: ReadonlyArray<HqPushNavigationJob>, checkedAt?: string) => {
+  const read = (repo: object, jobs: ReadonlyArray<HqPushNavigationJob>) => {
     const delivery = gitDeliveryOf(environment(jobs), {
       releases: [release],
       repos: [{ name: "api", mainHead: SHA, ...repo } as unknown as RepoListEntry],
-      ...(checkedAt === undefined
-        ? {}
-        : {
-            preflight: {
-              api: {
-                repo: "api",
-                sha: SHA,
-                ref: "refs/heads/main",
-                remote: { url: remote.url, keptAt: AT },
-                verdict: "ready",
-                checkedAt,
-              } as never,
-            },
-          }),
     })!;
-    return [
-      delivery.release.reason,
-      delivery.release.actions,
-      delivery.nextAction,
-      delivery.recheck,
-    ];
+    return [delivery.release.reason, delivery.release.actions, delivery.nextAction];
   };
   const both = [pushed("api", "v2.0.0"), pushed("web", "v2.0.0")];
   expect(read({ remote: app, connection: suspended }, both)).toEqual([
     "The GitHub connection has stopped, so this release can't go out. Paused · GitHub suspended the GitHub app.",
     ["cancel"],
     "",
-    false,
   ]);
   expect(read({ remote: { ...app, invalidSince: AT } }, both)[0]).toBe(
     "The GitHub connection has stopped, so this release can't go out.",
   );
-  expect(read({ remote: app }, [refused])).toEqual([
-    "GitHub refused Mate's app, so this release can't go out. Check the app's access to api on GitHub, then check again.",
-    ["cancel"],
-    "",
-    true,
-  ]);
-  expect(read({ remote: app }, [refused], "2026-11-01T09:00:00Z")).toEqual([
-    undefined,
-    ["release", "cancel"],
-    "",
-    false,
-  ]);
+  for (const reason of ["credential", "diverged"])
+    expect(read({ remote: app }, [{ ...refused, reason }])).toEqual([
+      undefined,
+      ["release", "cancel"],
+      "",
+    ]);
   expect(read({ remote: { ...remote, invalidSince: AT } }, both)).toEqual([
     "The remote refused Mate's token, so this release can't go out. Replace the token in this production's settings, then release again.",
     ["replace-token", "cancel"],
     "Replace token",
-    false,
   ]);
 });

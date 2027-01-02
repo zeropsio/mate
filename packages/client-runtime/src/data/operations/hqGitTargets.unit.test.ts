@@ -5,13 +5,19 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { liveProjects, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { hqAppsScope, hqStructuresScope, placementsScope } from "../families/hqNavigation.ts";
+import {
+  hqAppReleasesScope,
+  hqAppsScope,
+  hqStructuresScope,
+  placementsScope,
+} from "../families/hqNavigation.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { linkKeys } from "../model.ts";
 import { HqError } from "../../zerops/hq/client.ts";
+import { readyNext } from "../../zerops/__fixtures__/nextRelease.ts";
 
 const TOKEN = "candidate-token-marker";
 const intent = {
@@ -35,12 +41,19 @@ const answer = (requestId: string): HqGitOperationReceipt => ({
 function setup(
   options: {
     orgRole?: string | null;
+    /** What HQ says of reviewing the next release; absent, HQ has not said it. */
+    review?: { readonly not?: string; readonly line?: string };
     send?: HqWrites["gitTargetWrite"];
     lookup?: HqWrites["gitTargetReceipt"];
   } = {},
 ) {
   const store = makeAccountStore(AtomRegistry.make());
-  const scopes = [hqAppsScope(ORG), hqStructuresScope(ORG), placementsScope(ORG)];
+  const scopes = [
+    hqAppsScope(ORG),
+    hqStructuresScope(ORG),
+    hqAppReleasesScope(ORG),
+    placementsScope(ORG),
+  ];
   for (const key of [linkKeys.hq(ORG), ...scopes]) {
     store.dispatch({ kind: "stream", key, now: 0, event: { kind: "demand", demanded: true } });
     store.dispatch({ kind: "stream", key, now: 0, event: { kind: "attempt" } });
@@ -55,6 +68,21 @@ function setup(
     scopes: scopes.map((scope) => ({ scope, generation: 1 })),
     reset: true,
     rows: [
+      ...(options.review === undefined
+        ? []
+        : [
+            {
+              family: "hqAppReleases",
+              id: "shop",
+              revision: { kind: "hq", incarnation: "i", revision: 1 },
+              value: {
+                id: "shop",
+                releaseOffer: null,
+                next: { ...readyNext, may: [{ act: "review_release", ...options.review }] },
+                problems: [],
+              },
+            } as never,
+          ]),
       // A project the application develops in: who releases it is who develops in it.
       {
         family: "placement",
@@ -151,6 +179,32 @@ it.effect("OP39: Every Git target write requires the server's offer", () =>
       expect(f.executor.hasGitCandidate("r1")).toBe(false);
     }
   }),
+);
+
+// witness: packages/client-runtime/src/data/operations/hqGitTargets.ts | "preflight-git-release": "next-release" → "preflight-git-release": "structure"
+it.effect(
+  "OP-PREFLIGHT-GATE: A release's preflight is sent to whoever HQ lets review the next release and to nobody else; breaks: nobody can release to a Git branch, its review checking the branch for ever",
+  () =>
+    Effect.gen(function* () {
+      const preflight = {
+        kind: "preflight-git-release",
+        orgId: ORG,
+        appId: "shop",
+        tag: "v0.1.0",
+      } as const;
+      const sent = function* (setting: Parameters<typeof setup>[0]) {
+        const f = setup(setting);
+        yield* f.operations.submit(preflight);
+        const { acceptance } = f.store.state().operations.get("r1")!.receipt!;
+        return [f.transcript.length, acceptance.kind];
+      };
+      expect(yield* sent({ orgRole: "BASIC_USER", review: {} })).toEqual([1, "accepted"]);
+      expect(yield* sent({ review: { not: "not_releaser", line: "Ana releases here." } })).toEqual([
+        0,
+        "refused",
+      ]);
+      expect(yield* sent({})).toEqual([0, "refused"]);
+    }),
 );
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | () => api.gitTargetReceipt(requestId, intent) → () => api.gitTargetReceipt(requestId, intent).then((receipt) => receipt ?? api.gitTargetWrite(requestId, intent))

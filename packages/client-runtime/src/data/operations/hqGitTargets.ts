@@ -2,7 +2,7 @@ import type { HqGitTargetIntent as SharedGitIntent } from "@t3tools/shared/hqGit
 /** Git intents carry operation identity and reviewed evidence; candidate secrets belong to the executor. */
 import type { HqGitAdoption, HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
-import { HQ_REMOTE_WRITE_VERB } from "@t3tools/shared/hqOffers";
+import { HQ_REMOTE_WRITE_VERB, type HqApplicationVerb } from "@t3tools/shared/hqOffers";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { OperationReceipt } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
@@ -30,7 +30,10 @@ declare module "../model.ts" {
   }
 }
 
-/** The verb of HQ's offer each operation is admitted on, in the `can` it reads (application or environment). */
+/**
+ * What admits each operation: a verb of the `can` it reads (the application's, or its Git
+ * environment's), or `next-release`, HQ's own answer that the reader may review the next release.
+ */
 export const HQ_GIT_OPERATION_VERBS = {
   "probe-git-remote": HQ_REMOTE_WRITE_VERB,
   "connect-git-remote": HQ_REMOTE_WRITE_VERB,
@@ -40,9 +43,12 @@ export const HQ_GIT_OPERATION_VERBS = {
   "preview-git-environment": "add_git_environment",
   "add-git-environment": "add_git_environment",
   "remove-git-environment": "remove_git_environment",
-  "preflight-git-release": "release",
+  "preflight-git-release": "next-release",
   "run-git-again": "redeploy",
-} as const;
+} as const satisfies Record<
+  SharedGitIntent["kind"],
+  HqApplicationVerb | "remove_git_environment" | "redeploy" | "next-release"
+>;
 export type HqGitTargetKind = keyof typeof HQ_GIT_OPERATION_VERBS;
 export type HqGitTargetIntent = IntentOf<HqGitTargetKind>;
 export type HqGitCandidateIntent = IntentOf<

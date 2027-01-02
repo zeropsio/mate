@@ -5,7 +5,7 @@ import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
 import { appRecipeOf, liveRelease, releaseMoment } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
-import { readyGitPreflight, lastReleaseFailure } from "../../zerops/release.ts";
+import { lastReleaseFailure } from "../../zerops/release.ts";
 import { releaseFailure as failureWords, type ReleaseFailure } from "../../zerops/releaseFacts.ts";
 import {
   RELEASE_STEPS_AHEAD,
@@ -235,7 +235,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
             git: {
               releases: detail.releases,
               repos: detail.repos,
-              preflight: detail.preflight,
             },
             restarting: (projectId) =>
               read.derived(serviceRestartsOf, { orgId, projectId }) !== undefined,
@@ -378,12 +377,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
               git: {
                 ...git,
                 delivery,
-                preflight: readyGitPreflight({
-                  entries: flow.release.entries,
-                  branch: git.attachment.target.branch,
-                  repos: detail.repos,
-                  reviews: detail.preflight,
-                }),
               },
             },
       declarations: stops?.declarations ?? [],
