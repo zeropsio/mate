@@ -344,9 +344,8 @@ export function joinProjectFlows(input: {
   const flows = new Map<string, ZeropsProjectFlow>();
   for (const group of input.groups) {
     const navigationOffer = input.navigationOffers?.[group.groupId];
-    const git = navigationOffer?.releaseTarget?.target.kind === "git";
     // Releases measure Zerops environments only: an environment HQ delivers to Git runs nothing here.
-    const told = git ? undefined : input.stops.get(group.groupId);
+    const told = input.stops.get(group.groupId);
     const stops =
       told === undefined
         ? undefined
@@ -387,7 +386,7 @@ export function joinProjectFlows(input: {
       }),
     );
     const repos = input.repos.get(group.groupId);
-    const recipe = git ? undefined : input.recipes.get(group.groupId);
+    const recipe = input.recipes.get(group.groupId);
     const permission = input.permissions.get(group.groupId);
     const rollbackPermission = input.rollbackPermissions.get(group.groupId);
     const rollbackBlocked = input.rollbackBlocked?.get(group.groupId);

@@ -550,3 +550,24 @@ it("PJ-STAGE-KEY-LACKS: A Stage without its deploy key that also misses a value 
   expect(placeStands(down!).second).toBe("SMTP_KEY, read by web");
   expect(stageOf([running], { keyHeld: false })?.lacks).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | (chip.label === "prod" && git?.standing === "not-released") → false
+it("PJ-GITONCE: A Git Production says once that nothing was pushed yet, or that it is checking, and keeps the line that says more; breaks: one row reads Nothing pushed yet, Not released yet", () => {
+  // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | git?.standing === "checking" || → false ||
+  const said = (standing: string, line: string) =>
+    placeStands({
+      label: "prod",
+      state: "empty",
+      readLine: line,
+      git: { kind: "git", standing, line } as unknown as NonNullable<GroupFlowStop["git"]>,
+    });
+  expect([
+    said("not-released", "Not released yet"),
+    said("checking", "Checking what was pushed…"),
+    said("pushed", "Pushed v0.1.0"),
+  ]).toMatchObject([
+    { state: { word: "Nothing pushed yet" }, second: undefined },
+    { state: { word: "Checking what was pushed" }, second: undefined },
+    { state: { word: "Pushed" }, second: "Pushed v0.1.0" },
+  ]);
+});

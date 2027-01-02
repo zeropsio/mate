@@ -740,3 +740,26 @@ it("PJ-NEXTFLOW: A failed headline keeps the next permitted review", () => {
   expect(read(denied)).toMatchObject({ gate: { allowed: false }, summaryRead: "pending" });
   expect(read(undefined).gate.allowed).toBe(false);
 });
+
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | declarationsRead: stops !== undefined, → declarationsRead: stops !== undefined && !gitTarget,
+it("PJ-GITTOLD: An application whose Production delivers to Git has its environments and its setup read like any other; breaks: its page never offers a Stage, and never says what the Git branch was given", () => {
+  // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | const recipe = input.recipes.get(group.groupId); → const recipe = undefined as AppRecipe | undefined;
+  const flow = join({
+    navigationOffers: { g1: GIT_OFFER },
+    stops: new Map([["g1", stopsOf()]]),
+    recipes: new Map([
+      [
+        "g1",
+        {
+          head: "9".repeat(40),
+          tiers: ["stage"],
+          productionRepositories: new Map(),
+          productionSetups: new Map(),
+          stageRepositories: new Map(),
+          declared: true,
+        } as unknown as AppRecipe,
+      ],
+    ]),
+  }).get("g1")!;
+  expect(flow).toMatchObject({ declarationsRead: true, recipeRead: true, recipeTiers: ["stage"] });
+});

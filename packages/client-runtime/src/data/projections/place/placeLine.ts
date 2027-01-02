@@ -332,7 +332,9 @@ export function placeStands(
       : chip.state === "moved-away"
         ? `${name} moved to another organization`
         : `${name}${version}, ${state.word}`;
-  let second = chip.state === "behind" ? undefined : chip.readLine;
+  const repeats =
+    git?.standing === "checking" || (chip.label === "prod" && git?.standing === "not-released");
+  let second = chip.state === "behind" || repeats ? undefined : chip.readLine;
   if (lacks !== undefined && !lacks.restarting)
     second =
       chip.state === "releasing" ? stageLacksSentence(name, lacks) : missingValues(lacks.missing);
