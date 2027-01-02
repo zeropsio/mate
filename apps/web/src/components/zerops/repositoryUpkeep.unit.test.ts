@@ -204,7 +204,6 @@ it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub 
   expect(holdsChanges("replace-token", { name: "code", remote: refused })).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/repoState.ts | state.fix === "replace-token" && state.tone !== "quiet" → state.fix === "replace-token"
 // witness: packages/client-runtime/src/zerops/repoState.ts | state.tone !== "quiet" && onGithub(state) → state.tone !== "quiet"
 it("MN-EXPIRESQUIET: A repository on GitHub reads GitHub disconnected where its token was refused or expired, never while the token still works and only expires soon, and never one on another host, which says what its host did; breaks: a connection that still pushes says it is disconnected, or a repository on GitLab says GitHub is", () => {
   const now = Date.parse("2026-12-30T12:00:00Z");

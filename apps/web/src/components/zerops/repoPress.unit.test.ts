@@ -28,7 +28,6 @@ it("MN-APP-PRESS-SHOWN: A connect through the app is shown only by an app remote
 });
 
 // witness: apps/web/src/components/zerops/github/repoPress.ts | !done && Date.parse(remote.keptAt ?? "") → false && Date.parse(remote.keptAt ?? "")
-// witness: apps/web/src/components/zerops/github/repoPress.ts | !done && Date.parse(remote.keptAt ?? "") → Date.parse(remote.keptAt ?? "")
 it("MN-PRESSAGAIN: Connecting the address the record already showed is done once the record shows a newer connection or the press itself ended well, never by the old record; breaks: a refused reconnect vanishes without a word, since the row already named that repository", () => {
   // One moment, written by two reads of HQ.
   const before = "2026-12-01T08:00:00.5Z";

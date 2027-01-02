@@ -273,8 +273,6 @@ it("MN-CONNECTARCHIVED: Connecting a repository archived on GitHub ends stopped,
 });
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | card: backPress, → card: start,
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | card: tryNow, → card: tokenLink,
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | card: connect, → card: tokenLink,
 it("MN-ASKNOTOKEN: The card asking to copy a repository to GitHub never offers a token, and the repository's own page does; breaks: a person connects by token, nothing is copied and the card goes on asking", () => {
   const reach = { kind: "ready", apps: [app], installations: [] } as const;
   const cases: Record<string, Partial<ComponentProps<typeof GithubConnectPickerView>>> = {
@@ -477,10 +475,6 @@ it("MN-REUSEDNAME: Reconnect suggests the original repository after a rename and
 });
 
 // witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | (replaced || relationship.kind === "connected") → replaced
-// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | inactive ?? (different → (different
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | relationship.replaced || relationship.kind === "connected" → relationship.replaced
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | input.entry?.remote == null && →
-// witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | {input.entry?.remote == null ? → {true ?
 it("MN-PICKERHELD: While a repository is connected the picker offers only that one again, and says of any other to disconnect first or why it can never be picked; breaks: a person picks another repository or creates a new one, and HQ refuses it after the press", () => {
   const github = installation(app.owner, ["appdev", "shop", "old"]);
   const rowsOf = (entry: RepoListEntry) => {
