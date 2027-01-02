@@ -1,20 +1,22 @@
 /**
- * A persona picked for someone other than the Mate (a crewmate): a quiet chip naming it, and under
- * it the Persona page's templates in a popover: None, the templates about the work ("What it
- * focuses on"), the organization's, then *Write your own…*, which turns the popover into the
- * Persona page's editor. The one in use carries a check. A template is taken with its reference,
- * as the Mate's own persona keeps it; the templates about working with a person are not offered.
+ * A persona picked where it is not the Persona page's own: a quiet chip naming it, and under it that
+ * page's templates in a popover: None, its groups, then *Write your own…*, which turns the popover
+ * into the Persona page's editor. The one in use carries a check. A template is taken with its
+ * reference, as the Mate's own persona keeps it. A crewmate is offered the templates about the work
+ * ("What it focuses on") and the organization's; a new Mate (`person`) those about working with a
+ * person too, and none to write before it stands.
  */
 import type { MatePersona } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { CheckIcon, ChevronDownIcon, DramaIcon, PenLineIcon, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { Separator } from "../ui/separator";
 import { Text } from "../ui/text";
+import { TooltipWhole } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import {
   mateIn,
@@ -25,6 +27,7 @@ import {
   type PersonaTemplateRow,
 } from "./PersonaPanel.logic";
 import { PersonaEditor } from "./PersonaPanel";
+import { PersonaGroupHelp } from "./PersonaGroupHelp";
 import { personaIcon } from "./personaIcon";
 
 export interface PersonaPickWords {
@@ -35,7 +38,8 @@ export interface PersonaPickWords {
   /** The first row and its line: "None", "It works its own way." */
   readonly noneRow: string;
   readonly noneLine: string;
-  readonly writeOwn: string;
+  /** Its last row, which opens the editor; absent: none is written here. */
+  readonly writeOwn?: string | undefined;
 }
 
 export function PersonaPick({
@@ -44,6 +48,8 @@ export function PersonaPick({
   org,
   words,
   disabled = false,
+  person = false,
+  place,
   onPick,
 }: {
   /** Whose persona it is, as the editor's words name them. */
@@ -53,13 +59,17 @@ export function PersonaPick({
   readonly org: OrgPersonaTemplatesInput;
   readonly words: PersonaPickWords;
   readonly disabled?: boolean;
+  /** Someone talks with it: the templates about working with a person are offered too. */
+  readonly person?: boolean;
+  /** A chip on a line of its own, whose card is as wide as that line (`anchor`). */
+  readonly place?: Pick<ComponentProps<typeof PopoverPopup>, "anchor"> | undefined;
   readonly onPick: (persona: MatePersona | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const ref = persona?.template;
   const groups = personaTemplateGroups(PREMADE_PERSONA_TEMPLATES, org).filter(
-    (group) => group.key !== "you" && group.rows.length > 0,
+    (group) => (person || group.key !== "you") && group.rows.length > 0,
   );
   // A persona written by hand is reopened on its own text; none opens the editor empty.
   const own = persona !== null && ref === undefined ? persona : null;
@@ -83,16 +93,26 @@ export function PersonaPick({
             aria-label={`${words.label}: ${persona?.name ?? words.none}`}
             className="min-w-0 shrink"
             disabled={disabled}
-            size="sm"
-            variant="ghost-muted"
+            size={place === undefined ? "sm" : "md"}
+            variant={place !== undefined && persona !== null ? "ghost" : "ghost-muted"}
           />
         }
       >
         <Glyph icon={persona === null ? DramaIcon : personaIcon(ref)} />
-        <span className="min-w-0 truncate">{persona?.name ?? words.none}</span>
+        <TooltipWhole render={<span className="min-w-0 truncate" />}>
+          {persona?.name ?? words.none}
+        </TooltipWhole>
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverPopup align="start" padding="compact" width="lg">
+      <PopoverPopup
+        align="start"
+        anchor={place?.anchor}
+        // As tall as the people's beside it (`NewMatePeople`), so both open the same way.
+        className={place === undefined ? undefined : "sm:max-h-98"}
+        collisionPadding={place === undefined ? undefined : 16}
+        padding="compact"
+        width={place === undefined ? "lg" : "anchor"}
+      >
         {editing ? (
           <PersonaEditor
             base={own}
@@ -124,9 +144,12 @@ export function PersonaPick({
             />
             {groups.map((group) => (
               <section className="flex flex-col" data-persona-group={group.key} key={group.key}>
-                <Text className="px-3 pb-1" render={<h3 />} variant="label">
-                  {group.title}
-                </Text>
+                <span className="flex items-center gap-1 px-3 pb-1">
+                  <Text render={<h3 />} variant="label">
+                    {group.title}
+                  </Text>
+                  {person ? <PersonaGroupHelp group={group.key} /> : null}
+                </span>
                 {group.rows.map((row) => (
                   <TemplateRow
                     inUse={ref?.source === row.source && ref.id === row.template.id}
@@ -137,17 +160,21 @@ export function PersonaPick({
                 ))}
               </section>
             ))}
-            <Separator />
-            <Row
-              aria-current={own === null ? undefined : "true"}
-              lead={<PersonaMark icon={PenLineIcon} />}
-              meta={own === null ? null : <CheckIcon aria-hidden="true" />}
-              onClick={() => setEditing(true)}
-              pressable
-              render={<button type="button" />}
-              size="sm"
-              title={words.writeOwn}
-            />
+            {words.writeOwn === undefined ? null : (
+              <>
+                <Separator />
+                <Row
+                  aria-current={own === null ? undefined : "true"}
+                  lead={<PersonaMark icon={PenLineIcon} />}
+                  meta={own === null ? null : <CheckIcon aria-hidden="true" />}
+                  onClick={() => setEditing(true)}
+                  pressable
+                  render={<button type="button" />}
+                  size="sm"
+                  title={words.writeOwn}
+                />
+              </>
+            )}
           </div>
         )}
       </PopoverPopup>

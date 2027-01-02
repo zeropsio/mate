@@ -98,6 +98,9 @@ type PopoverPopupVariant =
   | { variant: "tooltip"; width?: never; padding?: never }
   | { variant: "over"; width?: never; padding?: never };
 
+/** How a popover as wide as its anchor keeps to the viewport: under that line, or over it. */
+const HUNG = { side: "flip", align: "shift", fallbackAxisSide: "none" } as const;
+
 /** How far a popover `over` its trigger stands past the trigger's top and start. */
 const OVER_ROOM = 8;
 
@@ -160,7 +163,7 @@ function PopoverPopup({
   keepMounted = false,
   container,
   anchor,
-  collisionAvoidance,
+  collisionAvoidance = width === "anchor" ? HUNG : undefined,
   collisionBoundary,
   collisionPadding,
   steady = false,
@@ -185,7 +188,8 @@ function PopoverPopup({
     anchor?: PopoverPrimitive.Positioner.Props["anchor"];
     /**
      * How it keeps to the viewport. A popover that must never cover what sits beside its trigger
-     * (the menu's doors, over the conversation) flips above or below and never out to the side.
+     * (the menu's doors, over the conversation) flips above or below and never out to the side;
+     * so does one as wide as its anchor, which hangs from that line.
      */
     collisionAvoidance?: PopoverPrimitive.Positioner.Props["collisionAvoidance"];
     /** The area it keeps inside, by default whatever clips it: a popover on a stage keeps to the stage. */

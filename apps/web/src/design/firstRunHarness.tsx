@@ -243,7 +243,7 @@ function Harness() {
         ) : CREATES ? (
           <FirstRunView
             input={{
-              access: (held, _mate, shut) => <HarnessAccess held={held} shut={shut} />,
+              access: (held, shut) => <HarnessAccess held={held} shut={shut} />,
               closed: undefined,
               creating,
               forecast:

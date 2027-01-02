@@ -657,7 +657,7 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
         )}
         {access === undefined ? null : (
           <div className={open ? undefined : "sm:whitespace-nowrap"}>
-            {access(form.accessHeld, undefined, !open)}
+            {access(form.accessHeld, !open)}
           </div>
         )}
       </div>

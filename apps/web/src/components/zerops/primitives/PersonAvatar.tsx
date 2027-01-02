@@ -165,7 +165,7 @@ interface StackPerson {
 
 /**
  * Who has access, as faces: the first few people's avatars, each over the last and ringed in the
- * card's ground where they overlap, then how many more as `+N` on a disc of the same size.
+ * ground they stand on (`--mark-ground`, a card's by default) where they overlap, then how many more as `+N` on a disc of the same size.
  * Decorative: the words beside it say who and how many.
  */
 function PersonAvatarStack({
@@ -184,7 +184,11 @@ function PersonAvatarStack({
   return (
     <span
       aria-hidden="true"
-      className={cn("flex flex-none *:ring-2 *:ring-card", STACK_CLASS[size], className)}
+      className={cn(
+        "flex flex-none *:ring-2 *:ring-(--mark-ground,var(--color-card))",
+        STACK_CLASS[size],
+        className,
+      )}
       data-zerops-primitive="avatar-stack"
     >
       {people.slice(0, shown).map((person) => (

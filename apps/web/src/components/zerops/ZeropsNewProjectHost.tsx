@@ -324,7 +324,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     opens,
     form: {
       // A brand new app: its creator, and whom the organization's roles give it.
-      access: (held, _mate, shut) => (
+      access: (held, shut) => (
         <ProjectAccessDraft
           groupId={null}
           kind="mate"

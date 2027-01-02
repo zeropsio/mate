@@ -1,7 +1,6 @@
 /**
- * The New project page's *Project access*: its name and who can open it in one line
- * (`draftSummary`), *Add people to this project*, which opens the *Add people* card in place, then
- * everyone the project will reach, those whose access can be changed first, one person a row with
+ * The New project page's *Project access*: its name, *Add people to this project*, which opens the
+ * *Add people* card in place, then everyone the project will reach, those whose access can be changed first, one person a row with
  * their level and a ··· to change it.
  *
  * A pure view like `ProjectAccessChips`: the draft (`ProjectAccessDraft`) keeps every choice.
@@ -37,20 +36,11 @@ import { Text } from "~/components/ui/text";
 
 export function NewProjectAccess({
   label,
-  addLabel = "Add people to this project",
-  marked = false,
-  summary,
   view,
   onChoose,
   onAdd,
 }: {
   readonly label: string;
-  /** What *Add people* says: to this project, or to this Mate. */
-  readonly addLabel?: string;
-  /** Its title led by a mark, as the sections beside it are. */
-  readonly marked?: boolean;
-  /** Who can open it, in words; `null` while the people are still read. */
-  readonly summary: { readonly line: string; readonly changes: string | null } | null;
   readonly view: ProjectPeopleView;
   readonly onChoose: (person: ProjectPerson, choice: AccessChoice) => void;
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
@@ -77,21 +67,7 @@ export function NewProjectAccess({
       className="flex flex-col gap-3"
       data-zerops-surface="new-project-access"
     >
-      <SectionHeader
-        level={3}
-        line={
-          summary === null ? undefined : (
-            <span data-zerops-access="line">
-              {summary.line}
-              {summary.changes === null ? null : (
-                <span className="text-foreground"> · {summary.changes}</span>
-              )}
-            </span>
-          )
-        }
-        mark={marked ? <UsersIcon aria-hidden className="size-4" /> : undefined}
-        title={label}
-      />
+      <SectionHeader level={3} mark={<UsersIcon aria-hidden className="size-4" />} title={label} />
       {/* The press, or the Add people card, over the people, 24 px apart. */}
       <div className="flex flex-col gap-6">
         {candidates.length === 0 ? null : adding ? (
@@ -112,7 +88,7 @@ export function NewProjectAccess({
             variant="secondary"
           >
             <PlusIcon aria-hidden="true" />
-            {addLabel}
+            Add people to this project
           </Button>
         )}
         <ProjectAccessChips heading={false} label={label} onChoose={onChoose} rows view={ordered} />

@@ -111,6 +111,7 @@ export function CreditForecastLine({
       controlAlignment="first-line"
       data-zerops-credit-forecast=""
       icon={<TriangleAlertIcon aria-hidden="true" />}
+      layout="wrap"
       surface="tint"
       variant="warning"
     >

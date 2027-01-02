@@ -49,7 +49,7 @@ function form(limited: boolean, names: TakenBotNames = { names: [], complete: tr
         defaultTintFor: () => "coral" as const,
         onCancel: () => undefined,
         onCreate: (choice) => sent.push(choice),
-        access: (held) => {
+        people: (held) => {
           given.held = held;
           return null;
         },

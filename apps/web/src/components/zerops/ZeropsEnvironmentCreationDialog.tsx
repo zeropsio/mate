@@ -11,7 +11,7 @@
 import type { EnvironmentRecipeChoice } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { useDialogSwap } from "./useDialogSwap";
@@ -21,7 +21,6 @@ import type {
   NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { ZeropsNewMateForm } from "./ZeropsNewMateForm";
-import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import type { CreationReadsTrouble } from "~/zerops/creationReads";
 import type { EnvironmentCreationChoice } from "~/zerops/useEnvironmentCreation";
 
@@ -54,7 +53,7 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly onDoorAction?: ((action: NewMateDoorAction) => void) | undefined;
   readonly onCancel: () => void;
   readonly onCreate: (choice: EnvironmentCreationChoice) => void;
-  readonly access: ProjectAccessSlot;
+  readonly people: ComponentProps<typeof ZeropsNewMateForm>["people"];
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }
@@ -87,7 +86,7 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
           ...(persona === undefined ? {} : { persona }),
         });
       }}
-      access={props.access}
+      people={props.people}
       forecast={props.forecast}
       proposeAnotherName={props.proposeAnotherName}
       takenBotNames={takenBotNames}
@@ -119,6 +118,7 @@ export function ZeropsEnvironmentCreationDialog({
   readonly landsElsewhere?: boolean;
 }) {
   const added = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   // A project that takes no Mate takes no automated one either: the door says why.
   const turned = form.closed === undefined ? automated : undefined;
   const pane = turned?.at ?? "mate";
@@ -132,7 +132,8 @@ export function ZeropsEnvironmentCreationDialog({
       <DialogPopup
         // The add-Mate form is a narrow one: 400 px wide, its header the small dialog's.
         className="max-w-100"
-        placement="center"
+        // Its title, never the face: nothing lights a ring the person did not ask for.
+        initialFocus={heading}
         size="sm"
         // Refused, the footer's Close is its one way out: never a second one in its corner.
         showCloseButton={form.closed === undefined}
@@ -140,7 +141,7 @@ export function ZeropsEnvironmentCreationDialog({
       >
         <DialogHeader>
           {/* Refused, it leads with why: never a title promising a form it then takes back. */}
-          <DialogTitle lead>
+          <DialogTitle lead ref={heading} tabIndex={-1}>
             {turned?.title ?? newMateDoorTitle(form.groupName, form.closed)}
           </DialogTitle>
         </DialogHeader>

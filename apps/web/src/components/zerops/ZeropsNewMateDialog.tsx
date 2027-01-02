@@ -245,14 +245,13 @@ export function NewMateDialog({
     <ProjectLimit organizationId={activeOrganization?.id ?? null}>
       {(forecast) => (
         <ZeropsEnvironmentCreationDialog
-          access={(held, mate = "") => (
+          people={(held, mate, anchor) => (
             <ProjectAccessDraft
-              addLabel="Add people to this Mate"
               groupId={group.groupId}
               held={held}
               kind="mate"
-              label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
-              look="page"
+              label={`Who can work with ${mate}`}
+              look={{ mate, anchor }}
             />
           )}
           {...(forecast === undefined ? {} : { forecast })}

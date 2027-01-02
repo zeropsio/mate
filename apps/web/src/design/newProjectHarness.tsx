@@ -189,7 +189,7 @@ function Harness() {
             <ZeropsNewProjectPage
               onClose={() => undefined}
               input={{
-                access: (held, _mate, shut) => (
+                access: (held, shut) => (
                   <HarnessAccess
                     alike={STATE.startsWith("alike")}
                     held={held}

@@ -11,7 +11,7 @@
  *
  * Pure: the member list and HQ's answer arrive read.
  */
-import { countWords, oneOrMany, listWords } from "@t3tools/shared/listWords";
+import { countWords, listWords } from "@t3tools/shared/listWords";
 import type { NewProjectAccessRead } from "@t3tools/client-runtime/data";
 import { type ZeropsOrganizationMember, zeropsInitials } from "@t3tools/client-runtime/zerops";
 import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
@@ -28,7 +28,6 @@ import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
 import {
   levelOf,
   projectPeople,
-  type ChipLevel,
   type GivenLevel,
   type ProjectPeopleInput,
   type ProjectPeopleView,
@@ -208,63 +207,9 @@ export function draftSpeaks(view: ProjectPeopleView): boolean {
   return view.people.length > 1 || (view.invite && view.candidates.length > 0);
 }
 
-/** A level as a sentence says it: "with Full access". */
-const LEVEL_PHRASE: Readonly<Record<ChipLevel, string>> = {
-  full: "Full access",
-  basic: "Edit access",
-  read: "Read access",
-  hidden: "no access",
-};
-
-const LEVEL_ORDER: ReadonlyArray<ChipLevel> = ["full", "basic", "read"];
-
-/** "Ada", "Ada and Bo": a level's people named, the creator as you. */
-const named = (people: ReadonlyArray<ProjectPerson>) =>
-  listWords(people.map((person) => (person.creator ? "you" : person.short)));
-
 /**
- * Who can open a new project, in one line, from the people the draft shows: everyone in the
- * organization or how many of them, then how many at each level — the most common counted, a level
- * of one or two named. `changes` says how many people's access the person changed here;
- * `null` while the people are read.
- */
-export function draftSummary(input: {
-  readonly view: ProjectPeopleView;
-  /** The organization's name; `null` before it is read. */
-  readonly organization: string | null;
-  /** Whose access the person changed. */
-  readonly changed: number;
-}): { readonly line: string; readonly changes: string | null } | null {
-  const { view } = input;
-  if (view.kind !== "people") return null;
-  const { changed } = input;
-  const changes =
-    changed === 0 ? null : oneOrMany(changed, "1 change", `${String(changed)} changes`);
-  const openers = view.people.filter((person) => person.level !== "hidden");
-  if (openers.length <= 1) return { line: "Only you can open it.", changes };
-  const total = view.people.length + view.candidates.length;
-  const organization = input.organization ?? "the organization";
-  const head =
-    openers.length === total
-      ? `Everyone in ${organization} can open it`
-      : `${String(openers.length)} of ${String(total)} people in ${organization} can open it`;
-  const groups = LEVEL_ORDER.flatMap((level) => {
-    const people = openers.filter((person) => person.level === level);
-    return people.length === 0 ? [] : [{ level, people }];
-  }).toSorted((a, b) => b.people.length - a.people.length);
-  const [first] = groups;
-  if (groups.length === 1 && first !== undefined)
-    return { line: `${head} with ${LEVEL_PHRASE[first.level]}.`, changes };
-  const parts = groups.map(
-    ({ level, people }, index) =>
-      `${index > 0 && people.length <= 2 ? named(people) : String(people.length)} with ${LEVEL_PHRASE[level]}`,
-  );
-  return { line: `${head}: ${parts.join(", ")}.`, changes };
-}
-
-/**
- * How many people will reach a new project, as a form says it before its access is opened: the same
- * people `draftSummary` counts. `null` while they are read, or where they cannot be.
+ * How many people will reach a new project, as a form says it before its access is opened.
+ * `null` while they are read, or where they cannot be.
  */
 export function draftReach(view: ProjectPeopleView, organization: string | null): string | null {
   if (view.kind !== "people") return null;

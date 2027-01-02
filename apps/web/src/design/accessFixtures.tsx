@@ -3,17 +3,17 @@
  * the New project page and the add-Mate dialog draw it), and the section itself over them.
  */
 import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 
 import {
   draftChanged,
   draftChoose,
   draftNames,
   draftReach,
-  draftSummary,
   draftView,
   type DraftInput,
 } from "~/components/zerops/projects/accessDraft.logic";
+import { NewMatePeople, type PeopleAnchor } from "~/components/zerops/projects/NewMatePeople";
 import { NewProjectAccess } from "~/components/zerops/projects/NewProjectAccess";
 import {
   ProjectAccessChips,
@@ -78,16 +78,15 @@ const DRAFT: Omit<DraftInput, "list" | "members"> = {
 /** *Project access* as the host draws it on the page (`NewProjectAccess`), from the fixtures. */
 export function HarnessAccess({
   label = "Who gets access to this project",
-  addLabel,
   shut,
   initial = [],
   held,
   chips = false,
   names = false,
+  look,
   alike = false,
 }: {
   readonly label?: string;
-  readonly addLabel?: string;
   /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
   readonly shut?: boolean | undefined;
   /** What was changed when it opens. */
@@ -98,6 +97,8 @@ export function HarnessAccess({
   readonly chips?: boolean;
   /** How many open it and the first few by name (`ProjectAccessDraft`'s `names`). */
   readonly names?: boolean;
+  /** A press over the card that changes it (`ProjectAccessDraft`'s Mate and line). */
+  readonly look?: { readonly mate: string; readonly anchor: PeopleAnchor };
   /** An organization where some names read alike. */
   readonly alike?: boolean;
 }) {
@@ -126,41 +127,32 @@ export function HarnessAccess({
         view={view}
       />
     );
-  const summary =
-    addLabel === undefined
-      ? null
-      : draftSummary({ view, organization: "Acme s.r.o.", changed: changes.length });
-  return (
-    <NewProjectAccess
-      {...(addLabel === undefined ? {} : { addLabel })}
-      label={label}
-      marked={addLabel === undefined}
-      onAdd={(picks) =>
-        choose(
-          picks.reduce(
-            (next, { candidate, level }) =>
-              draftChoose(next, [], members, candidate.clientUserId, level),
-            changes,
-          ),
-        )
-      }
-      onChoose={(person, choice) => {
-        const change = person.change;
-        if (change === null) return;
-        choose(
-          draftChoose(
-            changes,
-            [],
-            members,
-            change.clientUserId,
-            choice === "withdraw" ? "remove" : choice,
-          ),
-        );
-      }}
-      summary={summary}
-      view={view}
-    />
-  );
+  const edits: Pick<ComponentProps<typeof NewMatePeople>, "onAdd" | "onChoose"> = {
+    onAdd: (picks) =>
+      choose(
+        picks.reduce(
+          (next, { candidate, level }) =>
+            draftChoose(next, [], members, candidate.clientUserId, level),
+          changes,
+        ),
+      ),
+    onChoose: (person, choice) => {
+      const change = person.change;
+      if (change === null) return;
+      choose(
+        draftChoose(
+          changes,
+          [],
+          members,
+          change.clientUserId,
+          choice === "withdraw" ? "remove" : choice,
+        ),
+      );
+    },
+  };
+  if (look !== undefined)
+    return <NewMatePeople {...look} {...edits} organization="Acme s.r.o." view={view} />;
+  return <NewProjectAccess {...edits} label={label} view={view} />;
 }
 
 const noChange = () => undefined;

@@ -13,6 +13,7 @@ export function MateNameText({
   describedBy,
   invalid = false,
   readOnly = false,
+  placeholder,
   inputRef,
 }: {
   readonly value: string;
@@ -21,6 +22,8 @@ export function MateNameText({
   readonly describedBy?: string | undefined;
   readonly invalid?: boolean;
   readonly readOnly?: boolean;
+  /** What stands in its place once its person cleared it. */
+  readonly placeholder?: string | undefined;
   readonly inputRef?: RefObject<HTMLInputElement | null> | undefined;
 }) {
   return (
@@ -33,6 +36,7 @@ export function MateNameText({
       onChange={(event) => {
         onValueChange(event.target.value);
       }}
+      placeholder={placeholder}
       readOnly={readOnly}
       ref={inputRef}
       size="inline"

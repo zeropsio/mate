@@ -21,6 +21,7 @@ import {
 import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { Button } from "../ui/button";
 
 import { RadioSwatch, RadioSwatchGroup } from "../ui/radio-group";
 import { MateFace } from "./primitives";
@@ -125,8 +126,8 @@ const RING = {
   },
   dialog: {
     stage: "h-64 w-67.5",
-    face: "group-data-open/ring:scale-85",
-    hero: "size-43.25",
+    face: "group-data-open/ring:scale-65",
+    hero: "size-56",
     radius: 118,
   },
   stage: {
@@ -142,13 +143,15 @@ const RING = {
  * 2026-11-23): shut, the face alone, large; open, the face a touch smaller and the options
  * coming out from behind it to their places, one after another, the colours down the left and
  * the shapes down the right; shutting, they go back in behind the face and fade, and the face
- * grows back. Shut, the options are inert. Reduced motion keeps the fades.
+ * grows back. Shut, the options are inert. Reduced motion keeps the fades. `press`: the face opens and
+ * shuts its ring itself.
  */
 export function MateFaceRing({
   face,
   open,
   size,
   className,
+  press,
   onPickTint,
   onPickShape,
 }: {
@@ -157,10 +160,13 @@ export function MateFaceRing({
   readonly size: keyof typeof RING;
   /** Its place in the form (its margins). */
   readonly className?: string;
+  /** What a press of the face is called and does; absent: the face is a picture. */
+  readonly press?: { readonly label: string; readonly onPress: () => void } | undefined;
   readonly onPickTint: (tint: MateTintId) => void;
   readonly onPickShape: (shape: MateShapeId) => void;
 }) {
   const ring = RING[size];
+  const hero = <MateFacePreview className={ring.hero} face={face} tracks />;
   return (
     <div
       className={cn("group/ring relative grid place-items-center", ring.stage, className)}
@@ -206,7 +212,24 @@ export function MateFaceRing({
         )}
         data-mate-hero=""
       >
-        <MateFacePreview className={ring.hero} face={face} tracks />
+        {press === undefined ? (
+          hero
+        ) : (
+          <Button
+            aria-expanded={open}
+            aria-label={press.label}
+            className="group/face"
+            onClick={press.onPress}
+            shape="round"
+            type="button"
+            variant="bare"
+          >
+            {/* Pressed, the face gives under the finger. */}
+            <span className="grid transition-[scale] duration-200 ease-out-strong group-active/face:scale-95 motion-reduce:transition-none">
+              {hero}
+            </span>
+          </Button>
+        )}
       </span>
     </div>
   );

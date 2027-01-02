@@ -159,7 +159,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   settings. The menu, the overview and the Board each have one way to that page, and say the one
   thing that stops it.
 - **Add a Mate**: one press on the project's page, the menu and the overview, one dialog: a Mate to
-  talk to. Automated ones are added where Automation stands, in a dialog of their own (one to three,
+  talk to. Its face, its name and Add lead, and all there is to choose stands in sight with them
+  (how it looks, its persona, who can work with it), nothing behind a fold. Automated ones are added where Automation stands, in a dialog of their own (one to three,
   what they take and may spend); with no key in the organization it starts at the key.
 - **Places**: Each place with its services, resources and cost. For Stage and Production: add, put
   live, set a domain, see the addresses (V: **Place**).

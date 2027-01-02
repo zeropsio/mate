@@ -21,14 +21,13 @@ import {
 } from "lucide-react";
 import type { activeAccessChangeTargets } from "@t3tools/client-runtime/data";
 import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { EmptyState } from "../../ui/empty";
 import { Row } from "../../ui/row";
 import { Input } from "../../ui/input";
-import { Label } from "../../ui/label";
 import {
   Menu,
   MenuItem,
@@ -70,8 +69,6 @@ import { SectionHeader } from "~/components/ui/section";
  */
 export type ProjectAccessSlot = (
   held: AccessHeld,
-  /** The new Mate's name as typed, where a Mate is made: the section names it. */
-  mate?: string,
   /** The section shut: its people are said in one line (`draftReach`), what was chosen kept. */
   shut?: boolean,
 ) => ReactNode;
@@ -178,7 +175,7 @@ export function ProjectAccessChips({
           }
         >
           {view.people.map((person) => {
-            const Person = rows ? AccessRow : AccessChip;
+            const Person = rows ? PersonAccessRow : AccessChip;
             return (
               <Person
                 busy={activeChanges?.has(person.userId) === true}
@@ -364,7 +361,7 @@ function AccessChip({ person, busy, linked, onChoose }: AccessPersonProps) {
  * short name with who they are on hover, and the level and the ⋮ at the row's end. An invitation's
  * face and name are dimmed; its level and menu stay at full ink.
  */
-function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
+export function PersonAccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
   const change = person.change;
   const { choose, asking } = useAskFirst(person, busy, onChoose);
   const dim = person.pending ? "opacity-55" : undefined;
@@ -394,6 +391,7 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
       }
       // 36 px a row: the list reads as one column, denser than the kit's 44 px rows.
       className="min-h-9 py-1"
+      controlStays
       line={email}
       render={<li />}
       size="sm"
@@ -512,7 +510,8 @@ export function ChipMenu({
       >
         <MoreVerticalIcon aria-hidden="true" />
       </MenuTrigger>
-      <MenuPopup align="start">
+      {/* A row's ⋮ stands at its end: its menu hangs back over the row. */}
+      <MenuPopup align={size === "icon-xs" ? "end" : "start"}>
         {actions.map((entry) => (
           <MenuItem
             disabled={busy}
@@ -610,8 +609,8 @@ export function AddAccess({
 
 /** The levels *Add access* gives. */
 type AddedLevel = Extract<GivenLevel, "read" | "full">;
-const GIVEN_LEVELS = ["read", "full"] as const satisfies ReadonlyArray<AddedLevel>;
-const LEVEL_WORDS: Readonly<Record<AddedLevel, string>> = { read: "Read", full: "Full" };
+export const GIVEN_LEVELS = ["read", "full"] as const satisfies ReadonlyArray<AddedLevel>;
+export const LEVEL_WORDS: Readonly<Record<AddedLevel, string>> = { read: "Read", full: "Full" };
 
 /**
  * The picker's press names what it adds: nobody yet, the one person, or how many, with their level
@@ -746,52 +745,5 @@ export function AddAccessPicker({
         </Button>
       </div>
     </div>
-  );
-}
-
-/**
- * A creation dialog's *Project access* in one line: who can open the project, in words
- * (`draftSummary`), and *Change who can open it*, which opens the people chips in place for edits;
- * *Done* folds them again. Changes made in the chips are counted on the line.
- */
-export function AccessDraftFold({
-  label,
-  summary,
-  children,
-}: {
-  readonly label: string;
-  readonly summary: { readonly line: string; readonly changes: string | null };
-  /** The people chips, drawn while the list is open. */
-  readonly children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-  return (
-    <section aria-label={label} className="flex flex-col gap-1" data-zerops-surface="access-fold">
-      {/* The quiet button's words end on the section's end edge. */}
-      <div className="-me-2.5 flex min-h-7 items-center justify-between gap-3">
-        <Label render={<h3 />}>{label}</Label>
-        <Button
-          aria-controls={open ? listId : undefined}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          size="sm"
-          variant="ghost"
-        >
-          {open ? "Done" : "Change who can open it"}
-        </Button>
-      </div>
-      <Text render={<p />} variant="description" data-zerops-access="line">
-        {summary.line}
-        {summary.changes === null ? null : (
-          <span className="text-foreground"> · {summary.changes}</span>
-        )}
-      </Text>
-      {open ? (
-        <div className="pt-2" id={listId}>
-          {children}
-        </div>
-      ) : null}
-    </section>
   );
 }

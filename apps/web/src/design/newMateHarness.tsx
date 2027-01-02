@@ -9,7 +9,7 @@
  * taking no Mate (`newMateDoor`): `waiting` — the recipe in Fen's change, `writer` — Fen still to
  * write it, `mates` — one of three to, `unreadable` — the read failed; `&resolves=<one of them>`
  * has a `reading` repo shut the door, to watch nothing move). *Shuffle* rolls another face and
- * name; *More settings* opens the persona and who can work with it. A press on
+ * name; the two presses over Add open the personas and who can work with it. A press on
  * Add gives way to the new Mate's page at once, the steps this tab runs advancing under its copy
  * (`pressPage.tsx`, `&fail=` stops one). Open it at the owner's 1786 × 1000. The account holds three Mates —
  * Fen, Ada and Nova — so the proposed face walks past the tints they wear.
@@ -211,13 +211,7 @@ function Harness() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <ZeropsEnvironmentCreationDialog
-        access={(held, mate = "") => (
-          <HarnessAccess
-            addLabel="Add people to this Mate"
-            held={held}
-            label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
-          />
-        )}
+        people={(held, mate, anchor) => <HarnessAccess held={held} look={{ mate, anchor }} />}
         automated={
           AUTOMATED === null
             ? undefined

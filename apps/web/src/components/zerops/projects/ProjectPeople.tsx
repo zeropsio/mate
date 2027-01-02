@@ -70,12 +70,10 @@ import {
   draftReach,
   draftShown,
   draftSpeaks,
-  draftSummary,
   draftView,
 } from "./accessDraft.logic";
 import {
   ADD_TROUBLE,
-  AccessDraftFold,
   ProjectAccessChips,
   type AccessChoice,
   type AccessHeld,
@@ -83,6 +81,7 @@ import {
 } from "./ProjectAccessChips";
 import { useDrawnAccess } from "~/zerops/accessGiven";
 import { useNewProjectAccess, type NewProjectKind } from "~/zerops/useNewProjectAccess";
+import { NewMatePeople, type PeopleAnchor } from "./NewMatePeople";
 import { NewProjectAccess } from "./NewProjectAccess";
 import {
   accessChanges,
@@ -704,8 +703,7 @@ export function ProjectAccessDraft({
   groupId,
   kind,
   label,
-  look = "fold",
-  addLabel,
+  look,
   held,
 }: {
   /** The app it is made in; `null` for a brand new app. */
@@ -713,14 +711,17 @@ export function ProjectAccessDraft({
   readonly kind: NewProjectKind;
   /** What the creation form names the section: "Project access", "Who can work with this Mate". */
   readonly label: string;
-  /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
-   * section, its people listed and *Add people* in place (`NewProjectAccess`); `line`: that section shut, how
-   * many it reaches (`draftReach`); `settings`: that section under its mark, with no line;
+  /** `settings`: the New project page's section, its people listed and *Add people* in place
+   * (`NewProjectAccess`); `line`: that section shut, how many it reaches (`draftReach`);
    * `chips`: the people alone, under a heading of the form's own (*Add a Stage*'s card);
-   * `names`: how many open it and the first few by name, in one line (`draftNames`). */
-  readonly look?: "fold" | "page" | "settings" | "line" | "chips" | "names";
-  /** The page look's *Add people* words (`NewProjectAccess`). */
-  readonly addLabel?: string;
+   * `names`: how many open it and the first few by name, in one line (`draftNames`);
+   * a Mate and a line: a press that shows who works with it, over the card that changes it. */
+  readonly look:
+    | "settings"
+    | "line"
+    | "chips"
+    | "names"
+    | { readonly mate: string; readonly anchor: PeopleAnchor };
   /** Whose access the person changed, held by the form above it (`AccessHeld`). */
   readonly held: AccessHeld;
 }) {
@@ -788,43 +789,21 @@ export function ProjectAccessDraft({
     );
   // Someone alone in the organization is asked nothing: the creator's own chip says nothing new.
   if (!draftSpeaks(view.kind === "people" ? view : draftView(input))) return null;
-  // Said in one line, the chips opened only to change it (`AccessDraftFold`); drawn open only
-  // while the people are still read or unreadable.
-  const summary = draftSummary({ view, organization, changed: chosen.length });
+  if (typeof look === "object")
+    return (
+      <NewMatePeople
+        {...look}
+        onAdd={add}
+        onChoose={choose}
+        organization={organization}
+        view={view}
+      />
+    );
   if (look === "chips")
     return (
       <ProjectAccessChips heading={false} label={label} onAdd={add} onChoose={choose} view={view} />
     );
-  if (look === "page" || look === "settings")
-    return (
-      <NewProjectAccess
-        {...(addLabel === undefined ? {} : { addLabel })}
-        label={label}
-        onAdd={add}
-        onChoose={choose}
-        marked={look === "settings"}
-        summary={look === "settings" ? null : summary}
-        view={view}
-      />
-    );
-  if (summary !== null)
-    return (
-      <AccessDraftFold label={label} summary={summary}>
-        <ProjectAccessChips
-          heading={false}
-          label={label}
-          onAdd={add}
-          onChoose={choose}
-          view={view}
-        />
-      </AccessDraftFold>
-    );
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-body">{label}</span>
-      <ProjectAccessChips heading={false} label={label} onAdd={add} onChoose={choose} view={view} />
-    </div>
-  );
+  return <NewProjectAccess label={label} onAdd={add} onChoose={choose} view={view} />;
 }
 
 /**

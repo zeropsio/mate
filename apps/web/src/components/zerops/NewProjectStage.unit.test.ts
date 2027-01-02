@@ -77,7 +77,7 @@ function stage(more: Partial<NewProjectFormInput> = {}) {
 
 const developerHidden: ReadonlyArray<AccessChange> = [];
 
-// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | form.accessHeld, undefined, → { chosen: [], choose: () => undefined }, undefined,
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | form.accessHeld, → { chosen: [], choose: () => undefined }, undefined,
 it("MN-ACCESS-KEPT: Who a person chose in New project's access stays chosen through the Mate's edit, whether it is cancelled or saved; breaks: a Developer hidden before editing the Mate is given access again", () => {
   const page = stage();
   act(() => page.given.held?.choose(developerHidden));
