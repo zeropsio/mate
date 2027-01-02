@@ -21,7 +21,7 @@ const visit = {
   seen: new Date(at + 1000).toISOString(),
 };
 const entry = { kind: "mate_entered", way: "ssh", number: 2, at: visit.began, visits: [visit] };
-const closing = { kind: "browser", number: 300, at };
+const closing = { kind: "deployed", number: 300, at };
 const change = {
   kind: "mate_deployed",
   number: 2,
@@ -179,7 +179,7 @@ it("DOOR-OWNER: Even the same user taking ownership again ends the connection, o
 });
 
 // An idle computer hears of the switch from the word this very entry brings.
-// witness: apps/server/src/zerops/computer/host/door.ts | .filter((r) => asks(r, trusted, live, owner)) → .filter((r) => !first && asks(r, trusted, live, owner))
+// witness: apps/server/src/zerops/computer/host/door.ts | .filter((r) => asks(r, live, owner)) → .filter((r) => !first && asks(r, live, owner))
 it("DOOR-FIRSTIN: The first person in after the door is put in force closes the computer; breaks: they come in unasked and nobody hears of it.", async () => {
   const t = computer();
   await t.answer({ inForce: false });
@@ -288,7 +288,7 @@ it("DOOR-GUARDNEW: An entry while its watcher was away is heard of before anythi
   expect(t.door.open()).toBe(false);
 });
 
-// witness: apps/server/src/zerops/computer/host/door.ts | event.kind === "browser"); → true);
+// witness: apps/server/src/zerops/computer/host/door.ts | !hears && options.keepOpen?.() === true → false
 it("DOOR-KEEPOPEN: With Keep it open a copy goes on while a colleague comes in, the watcher restarts or HQ is away; breaks: each visit cuts it, though its person said it stays open.", async () => {
   let keep = true;
   const t = computer({ keepOpen: () => keep });
@@ -307,14 +307,6 @@ it("DOOR-KEEPOPEN: With Keep it open a copy goes on while a colleague comes in, 
   await t.answer({ number: 2, reasons: [entry] });
   expect(t.door.open()).toBe(true);
   t.door.closing(closing);
-  expect(t.door.open()).toBe(false);
-  const { known } = b;
-  await t.answer({
-    number: 3,
-    reasons: [{ ...change, number: 3, kind: "browser", browser: known }],
-  });
-  expect(t.door.open()).toBe(false);
-  t.door.yes(t.here());
   expect(t.door.open()).toBe(true);
   expect(
     await t.answer(
@@ -345,13 +337,13 @@ it("DOOR-KEEPOPENSTOP: With Keep it open a Stop is lifted also while HQ or the w
   expect(stops).toEqual([7]);
   t.time.now += 60_000;
   expect(t.door.wants()).toBe(true);
-  await t.answer({ number: 2, reasons: [{ ...change, kind: "browser", browser: b.known }] });
+  await t.answer({ number: 2, reasons: [change] });
   stopped = 8;
-  expect(t.door.challenge()).toMatchObject({ stopped: 8, reasons: [{ number: 2 }] });
+  expect(t.door.challenge()).toMatchObject({ stopped: 8, reasons: [] });
 });
 
 // witness: apps/server/src/zerops/computer/host/door.ts | requireWord(0, true); → requireWord();
-it("DOOR-KEEPOPENAWAY: A computer kept open that was off asks once who came before anything begins; breaks: a new browser begins work there before the computer hears of it.", async () => {
+it("DOOR-KEEPOPENAWAY: A computer kept open that was off asks once who came before anything begins; breaks: a Mate that got another owner meanwhile begins work there.", async () => {
   const t = computer({ keepOpen: () => true });
   await t.answer();
   t.door.sight();
@@ -409,7 +401,7 @@ it("DOOR-WAIT: A lost question expires and failures back off until somebody else
 });
 
 // witness: apps/server/src/zerops/computer/host/door.ts | reason.undecided === true → true
-it("DOOR-REASONS: Only unresolved visits, knocks, changes and unknown browsers ask, and Keep it open still asks about browsers.", async () => {
+it("DOOR-REASONS: Only unresolved visits, knocks and changes by somebody else ask, a new browser never, and with Keep it open nothing does; breaks: the person signs in on a new phone and their computer closes.", async () => {
   for (const [reason, asks] of [
     [entry, true],
     [{ ...entry, visits: [] }, true],
@@ -419,16 +411,13 @@ it("DOOR-REASONS: Only unresolved visits, knocks, changes and unknown browsers a
     [{ ...change, kind: "mate_knocked", undecided: true }, true],
     [change, true],
     [{ ...change, kind: "future" }, true],
-    [{ ...change, kind: "browser", browser: a.known }, false],
-    [{ ...change, kind: "browser", browser: b.known }, true],
+    [{ ...change, kind: "browser" }, false],
   ] as const)
     for (const keep of [false, true]) {
       const t = computer({ keepOpen: () => keep });
       await t.answer();
       await t.ask([reason]);
-      expect(t.door.open(), JSON.stringify({ reason, keep })).toBe(
-        !(asks && (!keep || reason.kind === "browser")),
-      );
+      expect(t.door.open(), JSON.stringify({ reason, keep })).toBe(!asks || keep);
     }
 });
 
@@ -478,35 +467,25 @@ it("DOOR-PRESS: A press covers exactly the displayed reasons, rights and loan en
 it("DOOR-CHAIN: Only a live chain to an anchor can sign for a different browser.", async () => {
   const t = computer();
   await t.answer();
-  const reason = { ...change, kind: "browser", browser: c.known };
-  await t.ask([reason], { browsers: [confirmed(b, c), confirmed(a, b), a.known] });
-  expect(t.door.open()).toBe(true);
-  await t.ask([{ ...reason, number: 3, browser: b.known }], { number: 3, browsers: [c.known] });
-  const ch = t.door.challenge()!;
-  const press = (who: typeof a, id = "c") => ({
-    random: ch.random,
-    key: who.known.key,
-    signature: who.sign(computerDoorYesText("p", id, ch)),
-  });
-  expect(t.door.yes(press(a))).toContain("doesn't know");
-  expect(t.door.yes(press(b))).toBeTruthy();
-  expect(t.door.yes(press(c, "other"))).toBeTruthy();
-  expect(t.door.yes(press(c))).toBeUndefined();
-  await t.ask([{ ...reason, number: 4, browser: b.known }], { number: 4, browsers: [b.known] });
+  const press = (who: typeof a, id = "c") => {
+    const asked = t.door.challenge()!;
+    return t.door.yes({
+      random: asked.random,
+      key: who.known.key,
+      signature: who.sign(computerDoorYesText("p", id, asked)),
+    });
+  };
+  await t.ask([change], { browsers: [confirmed(b, c), confirmed(a, b), a.known] });
+  expect(press(c)).toBeUndefined();
+  await t.ask([{ ...change, number: 3 }], { number: 3, browsers: [c.known] });
+  expect(press(a)).toContain("doesn't know");
+  expect(press(b)).toContain("doesn't know");
+  expect(press(c, "other")).toContain("doesn't know");
+  expect(press(c)).toBeUndefined();
+  await t.ask([{ ...change, number: 4 }], { number: 4, browsers: [b.known] });
+  expect(press(b)).toContain("doesn't know");
+  expect(press(c)).toContain("doesn't know");
   expect(t.door.open()).toBe(false);
-});
-
-// witness: apps/server/src/zerops/computer/host/door.ts | ...record.trusted, ...browsers → ...record.trusted
-it("DOOR-HERE: A local yes trusts a named browser whose confirmation did not verify.", async () => {
-  const t = computer();
-  await t.answer();
-  const reason = { ...change, kind: "browser", browser: b.known };
-  const browsers = [a.known, { ...confirmed(a, b), number: "13" }];
-  await t.ask([reason], { browsers });
-  expect(t.door.yes(t.here())).toBeUndefined();
-  t.restart();
-  await t.answer({ number: 3, reasons: [{ ...reason, number: 3 }], browsers });
-  expect(t.door.open()).toBe(true);
 });
 
 // witness: apps/server/src/zerops/computer/host/door.ts | more: body.more === true → more: false

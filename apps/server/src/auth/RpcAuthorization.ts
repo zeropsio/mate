@@ -13,7 +13,6 @@ import {
   WsRpcGroup,
   crewCommandReach,
   type CrewCommandInput,
-  type TerminalAttachInput,
   type TerminalWriteInput,
   type ZeropsComputerAct,
   type ZeropsComputerActInput,
@@ -42,31 +41,17 @@ const PAGE_CALLS: ReadonlySet<string> = new Set([
   WS_METHODS.zeropsComputerPicture,
   WS_METHODS.enginePrepareSession,
   WS_METHODS.serverRefreshProviders,
+  WS_METHODS.terminalAttach,
   WS_METHODS.terminalResize,
   WS_METHODS.designsMadeOffer,
   WS_METHODS.designsPageFraming,
 ] satisfies WsRpcMethod[]);
-/** The page's own variables (`projectScriptRuntimeEnv`): a shell started with another one could run code by it. */
-const PAGE_ENV = new Set(["T3CODE_PROJECT_ROOT", "T3CODE_WORKTREE_PATH"]);
-const TERMINAL_ANSWERS =
-  // eslint-disable-next-line no-control-regex
-  /^(?:\u001b(?:\[[0-9:;<=>?$!"' ]*[A-Za-z]|[\]P][\w;:/?>|+=$!. -]*(?:\u0007|\u001b\\)))+$/;
-/** What an open terminal's page sends by itself: it shows the screen again and its renderer answers the shell. */
-const pageSends = (method: string, payload: unknown): boolean => {
-  if (PAGE_CALLS.has(method)) return true;
-  if (method === WS_METHODS.terminalAttach)
-    return Object.keys((payload as TerminalAttachInput).env ?? {}).every((name) =>
-      PAGE_ENV.has(name),
-    );
-  if (method !== WS_METHODS.terminalWrite) return false;
-  const { reply, data } = payload as TerminalWriteInput;
-  return reply === true && TERMINAL_ANSWERS.test(data);
-};
+const pageSends = (method: string, payload: unknown): boolean =>
+  PAGE_CALLS.has(method) ||
+  // The renderer answers the shell, which no person typed.
+  (method === WS_METHODS.terminalWrite && (payload as TerminalWriteInput).reply === true);
 
-/**
- * What only takes away: a Stop, an end, a right taken back. HQ's word on the browser is asked before
- * something is given, so none of these waits for it. Exhaustive over the computer's presses.
- */
+/** What only takes away: a Stop, an end, a right taken back. Exhaustive over the computer's presses. */
 const COMPUTER_ACT_TAKES: {
   readonly [Kind in ZeropsComputerAct["kind"]]:
     | boolean
@@ -423,26 +408,15 @@ export const rpcScopeAuthorizationLayer = (
   acting: Effect.Effect<MateActing>,
   /** Fires whenever `acting` may have moved (`mateActingChanges`). */
   actingChanges: Stream.Stream<void> = Stream.never,
-  checkBrowser?: Effect.Effect<boolean>,
+  /** Run as each call gives the Mate work. */
+  gave?: Effect.Effect<void>,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
     const { scope: requiredScope, door } = rpcAccessOf(rpc._tag);
     const works = door !== "read" && door !== "work" && !pageSends(rpc._tag, payload);
-    const checked =
-      checkBrowser === undefined || !works || takesAway(rpc._tag, payload)
-        ? Effect.void
-        : Effect.flatMap(checkBrowser, (ok) =>
-            ok
-              ? Effect.void
-              : Effect.fail(
-                  new EnvironmentAuthorizationError({
-                    message: "Mate can't check this browser just now. Try again.",
-                    requiredScope,
-                  }),
-                ),
-          );
+    const told = gave && works && !takesAway(rpc._tag, payload) ? gave : Effect.void;
     const now = Effect.isEffect(access) ? access : Effect.succeed(access);
-    return Effect.flatMap(Effect.andThen(checked, now), (current) => {
+    return Effect.flatMap(Effect.andThen(told, now), (current) => {
       if ("scopes" in current)
         return current.scopes.includes(requiredScope)
           ? effect

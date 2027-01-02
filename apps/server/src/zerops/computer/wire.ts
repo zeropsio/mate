@@ -82,7 +82,7 @@ export interface HandsAnswer {
 export interface DoorClosing {
   /** The watcher's number of it; 0 where nobody watched. */
   readonly number: number;
-  /** The watcher's own kinds, and `browser`: HQ says that a browser it does not know begins work. */
+  /** The watcher's own kinds. */
   readonly kind: string;
   readonly at: number | string;
   /** `<container>:<the visit's first number>`. */

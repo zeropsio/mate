@@ -96,15 +96,6 @@ const TELLS: ReadonlyArray<readonly [is: (reason: Reason) => boolean, tell: Tell
       `${said(`Somebody tried to connect to ${place.mate}'s server`, reasons, place)} We can't tell yet whether they got in.`,
   ],
   [
-    ({ kind }) => kind === "browser",
-    (reasons, place) => {
-      const names = new Set(reasons.map(({ browser }) => browser?.name ?? ""));
-      const [name] = names;
-      const which = names.size === 1 && name ? `, ${name},` : "";
-      return said(`A new browser${which} gave ${place.mate} work`, reasons, place);
-    },
-  ],
-  [
     ({ kind }) => kind === "operator_entry",
     (reasons, place) => {
       const why = reasons.length === 1 ? reasons[0]!.why : undefined;

@@ -17,7 +17,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { ServerConfig } from "../config.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
 import {
-  closingPath,
   computerPerson,
   doorStates,
   FORCE_ASKED_MS,
@@ -34,7 +33,7 @@ import { watchFolder } from "./fileWatch.ts";
 import { requestWithMateKey, ZeropsMateKey } from "./ZeropsMateKey.ts";
 
 type Post = (
-  path: "word" | "acts" | "computer-closed",
+  path: "word" | "computer-closed",
   body: object,
 ) => Effect.Effect<
   | {
@@ -44,6 +43,7 @@ type Post = (
   | undefined
 >;
 
+/** Whose browser it is and how it names itself. */
 interface Gave {
   readonly userId: string;
   readonly from: string;
@@ -86,9 +86,8 @@ export class ZeropsComputerDoors extends Context.Service<
   ZeropsComputerDoors,
   {
     readonly anyInForce: () => boolean;
-    /** `gave` is whose browser it is and how it names itself: the person's computers show it. */
-    readonly acts: (sessionId: string, gave?: Gave) => Effect.Effect<boolean>;
-    readonly closeForBrowser: Effect.Effect<void>;
+    /** The Mate was given work: the person's computers show from which browser. */
+    readonly gave: (by: Gave) => Effect.Effect<void>;
     readonly counted: Effect.Effect<DoorHere["counted"]>;
     readonly changes: Stream.Stream<void>;
   }
@@ -143,14 +142,8 @@ export const make = ({
       return { days, byKind: Object.fromEntries(kinds) };
     });
 
-    const answered = new Set<string>();
-    /** An HQ that takes none of it, or is away, is not asked at each call while nothing waits for it. */
-    const askAgain = new Map<string, number>();
-    /** HQ may have counted their first work and its answer was lost: since when. */
-    const unheard = new Map<string, number>();
-    const asking = new Map<string, Fiber.Fiber<boolean>>();
     const sessions = new Map<string, Session>();
-    const gave = new Map<string, { readonly from: string; at: number }>();
+    const given = new Map<string, { readonly from: string; at: number }>();
     /** Its answer is not read: an older program has no such line, and the next work says it again. */
     const tellGave = (session: Session, from: string, ago = 0) =>
       Effect.tryPromise(() => askJson(session, "POST", "/door/gave", { from, ago })).pipe(
@@ -158,12 +151,12 @@ export const make = ({
         Effect.ignore,
         Effect.forkIn(scope),
       );
-    const given = ({ userId, from }: Gave) =>
+    const gave = ({ userId, from }: Gave) =>
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis;
-        const last = gave.get(userId);
+        const last = given.get(userId);
         if (last?.from === from && at - last.at < 60_000) return;
-        gave.set(userId, { from, at });
+        given.set(userId, { from, at });
         for (const computer of readKept().computers) {
           const session = sessions.get(computer.id);
           if (session && computerPerson(computer) === userId) yield* tellGave(session, from);
@@ -174,63 +167,6 @@ export const make = ({
         Effect.promise(() => openLink(paths.socket(id))),
         (session) => Effect.sync(() => session?.destroy()),
       );
-    const closeForBrowser = Effect.gen(function* () {
-      const path = closingPath({ kind: "browser", number: 0, at: yield* Clock.currentTimeMillis });
-      yield* Effect.forEach(
-        readKept().computers,
-        ({ id }) =>
-          Effect.scoped(
-            Effect.gen(function* () {
-              const session = yield* open(id);
-              if (session)
-                yield* Effect.tryPromise(() => askJson(session, "POST", path)).pipe(Effect.ignore);
-            }),
-          ),
-        { concurrency: "unbounded", discard: true },
-      );
-    }).pipe(Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.void }));
-    const acts = (sessionId: string, by?: Gave) =>
-      Effect.gen(function* () {
-        if (by) yield* given(by);
-        if (!sessionId || answered.has(sessionId)) return true;
-        const at = yield* Clock.currentTimeMillis;
-        if (!anyInForce() && at < (askAgain.get(sessionId) ?? 0)) return true;
-        let pending = asking.get(sessionId);
-        if (!pending) {
-          const lost = unheard.get(sessionId);
-          const check = post("acts", {
-            sessionId,
-            ...(lost === undefined ? {} : { lostFor: Math.ceil((at - lost) / 1000) }),
-          }).pipe(
-            Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.undefined }),
-            Effect.flatMap((answer) => {
-              const ok = answer?.status === 200 || answer?.status === 204;
-              // HQ sends this Mate no word of it: its own computers close before the work goes.
-              const said = (ok ? answer.body : undefined) as
-                | { closes?: unknown; inForce?: unknown }
-                | undefined;
-              if (said?.inForce === true) keepForce(true);
-              const closes = ok && (said?.closes ?? lost !== undefined) === true;
-              return closes ? Effect.as(closeForBrowser, ok) : Effect.succeed(ok);
-            }),
-            Effect.tap((ok) =>
-              Effect.sync(() => {
-                if (ok) unheard.delete(sessionId);
-                else unheard.set(sessionId, lost ?? at);
-                if (ok) answered.add(sessionId);
-                if (ok) askAgain.delete(sessionId);
-                else askAgain.set(sessionId, at + 60_000);
-                asking.delete(sessionId);
-              }),
-            ),
-          );
-          pending = yield* Effect.forkIn(check, scope);
-          asking.set(sessionId, pending);
-        }
-        if (!anyInForce()) return true;
-        return yield* Fiber.join(pending);
-      });
-
     const word = (asks: NonNullable<DoorHere["asks"]>) =>
       Effect.gen(function* () {
         const { random, since } = asks;
@@ -333,7 +269,7 @@ export const make = ({
           if (!session) return;
           sessions.set(id, session);
           const kept = readKept().computers.find((computer) => computer.id === id);
-          const known = gave.get((kept && computerPerson(kept)) ?? "");
+          const known = given.get((kept && computerPerson(kept)) ?? "");
           if (known)
             yield* tellGave(session, known.from, (yield* Clock.currentTimeMillis) - known.at);
           let last: string | undefined;
@@ -411,7 +347,7 @@ export const make = ({
     });
     yield* Effect.forkScoped(watching);
 
-    return { anyInForce, acts, closeForBrowser, counted, changes: Stream.fromPubSub(changed) };
+    return { anyInForce, gave, counted, changes: Stream.fromPubSub(changed) };
   });
 
 /**
@@ -458,7 +394,7 @@ export const layer = Layer.effect(
         if (!response) return;
         return {
           status: response.status,
-          ...(path === "word" || response.status === 200 ? { body: yield* response.json } : {}),
+          ...(path === "word" ? { body: yield* response.json } : {}),
         };
       }).pipe(
         Effect.timeout("10 seconds"),

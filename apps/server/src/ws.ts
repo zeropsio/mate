@@ -498,9 +498,9 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     // or refuse the key, while the socket stays open.
     const acting = yield* mateActingOf(session.subject);
     const actingChanges = yield* mateActingChanges;
-    const checkBrowser =
+    const gave =
       ticketed &&
-      (yield* ZeropsComputerDoors).acts(ticketed.sessionId, {
+      (yield* ZeropsComputerDoors).gave({
         userId: ticketed.userId,
         from: browserWords(
           Option.getOrUndefined(HttpServerRequest.toURL(request))?.searchParams ??
@@ -529,7 +529,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         ),
         Effect.provide(
           Layer.merge(
-            rpcScopeAuthorizationLayer(access, acting, actingChanges, checkBrowser),
+            rpcScopeAuthorizationLayer(access, acting, actingChanges, gave),
             rpcInstrumentationLayer,
           ),
         ),

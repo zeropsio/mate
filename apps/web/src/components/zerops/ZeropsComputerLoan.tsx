@@ -7,7 +7,7 @@ import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import { ClockIcon, MonitorCheckIcon } from "lucide-react";
 import { useState } from "react";
 
-import { countWords, listSome, oneOrMany } from "@t3tools/shared/listWords";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { useNowMs } from "../../zerops/useNowMs";
 import { Button } from "../ui/button";
@@ -17,7 +17,7 @@ import { RadioGroup, RadioRow } from "../ui/radio-group";
 import { Row } from "../ui/row";
 import { SpinnerOver } from "../ui/spinner";
 import { Text } from "../ui/text";
-import { type ComputerCloses, type HowLong, whenWords } from "./computer.logic";
+import { type HowLong, whenWords } from "./computer.logic";
 import { ConnectSteps } from "./ZeropsComputerConnect";
 import { type ComputerAct, useComputerPress } from "./computerPress";
 import { Fold } from "./ZeropsComputerDetail";
@@ -33,15 +33,15 @@ export function HowLongChoice({
   mateName,
   howLong,
   onHowLong,
-  closes,
+  closes = false,
   keepOpen = false,
   onKeepOpen,
 }: {
   readonly mateName: string;
   readonly howLong: HowLong | undefined;
   readonly onHowLong: (howLong: HowLong) => void;
-  /** The computer closes when somebody comes in; nothing where it doesn't yet. */
-  readonly closes?: Pick<ComputerCloses, "browsers"> | undefined;
+  /** The computer closes when somebody comes in. */
+  readonly closes?: boolean | undefined;
   readonly keepOpen?: boolean;
   readonly onKeepOpen?: ((keepOpen: boolean) => void) | undefined;
 }) {
@@ -76,7 +76,7 @@ export function HowLongChoice({
       ))}
     </RadioGroup>
   );
-  if (closes === undefined) return choice;
+  if (!closes) return choice;
   return (
     <>
       {choice}
@@ -95,14 +95,11 @@ export function HowLongChoice({
           titleWraps
         />
       </Fold>
-      <Text className="px-2.5 pt-2 pb-2" render={<p />} variant="remark">
-        {keeps
-          ? `It still closes and asks you when a new browser starts to give ${mateName} work.`
-          : `Either way it closes and asks you when ${ON_ENTRY(mateName)}, and when a new browser starts to give ${mateName} work.`}
-        {closes.browsers.length === 0
-          ? null
-          : ` Work may also come from ${listSome(closes.browsers)}.`}
-      </Text>
+      {keeps ? null : (
+        <Text className="px-2.5 pt-2 pb-2" render={<p />} variant="remark">
+          {`Either way it closes and asks you when ${ON_ENTRY(mateName)}.`}
+        </Text>
+      )}
     </>
   );
 }
@@ -114,14 +111,12 @@ export function LoanRow({
   one,
   mateName,
   linesFor,
-  closes,
   onAct,
   opened,
 }: {
   readonly one: ComputerView;
   readonly mateName: string;
   readonly linesFor: LinesFor;
-  readonly closes?: Pick<ComputerCloses, "browsers"> | undefined;
   readonly onAct: ComputerAct;
   readonly opened?: LoanOpened | undefined;
 }) {
@@ -140,7 +135,7 @@ export function LoanRow({
   if (loan === undefined || (loan.kind !== "work" && loan.kind !== "always")) return null;
   const { kind, until, over } = loan;
   // One from before the door has none, and the page says nothing of it.
-  const shuts = door?.inForce === true ? (closes ?? { browsers: [] }) : undefined;
+  const shuts = door?.inForce === true;
   const kept = door?.keptOpen === true;
   const devices = door?.devices;
   // The computer now says so: there is nothing left to say there.
@@ -153,7 +148,7 @@ export function LoanRow({
   const line = (): string | undefined => {
     if (kind === "always") {
       if (loan.before) return "Connected before Mate asked for how long.";
-      if (shuts === undefined) return undefined;
+      if (!shuts) return undefined;
       return kept
         ? `Stays open even when ${ON_ENTRY(mateName)}.`
         : `Closes and asks you when ${ON_ENTRY(mateName)}.`;

@@ -271,14 +271,14 @@ it("MN-CLOSES: Where a person's computers close at an entry, the line says wheth
     entry(at, { way: "x' ; date" }),
     entry(at, { way: "code" }),
   ];
-  expect(closesOf({ entries, next: null }, [])).toBeUndefined();
-  const closes = closesOf({ entries, next: null, doorInForce: true }, []);
+  expect(closesOf({ entries, next: null })).toBeUndefined();
+  const closes = closesOf({ entries, next: null, doorInForce: true });
   const said = (allowing: Allowing) => connectLines(matesOwn, { ...hosted, closes }, allowing)?.mac;
   const came = "came:1798513920.ssh:1798513920.other.team:1798513920.other:more";
   expect(said({ howLong: "always" })).toContain(` for=always,asks,${came}`);
   expect(said({ howLong: "always", keepOpen: true })).toContain(` for=always,open,${came}`);
   expect(said({ howLong: "work", keepOpen: true })).toContain(` for=this-work,asks,${came}`);
-  const nobody = closesOf({ entries: [], next: null, doorInForce: true }, []);
+  const nobody = closesOf({ entries: [], next: null, doorInForce: true });
   const quiet = connectLines(matesOwn, { ...hosted, closes: nobody }, { howLong: "always" })?.mac;
   expect(quiet).toMatch(/ for=always,asks$/u);
   // Somebody who comes in while the line waits to be pasted doesn't make it another line.

@@ -294,7 +294,6 @@ const engineRig = (
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
     readonly organization?: Parameters<typeof makeZeropsHqLink>[0]["organization"];
     readonly usage?: UsageLink;
-    readonly closeForBrowser?: Effect.Effect<void>;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
     readonly loaderWake?: Parameters<typeof makeZeropsHqLink>[0]["loaderWake"];
     readonly loaderMissedHq?: Effect.Effect<boolean>;
@@ -382,9 +381,6 @@ const engineRig = (
       ...(options.organization === undefined ? {} : { organization: options.organization }),
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
-      ...(options.closeForBrowser === undefined
-        ? {}
-        : { closeForBrowser: options.closeForBrowser }),
       ...(options.end === undefined ? {} : { end: options.end }),
       ...(options.loaderWake === undefined ? {} : { loaderWake: options.loaderWake }),
       ...(options.loaderMissedHq === undefined ? {} : { loaderMissedHq: options.loaderMissedHq }),
@@ -3979,7 +3975,6 @@ it.effect(
       });
       yield* TestClock.adjust(Duration.zero);
       const { summary, operator } = Option.getOrThrow(yield* feed.report);
-      expect(summary.identity.computers).toEqual({ protocol: 1 });
       expect(operator?.computers).toEqual({ days: 3, byKind: { visit: 4 } });
       const sql = yield* SqlClient.SqlClient;
       yield* sql`UPDATE engine_origin SET origin = '3a69b0c41f762d85'`;
@@ -4145,26 +4140,4 @@ it.effect(
         ]);
       }),
     ),
-);
-
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(options.closeForBrowser, ackDelivery(frame.delivery)) → Effect.andThen(ackDelivery(frame.delivery), options.closeForBrowser)
-it.effect(
-  "HL-COMPUTERS: A new browser's delivery waits for the computers before the ack and the next frame",
-  () =>
-    Effect.gen(function* () {
-      const closed = yield* Deferred.make<void>();
-      const { sockets } = yield* rig({ closeForBrowser: Deferred.await(closed) });
-      const socket = yield* linked(sockets, 0);
-      const before = socket.sent.length;
-      socket.hear({ type: "close-computers", delivery: deliveryIdOf(8) });
-      socket.hear({ type: "ping" });
-      yield* TestClock.adjust(Duration.zero);
-      expect(socket.sent.slice(before)).toEqual([]);
-      yield* Deferred.succeed(closed, undefined);
-      yield* TestClock.adjust(Duration.zero);
-      expect(socket.sent.slice(before)).toEqual([
-        { type: "delivery-ack", id: deliveryIdOf(8) },
-        { type: "pong" },
-      ]);
-    }),
 );

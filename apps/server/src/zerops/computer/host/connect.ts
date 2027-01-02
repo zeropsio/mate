@@ -146,11 +146,8 @@ const doorWords = (
 ): ReadonlyArray<string> => {
   const name = who.replace(/ \(project .*\)$/u, "");
   const comes = `somebody else comes into ${name}'s server or changes it`;
-  const browser = `when a new browser starts to give ${name} work`;
   return [
-    keepOpen
-      ? `It stays open, even when ${comes}. It still closes and asks you ${browser}.`
-      : `It closes and asks you when ${comes}, and ${browser}.`,
+    keepOpen ? `It stays open, even when ${comes}.` : `It closes and asks you when ${comes}.`,
     ...(came === undefined
       ? []
       : [

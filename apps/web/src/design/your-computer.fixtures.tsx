@@ -239,13 +239,6 @@ const entered: Reason = {
     },
   ],
 };
-const newBrowser: Reason = {
-  number: 44,
-  kind: "browser",
-  at: new Date(NOW - 1_200_000).toISOString(),
-  browser: { standing: "new", name: "Safari on iPhone" },
-};
-
 /** The Mac's door in force: closed for `reasons`, and open to this browser's yes. */
 export const shutFor = (reasons: ReadonlyArray<Reason>, rest: Partial<Door> = {}): Door => ({
   state: "closed",
@@ -289,14 +282,13 @@ export const fixtureCloses: ComputersPageProps["lineFrom"]["closes"] = {
     { at: NOW - 260_000_000, way: "zerops", team: false },
   ],
   more: false,
-  browsers: ["Safari on iPhone"],
 };
 export const fixtureEntries = (
   <Button size="sm" variant="ghost">
     See who came in
   </Button>
 );
-export { entered, newBrowser, shutMac };
+export { entered, shutMac };
 
 export const yourComputerFixtures: Record<
   (typeof states.states)[number]["id"],
@@ -364,7 +356,6 @@ export const yourComputerFixtures: Record<
             at: new Date(NOW - 1_800_000).toISOString(),
             by: { kind: "person", userId: "colleague" },
           },
-          newBrowser,
           {
             number: 45,
             kind: "mate_changing",
@@ -376,7 +367,6 @@ export const yourComputerFixtures: Record<
       ),
     ),
   ),
-  "door-browser": computersPage(view(shutMac(shutFor([newBrowser])))),
   "door-device": computersPage(view(shutMac(shutByDevice))),
   "door-stranger": computersPage(view(shutMac(shutFor([entered], { knows: ["another"] })))),
   "door-stopped": computersPage(

@@ -39,16 +39,6 @@ it("SH-DOORWHY: A closed computer tells each kind of what came in plain words wi
       "Somebody tried to connect to Ellis's server at 14:20, over SSH. We can't tell yet whether they got in.",
     ],
     [
-      [
-        {
-          kind: "browser",
-          at: iso(30, 14, 20),
-          browser: { standing: "new", name: "Safari on iPhone" },
-        },
-      ],
-      "A new browser, Safari on iPhone, gave Ellis work at 14:20.",
-    ],
-    [
       [{ kind: "mate_unwatched", at: iso(29, 3, 12), until: iso(29, 5, 40) }],
       "Nobody watched who came into Ellis's server yesterday from 03:12 to 05:40.",
     ],

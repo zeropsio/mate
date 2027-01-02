@@ -20,6 +20,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/http";
@@ -44,7 +45,10 @@ import {
   type Way,
   wayIn,
 } from "./computer/entry.ts";
+import { canonical } from "./computer/host/door.ts";
 import { type ComputerPaths, computerPaths } from "./computer/record.ts";
+import { watchDoor } from "./computer/watch.ts";
+import type { DoorClosing } from "./computer/wire.ts";
 import { watchFolder, type WatchFiles } from "./fileWatch.ts";
 import { readJson, zeropsGet } from "./zeropsApiRead.ts";
 import { zeropsDelete } from "./zeropsApiWrite.ts";
@@ -62,6 +66,12 @@ const LOOK_AGAIN = "1 minute";
 const LOOKS = ["5 seconds", "1 minute"] as const;
 const LOOK_LATER = "1 hour";
 
+/** As long as the watcher waits for a proof before it tells HQ (mate-loader, `lateProof`), less the burst. */
+const PROVE_MS = 28_000;
+const PROVE_AGAIN = "5 seconds";
+/** One connector opens several connections at once. */
+const BURST = "2 seconds";
+
 const NOT_ASKING = "It no longer asks. Paste a new line on that computer.";
 const NO_OWNER_YET = "The Mate doesn't know yet whose it is. Try again in a moment.";
 const NO_OWNER = "This Mate has no owner, so nobody's computer can be connected to it.";
@@ -77,6 +87,10 @@ export interface EntryOptions {
   /** Ends a computer that came with a key taken back. */
   readonly forget: (id: string) => Effect.Effect<void>;
   readonly watch: WatchFiles;
+  /** The watcher of who comes into the Mate's server; `mine` tells it an address is the person's own computer's. */
+  readonly watcher: (
+    closing: (event: DoorClosing) => void,
+  ) => Pick<ReturnType<typeof watchDoor>, "mine" | "stop">;
   readonly now?: () => number;
 }
 
@@ -114,15 +128,17 @@ export const make = (options: EntryOptions) =>
     /** Keys taken off Zerops since that list. */
     const takenOff = new Set<string>();
     const warned = new Set<string>();
+    const letIn = (decisions: ReturnType<typeof decidedKeys>) =>
+      new Set(
+        decisions.flatMap(({ key, decided }) =>
+          isLetIn(decided) && !takenOff.has(key) ? [key] : [],
+        ),
+      );
     const saveAddresses = Effect.suspend(() => {
       const file = paths.addresses;
       try {
         const decisions = decidedKeys(paths);
-        const keys = new Set(
-          decisions.flatMap(({ key, decided }) =>
-            isLetIn(decided) && !takenOff.has(key) ? [key] : [],
-          ),
-        );
+        const keys = letIn(decisions);
         const exists = NodeFS.existsSync(file);
         if (lastReadable === undefined && keys.size > 0) {
           // Whose address is whose is not known yet: a key ended since the file was written takes all of them.
@@ -317,6 +333,49 @@ export const make = (options: EntryOptions) =>
     );
     yield* Effect.forkScoped(sweep);
 
+    /**
+     * A computer that dials and gives up, or falls asleep meanwhile, leaves no link to say whose it was. Only a list
+     * read after it came says it: an address of a deleted key goes to the next one.
+     */
+    const proveOwn = Effect.gen(function* () {
+      const came = yield* Queue.unbounded<string>();
+      const { mine } = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          options.watcher(({ address, computer }) => {
+            if (computer && address) Queue.offerUnsafe(came, address);
+          }),
+        ),
+        ({ stop }) => Effect.sync(stop),
+      );
+      const prove = Effect.fnUntraced(function* (addresses: ReadonlySet<string>) {
+        const until = (yield* Clock.currentTimeMillis) + PROVE_MS;
+        while ((yield* Clock.currentTimeMillis) < until) {
+          const body = yield* read(0);
+          if (wayIn(body, "") !== "unreadable") {
+            const own = new Set(
+              addressesOf(body, letIn(decidedKeys(paths))).addresses.map(canonical),
+            );
+            for (const address of addresses) if (own.has(canonical(address))) mine(address);
+            return;
+          }
+          yield* Effect.sleep(PROVE_AGAIN);
+        }
+      });
+      while (true) {
+        const first = yield* Queue.take(came);
+        yield* Effect.sleep(BURST);
+        const addresses = new Set([first, ...(yield* Queue.clear(came))]);
+        yield* Effect.forkScoped(
+          prove(addresses).pipe(
+            Effect.catchCause((why) =>
+              Effect.logWarning("zerops computers: whose connection it was is not known", why),
+            ),
+          ),
+        );
+      }
+    });
+    yield* Effect.forkScoped(proveOwn);
+
     return {
       shown: Effect.sync(() => ({ word: asks.word(), asks: shown() })),
       changes: Stream.fromPubSub(changed),
@@ -414,6 +473,7 @@ export const layer = Layer.effect(
       owner,
       forget: (id) => Effect.asVoid(Effect.promise(() => forgetComputer(paths, id))),
       watch: watchFolder(paths.keys),
+      watcher: (closing) => watchDoor(undefined, closing),
       list,
       remove: (key) =>
         Effect.gen(function* () {

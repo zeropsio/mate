@@ -199,7 +199,6 @@ export const OverviewIdentity = Schema.Struct({
   messages: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /** The Board protocol this Mate reads (`MATE_BOARD_PROTOCOL`). Absent if it reads none. */
   board: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
-  computers: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /**
    * That it builds previews (`MATE_PREVIEWS_PROTOCOL`): its zcp lists the `previews` capability,
    * and it relays `runs` and writes HQ's `change-ended` and `preview-closed` where zcp reads them;
@@ -1055,7 +1054,6 @@ export const KeyLinkDown = Schema.Union([
   }),
   DesignChangeDown,
   DesignsMovedDown,
-  Schema.Struct({ type: Schema.Literal("close-computers"), delivery: DeliveryId }),
   /**
    * A session HQ ended: a delivery, kept for the Mate's later links until it answers `delivery-ack`.
    */

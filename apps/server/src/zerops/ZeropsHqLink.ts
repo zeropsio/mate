@@ -383,7 +383,6 @@ const readLinkStore = Effect.gen(function* () {
 });
 
 interface ZeropsHqLinkOptions {
-  readonly closeForBrowser?: Effect.Effect<void>;
   /** Where the update drain asks HQ's policy: this link installs its ask from its welcome. */
   readonly health?: Stream.Stream<MateHealth>;
   readonly usage?: UsageLink;
@@ -1752,10 +1751,6 @@ export const makeZeropsHqLink = (
             return options.designs?.heard(frame) ?? Effect.void;
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
-          case "close-computers":
-            return options.closeForBrowser === undefined
-              ? Effect.void
-              : Effect.andThen(options.closeForBrowser, ackDelivery(frame.delivery));
           case "close-session": {
             // Acknowledged once the session's connections closed.
             const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
@@ -2322,7 +2317,6 @@ export const layer = (
         connect: connectLinkSocket,
         toldToStop: (yield* ZeropsToldToStop).told,
         end: connections.end,
-        closeForBrowser: computers.closeForBrowser,
         welcomed: (admission) =>
           Effect.andThen(connections.welcomed(admission), ticketDoor.refreshKeys).pipe(
             // What HQ makes for the Mate is read again on every link: a long HQ stop loses no box.

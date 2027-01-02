@@ -9,9 +9,7 @@ import * as NodeReadline from "node:readline";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ZeropsComputerActInput } from "@t3tools/contracts";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -183,94 +181,26 @@ it.live(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | if (!anyInForce()) return true; → if (sessionId) return true;
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | days = Math.max(days, door.counted.days); → void days;
 it.live(
-  "YC-ACTS: Only in force does work wait for HQ and concurrent calls share the session's first answer",
+  "YC-COUNTS: What a computer counts reaches the Mate, and the door is in force once the computer says so; breaks: nobody learns how often it would have closed",
   () =>
     Effect.gen(function* () {
       const { folder, paths, socket } = yield* connected;
       let feed: NodeHttp2.ServerHttp2Stream;
-      let closing: NodeHttp2.ServerHttp2Stream | undefined;
-      socket.on("stream", (stream, headers) => {
-        if (headers[":path"]?.startsWith("/door/closing?")) {
-          closing = stream;
-          return;
-        }
-        feed = stream;
-        publish(feed, counting);
-      });
-      const release = yield* Deferred.make<void>();
-      const sent: unknown[] = [];
+      socket.on("stream", (stream) => publish((feed = stream), counting));
       const doors = yield* make({
         paths,
         port: 7890,
         watch: folder + "/absent",
-        post: (path, body) =>
-          Effect.gen(function* () {
-            sent.push([path, body]);
-            yield* Deferred.await(release);
-            return { status: 204 };
-          }),
+        post: () => Effect.undefined,
       });
       while ((yield* doors.counted).days !== counting.counted.days)
         yield* Effect.sleep("10 millis");
       expect(yield* doors.counted).toEqual(counting.counted);
-      expect(yield* doors.acts("a")).toBe(true);
+      expect(doors.anyInForce()).toBe(false);
       publish(feed!, { ...counting, inForce: true });
-      yield* Effect.promise(async () => expect.poll(doors.anyInForce).toBe(true));
-      const first = yield* Effect.forkScoped(doors.acts("b"));
-      const next = yield* Effect.forkScoped(doors.acts("b"));
-      const close = yield* Effect.forkScoped(doors.closeForBrowser);
-      yield* Effect.promise(async () => expect.poll(() => Boolean(closing)).toBe(true));
-      expect([first, next, close].map((f) => f.pollUnsafe())).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      closing!.end(JSON.stringify(counting));
-      yield* Fiber.join(close);
-      yield* Deferred.succeed(release, undefined);
-      expect(yield* Fiber.join(first)).toBe(true);
-      expect(yield* Fiber.join(next)).toBe(true);
-      expect(yield* doors.acts("b")).toBe(true);
-      expect(sent).toEqual([
-        ["acts", { sessionId: "a" }],
-        ["acts", { sessionId: "b" }],
-      ]);
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | return closes ? Effect.as(closeForBrowser, ok) : Effect.succeed(ok); → return Effect.succeed(ok);
-it.live(
-  "YC-NEWBROWSER: The first work from a browser HQ never saw work here waits until this Mate's own computers have closed, also when HQ's answer to it was lost before; breaks: whoever signed in elsewhere as the person has a command run on the computer before it closes",
-  () =>
-    Effect.gen(function* () {
-      const { folder, paths, socket } = yield* connected;
-      const closings: NodeHttp2.ServerHttp2Stream[] = [];
-      socket.on("stream", (stream, headers) => {
-        if (headers[":path"]?.startsWith("/door/closing?")) closings.push(stream);
-        else publish(stream, { ...counting, inForce: true });
-      });
-      const answers = [{ status: 200, body: { closes: true } }, undefined, { status: 204 }];
-      const doors = yield* make({
-        paths,
-        port: 7890,
-        watch: folder + "/absent",
-        post: () => Effect.sync(() => answers.shift()),
-      });
-      yield* Effect.promise(async () => expect.poll(doors.anyInForce).toBe(true));
-      const waitsForIt = Effect.fn(function* (session: string, closed: number) {
-        const work = yield* Effect.forkScoped(doors.acts(session));
-        expect(yield* soon(() => closings.length === closed)).toBe(true);
-        expect(work.pollUnsafe()).toBeUndefined();
-        closings.at(-1)!.end(JSON.stringify(counting));
-        expect(yield* Fiber.join(work)).toBe(true);
-      });
-      yield* waitsForIt("first", 1);
-      expect(yield* doors.acts("lost")).toBe(false);
-      yield* waitsForIt("lost", 2);
-      expect(yield* doors.acts("first")).toBe(true);
-      expect(closings).toHaveLength(2);
+      expect(yield* soon(doors.anyInForce)).toBe(true);
     }).pipe(Effect.scoped),
 );
 
@@ -298,61 +228,6 @@ it.live(
       });
       yield* soon(() => failed.length > 0);
       expect(failed).toEqual([{ code: "refused" }]);
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | said?.closes ?? lost !== undefined → said?.closes || lost !== undefined
-it.live(
-  "YC-LOSTANSWER: After a lost answer HQ hears for how long and says itself whether the work is a new browser's, and its answer tells the Mate that the door is in force; breaks: each HQ outage closes the computers of people who only went on, or a new browser's work passes after a long one",
-  () =>
-    Effect.gen(function* () {
-      const { folder, paths, socket } = yield* connected;
-      const closings: NodeHttp2.ServerHttp2Stream[] = [];
-      let here: DoorHere = { ...counting, inForce: true };
-      let feed: NodeHttp2.ServerHttp2Stream | undefined;
-      socket.on("stream", (stream, headers) => {
-        if (headers[":path"]?.startsWith("/door/closing?")) {
-          closings.push(stream);
-          stream.end(JSON.stringify(here));
-        } else publish((feed = stream), here);
-      });
-      const sent: object[] = [];
-      const answers = [undefined, { status: 200, body: { closes: false, inForce: true } }];
-      const doors = yield* make({
-        paths,
-        port: 7890,
-        watch: folder + "/absent",
-        post: (_, body) => Effect.sync(() => (sent.push(body), answers.shift())),
-      });
-      expect(yield* soon(doors.anyInForce)).toBe(true);
-      expect(yield* doors.acts("a")).toBe(false);
-      yield* Effect.sleep("20 millis");
-      expect(yield* doors.acts("a")).toBe(true);
-      expect(closings).toHaveLength(0);
-      expect(sent).toEqual([{ sessionId: "a" }, { sessionId: "a", lostFor: 1 }]);
-      expect(feed).toBeDefined();
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | if (said?.inForce === true) keepForce(true); → void said;
-it.live(
-  "YC-ACTSFORCE: A Mate that gets no word on its watcher still learns from HQ's answer to a person's work that the door is in force; breaks: an older connector's computer works on for whoever comes in there",
-  () =>
-    Effect.gen(function* () {
-      const { folder, paths } = yield* connected;
-      const doors = yield* make({
-        paths,
-        port: 7890,
-        watch: folder + "/absent",
-        post: (path) =>
-          Effect.succeed(
-            path === "acts"
-              ? { status: 200, body: { closes: false, inForce: true } }
-              : { status: 409 },
-          ),
-      });
-      expect(yield* doors.acts("a")).toBe(true);
-      expect(yield* soon(doors.anyInForce)).toBe(true);
     }).pipe(Effect.scoped),
 );
 
@@ -453,10 +328,10 @@ it.live(
       yield* Effect.promise(async () => expect.poll(() => followed).toBe(true));
       const phone = "clientBrowser=Safari&clientOs=iOS&clientDeviceType=phone";
       const from = browserWords(new URLSearchParams(phone));
-      yield* doors.acts("b", { userId: "petr", from: "Edge on Windows" });
-      yield* doors.acts("a", { userId: "jana", from });
-      yield* doors.acts("a", { userId: "jana", from });
-      yield* doors.acts("a", { userId: "jana", from: "Chrome on Mac" });
+      yield* doors.gave({ userId: "petr", from: "Edge on Windows" });
+      yield* doors.gave({ userId: "jana", from });
+      yield* doors.gave({ userId: "jana", from });
+      yield* doors.gave({ userId: "jana", from: "Chrome on Mac" });
       yield* Effect.promise(async () => expect.poll(() => heard.length > 1).toBe(true));
       expect(heard).toEqual([
         { from: "Safari on iPhone", ago: 0 },
@@ -470,28 +345,6 @@ it.live(
       expect(heard[2]).toMatchObject({ from: "Chrome on Mac" });
       expect(heard[2]!.ago).toBeGreaterThanOrEqual(300);
       expect(browserWords(new URLSearchParams("clientBrowser=Evil"))).toBe("a browser");
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | at < (askAgain.get(sessionId) ?? 0) → at < 0
-it.live(
-  "YC-ACTSREFUSED: While no door is in force an HQ that takes no first work is asked once a minute; breaks: each call of each page asks it again",
-  () =>
-    Effect.gen(function* () {
-      const { folder, paths } = yield* connected;
-      let sent = 0;
-      const doors = yield* make({
-        paths,
-        port: 7890,
-        watch: folder + "/absent",
-        post: () => Effect.sync(() => ({ status: (sent++, 404) })),
-      });
-      expect(yield* doors.acts("a")).toBe(true);
-      yield* Effect.promise(async () => expect.poll(() => sent).toBe(1));
-      yield* Effect.sleep("50 millis");
-      expect(yield* doors.acts("a")).toBe(true);
-      yield* Effect.sleep("50 millis");
-      expect(sent).toBe(1);
     }).pipe(Effect.scoped),
 );
 

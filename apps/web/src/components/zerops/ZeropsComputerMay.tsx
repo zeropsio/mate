@@ -20,13 +20,7 @@ import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { SpinnerOver } from "../ui/spinner";
 import { Text } from "../ui/text";
-import {
-  type Allowing,
-  type ComputerCloses,
-  type ComputerLevel,
-  computerLevelOf,
-  levelsOn,
-} from "./computer.logic";
+import { type Allowing, type ComputerLevel, computerLevelOf, levelsOn } from "./computer.logic";
 import { ConnectSteps, type Others, OthersRow, YOURS } from "./ZeropsComputerConnect";
 import { type ComputerAct, useComputerPress } from "./computerPress";
 import { AppsRow, Fold, useAppsAsk } from "./ZeropsComputerDetail";
@@ -69,7 +63,6 @@ export function MayDo({
   mateName,
   others,
   linesFor,
-  closes,
   onAct,
   opened,
 }: {
@@ -77,7 +70,6 @@ export function MayDo({
   readonly mateName: string;
   readonly others: Others;
   readonly linesFor: LinesFor;
-  readonly closes?: ComputerCloses | undefined;
   readonly onAct: ComputerAct;
   /** As a press left it: its boxes open, or more ticked and the line for it shown. */
   readonly opened?:
@@ -250,7 +242,6 @@ export function MayDo({
           <ConnectSteps again={name} asks lines={linesFor({ level: raising })} system={system} />
         </Fold>
         <LoanRow
-          closes={closes}
           linesFor={linesFor}
           mateName={mateName}
           onAct={onAct}

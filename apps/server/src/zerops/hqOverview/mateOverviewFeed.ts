@@ -167,7 +167,6 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.setupMarker === undefined ? {} : { setupMarker: yield* sources.setupMarker }),
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
-          ...(sources.computers === undefined ? {} : { computers: { protocol: 1 } }),
           ...(sources.board === undefined ? {} : { board: sources.board }),
           ...(previews === undefined ? {} : { previews: { protocol: previews } }),
           ...(changesProtocol === undefined ? {} : { changes: { protocol: changesProtocol } }),

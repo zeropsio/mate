@@ -1222,16 +1222,6 @@ export const ZeropsComputerDoorReason = Schema.Struct({
     ),
   ),
   visitsMore: Schema.optional(Schema.Boolean),
-  browser: Schema.optional(
-    Schema.Struct({
-      key: Schema.optional(Schema.String),
-      name: Schema.optional(Schema.String),
-      standing: Schema.String,
-      number: Schema.optional(Schema.String),
-      yesKey: Schema.optional(Schema.String),
-      yesSignature: Schema.optional(Schema.String),
-    }),
-  ),
   undecided: Schema.optional(Schema.Boolean),
 });
 export type ZeropsComputerDoorReason = typeof ZeropsComputerDoorReason.Type;
@@ -1266,7 +1256,7 @@ export const ZeropsComputerDoor = Schema.Struct({
   knows: Schema.Array(Schema.String),
   /** The Mate asked for the computer since it closed. */
   wanted: Schema.optional(Schema.Literal(true)),
-  /** The person keeps it open for entries and changes; a new browser still closes it. */
+  /** The person keeps it open for entries and changes. */
   keptOpen: Schema.optional(Schema.Literal(true)),
   /** How many other computers of theirs come and go unasked, by their word. */
   devices: Schema.optional(Schema.Number),

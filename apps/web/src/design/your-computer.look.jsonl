@@ -36,8 +36,6 @@
 ["/design-your-computer.html?state=door-closed&bare=1",".logs/look/your-computer-door-closed-390.png","--width","390","--touch","--wait","[data-kit-state=\"door-closed\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=door-several&bare=1",".logs/look/your-computer-door-several-1440.png","--width","1440","--wait","[data-kit-state=\"door-several\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=door-several&bare=1",".logs/look/your-computer-door-several-390.png","--width","390","--touch","--wait","[data-kit-state=\"door-several\"]","--within","60s","--reload"]
-["/design-your-computer.html?state=door-browser&bare=1",".logs/look/your-computer-door-browser-1440.png","--width","1440","--wait","[data-kit-state=\"door-browser\"]","--within","60s","--reload"]
-["/design-your-computer.html?state=door-browser&bare=1",".logs/look/your-computer-door-browser-390.png","--width","390","--touch","--wait","[data-kit-state=\"door-browser\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=door-stranger&bare=1",".logs/look/your-computer-door-stranger-1440.png","--width","1440","--wait","[data-kit-state=\"door-stranger\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=door-stranger&bare=1",".logs/look/your-computer-door-stranger-390.png","--width","390","--touch","--wait","[data-kit-state=\"door-stranger\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=door-stopped&bare=1",".logs/look/your-computer-door-stopped-1440.png","--width","1440","--wait","[data-kit-state=\"door-stopped\"]","--within","60s","--reload"]

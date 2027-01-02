@@ -26,6 +26,7 @@ import {
 import { endComputer, forgetComputer } from "./client.ts";
 import { type Asking, decidedOn, endKey, letKeyIn, readAsking } from "./entry.ts";
 import { type ComputerRecord, computerPaths } from "./record.ts";
+import type { DoorClosing } from "./wire.ts";
 
 const keyOf = (seed: number) => {
   const bytes = Buffer.alloc(32, seed);
@@ -56,6 +57,9 @@ const zerops = () => {
     reads: 0,
     owner: EVA as MateOwner,
     silentAfterRemoval: false,
+    /** What the watcher tells of who comes in, and the addresses it heard are the person's own. */
+    comes: (() => {}) as (closing: DoorClosing) => void,
+    proved: new Array<string>(),
   };
   return world;
 };
@@ -106,6 +110,10 @@ const entryOver = (
         ),
       forget: (id) => Effect.sync(() => endComputer(paths, id)),
       watch: Effect.succeed({ next: Queue.take(changes) }),
+      watcher: (closing) => {
+        world.comes = closing;
+        return { mine: (address) => void world.proved.push(address), stop: () => {} };
+      },
     });
     const word = Effect.map(service.shown, (shown) => shown?.word);
     const ask = (key: string, said: string | undefined, name = "Studio") =>
@@ -174,6 +182,85 @@ it.effect(
         byKey: { [MINE]: ["10.0.0.5", "fda0::5"] },
       });
       expect(NodeFS.statSync(paths.addresses).mode & 0o777).toBe(0o600);
+    }),
+);
+
+const from = (address: string): DoorClosing => ({
+  number: 7,
+  kind: "visit",
+  at: 0,
+  way: "ssh",
+  address,
+  computer: true,
+});
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (own.has(canonical(address))) mine(address); → if (own.has(address)) mine("");
+it.effect(
+  "YC-OWNTRY: A connection of a computer let in is proved the person's own though no link came of it, and a burst of them costs one read; breaks: their own laptop stands as Somebody in who came in and closes itself",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const { ask, press, word } = yield* entryOver(world);
+      yield* ask(MINE, yield* word);
+      yield* press(MINE);
+      yield* TestClock.adjust("10 seconds");
+      const before = world.reads;
+      world.comes(from("10.0.0.5"));
+      world.comes(from("FDA0:0:0:0:0:0:0:5"));
+      world.comes({ ...from("10.0.0.5"), computer: false });
+      yield* TestClock.adjust("3 seconds");
+      expect(world.proved).toEqual(["10.0.0.5", "FDA0:0:0:0:0:0:0:5"]);
+      expect(world.reads).toBe(before + 1);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | const body = yield* read(0); → const body = lastReadable;
+it.effect(
+  "YC-MOVEDADDRESS: An address Zerops gave to another key since proves nobody, nor does one of a key taken back; breaks: a stranger on a deleted key's address comes in unseen",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const { ask, keys, paths, press, word } = yield* entryOver(world);
+      yield* ask(MINE, yield* word);
+      yield* press(MINE);
+      yield* TestClock.adjust("10 seconds");
+      keys.delete(MINE);
+      keys.add(THEIRS);
+      world.peers.set(THEIRS, { ipv4: "10.0.0.5", ipv6: "fda0::5" });
+      world.comes(from("10.0.0.5"));
+      yield* TestClock.adjust("3 seconds");
+      keys.delete(THEIRS);
+      keys.add(MINE);
+      endKey(paths, MINE);
+      world.comes(from("10.0.0.5"));
+      yield* TestClock.adjust("3 seconds");
+      expect(world.proved).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | yield* Effect.sleep(PROVE_AGAIN); → return;
+it.effect(
+  "YC-PROVELATE: While Zerops says nothing its list is asked for again for as long as the watcher waits, and no longer; breaks: one lost answer makes the person's own computer a stranger",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const { ask, press, word } = yield* entryOver(world);
+      yield* ask(MINE, yield* word);
+      yield* press(MINE);
+      yield* TestClock.adjust("10 seconds");
+      world.up = false;
+      world.comes(from("10.0.0.5"));
+      yield* TestClock.adjust("8 seconds");
+      expect(world.proved).toEqual([]);
+      world.up = true;
+      yield* TestClock.adjust("5 seconds");
+      expect(world.proved).toEqual(["10.0.0.5"]);
+      world.up = false;
+      world.comes(from("10.0.0.5"));
+      yield* TestClock.adjust("40 seconds");
+      world.up = true;
+      yield* TestClock.adjust("10 seconds");
+      expect(world.proved).toEqual(["10.0.0.5"]);
     }),
 );
 

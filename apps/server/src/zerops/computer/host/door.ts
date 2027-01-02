@@ -10,7 +10,13 @@ import type { DoorClosing, DoorHere, DoorYes } from "../wire.ts";
 import type { TicketKeys } from "../../ticketSignature.ts";
 
 type Owner = { userId: string; since: string | null } | null;
-type Browser = NonNullable<Reason["browser"]>;
+type Browser = {
+  key?: string;
+  standing: string;
+  number?: string;
+  yesKey?: string;
+  yesSignature?: string;
+};
 type Visit = NonNullable<Reason["visits"]>[number];
 type Word = {
   projectId: string;
@@ -148,7 +154,6 @@ const validReasons = (reasons: Reason[], number: number, since: number | null) =
       r.number > (reasons[i - 1]?.number ?? since ?? 0) &&
       string(r.kind) &&
       string(r.at) &&
-      (r.browser === undefined || validBrowser(r.browser)) &&
       (r.undecided === undefined || typeof r.undecided === "boolean") &&
       (r.visitsMore === undefined || typeof r.visitsMore === "boolean") &&
       (r.visits === undefined ||
@@ -325,7 +330,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   let needed = true;
   let heard = 0;
   let grace = 0;
-  /** What *Keep it open* doesn't pass over: a word asked from here on. A new browser, or time nobody could tell of one. */
+  /** What *Keep it open* doesn't pass over: a word asked from here on, since the Mate may have another owner by then. */
   let mustHear = heard;
   let hears = true;
   /** Follows the watcher for this computer and hands its closings on; without it an entry would go unheard. */
@@ -488,13 +493,13 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     return live;
   };
   /** Only a clear sign of somebody else asks; the rest is told on the page of who came in. */
-  const asks = (reason: Reason, trusted: string[], live: ReadonlySet<string>, owner: Owner) => {
-    const { kind, by, browser, visits } = reason;
-    if (kind === "browser") return !browser?.key || !trusted.includes(browser.key);
+  const asks = (reason: Reason, live: ReadonlySet<string>, owner: Owner) => {
+    const { kind, by, visits } = reason;
     if (options.keepOpen?.()) return false;
     switch (kind) {
       case "operator_entry":
       case "mate_unwatched":
+      case "browser":
         return false;
       case "mate_variables_changed":
       case "mate_deployed":
@@ -527,7 +532,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   };
   const closing = async (event: DoorClosing) => {
     const start = now();
-    if (event.kind !== "browser" && event.way === "ssh") {
+    if (event.way === "ssh") {
       if (record.inForce && event.visit && record.visits.some((id) => ofVisit(id, event.visit!)))
         return;
       const key = canonical(event.address ?? "");
@@ -544,7 +549,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         return notify();
       }
     }
-    requireWord(event.computer ? start + 12000 : 0, event.kind === "browser");
+    requireWord(event.computer ? start + 12000 : 0);
   };
   /** Whoever hands the closings on, from now until it is ended. Coming and going are closings too. */
   const guarded = () => {
@@ -658,7 +663,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     if (disabled) return;
     const trusted = trust(record, body);
     const reasons = body.reasons
-      .filter((r) => asks(r, trusted, live, owner))
+      .filter((r) => asks(r, live, owner))
       .map((reason) =>
         reason.visits && !reason.visitsMore
           ? {
@@ -756,9 +761,6 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       return later;
     if (challenge()?.random !== random)
       return "What " + mate + " may do there changed. Reload and press again.";
-    const browsers = record.reasons.flatMap((r) =>
-      r.kind === "browser" && r.browser?.key ? [r.browser.key] : [],
-    );
     const next = { ...record };
     const here = "here" in press && press.here === true;
     const { stopped } = current;
@@ -766,16 +768,15 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     if (press.device === true && device === undefined) return later;
     if (!here && stopped !== null && options.stoppedHere())
       return "It was stopped at that " + computer + ". Press it there.";
-    if (here) next.trusted = [...new Set([...record.trusted, ...browsers])];
-    else if (
-      !("key" in press) ||
-      !record.trusted.includes(press.key) ||
-      browsers.includes(press.key) ||
-      !signedBy(
-        press.key,
-        computerDoorYesText(projectId, computerId, current, device),
-        press.signature,
-      )
+    if (
+      !here &&
+      (!("key" in press) ||
+        !record.trusted.includes(press.key) ||
+        !signedBy(
+          press.key,
+          computerDoorYesText(projectId, computerId, current, device),
+          press.signature,
+        ))
     )
       return "That " + computer + " doesn't know this browser. Press it there.";
     if (device !== undefined) next.devices = [...record.devices, device].slice(-50);

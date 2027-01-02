@@ -49,7 +49,10 @@ because a Mate's container cannot build it.
   turned away until their line is pasted again, and a key taken back moments before, while Zerops did not answer, stays
   in the project's VPN until somebody removes it in Zerops.
 - Beside `computers/`, `computer-addresses.json` lists the private addresses unique to computers that the person let in
-  and Zerops lists. The container's watcher in `zeropsio/mate-loader` skips connections from those addresses.
+  and Zerops lists. The container's watcher in `zeropsio/mate-loader` holds a connection
+  from those addresses back for 30 seconds. The link that came up proves it the person's own; for one that never came up
+  the Mate's server reads Zerops' list anew and proves it where the address still belongs to a key let in. What nobody
+  proves is told as an entry.
   If the file is absent, every connection counts. A key removed in Zerops by hand, not here, leaves it with the Mate's
   next read of the list, within the hour.
 - **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page. It takes the new way only once that reached the Mate, so a failed one leaves the connection and what the

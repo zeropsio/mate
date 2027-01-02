@@ -341,7 +341,7 @@ it("YC-ENTRYLINE: The line says whether the computer closes when somebody comes 
     ends: false,
   });
   expect(told).toContain(`For how long: always, until you stop it on this Mac or in Mate.
-It stays open, even when somebody else comes into Juno's server or changes it. It still closes and asks you when a new browser starts to give Juno work.
+It stays open, even when somebody else comes into Juno's server or changes it.
 Somebody already came into Juno's server, and may have changed it:
   yesterday 03:12, over SSH
   8 June 03:12, from Mate's team

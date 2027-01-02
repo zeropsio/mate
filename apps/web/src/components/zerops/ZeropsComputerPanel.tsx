@@ -466,7 +466,7 @@ function Computers({
             title: "For how long?",
             rows: (
               <HowLongChoice
-                closes={lineFrom.closes}
+                closes={lineFrom.closes !== undefined}
                 howLong={howLong}
                 keepOpen={keepOpen}
                 mateName={mateName}
@@ -570,7 +570,6 @@ function Computers({
                   onAct={(act) => onAct(shown.id, act)}
                   one={shown}
                   opened={opened?.may}
-                  closes={lineFrom.closes}
                   others={others}
                 />
               ) : (

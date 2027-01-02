@@ -223,8 +223,6 @@ export interface ComputerCloses {
     readonly team: boolean;
   }>;
   readonly more: boolean;
-  /** The person's other browsers, which can give the Mate work without a question. */
-  readonly browsers: ReadonlyArray<string>;
 }
 
 /** The most the line names: whoever reads it in a terminal is about to press Return. */
@@ -244,7 +242,6 @@ export function closesOf(
         readonly doorInForce?: boolean | undefined;
       }
     | undefined,
-  browsers: ReadonlyArray<string>,
 ): ComputerCloses | undefined {
   if (page?.doorInForce !== true) return undefined;
   const came = page.entries.filter(({ action }) => COMES_IN.has(action));
@@ -255,7 +252,6 @@ export function closesOf(
       team: action !== "mate_entered",
     })),
     more: came.length > CAME || page.next !== null,
-    browsers,
   };
 }
 

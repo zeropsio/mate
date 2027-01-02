@@ -649,14 +649,17 @@ it.effect(
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | !pageSends(rpc._tag, payload) → true
 it.effect(
-  "AU-BROWSER: What a page reads and sends by itself passes while HQ refuses the browser's first work",
+  "AU-BROWSER: What a page reads and sends by itself gives no work, a message does, and none of it waits; breaks: a person's computer names a browser that only showed a page as the one that gave work",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
       const access = yield* admitted(connections, "operator");
       const ran: string[] = [];
-      let checked = 0;
+      let gave = 0;
       const automatic = [
+        WS_METHODS.terminalAttach,
+        WS_METHODS.terminalResize,
+        WS_METHODS.serverRefreshProviders,
         WS_METHODS.serverReportClientActivity,
         WS_METHODS.engineRecordPageHeight,
         WS_METHODS.subscribeZeropsComputers,
@@ -676,8 +679,8 @@ it.effect(
           const handler = Effect.sync(() => {
             ran.push(name);
           }).pipe(Effect.andThen(Effect.die("handled")));
-          const exit = yield* Effect.exit(Effect.scoped(authorize(handler, metadata(rpc))));
-          if (name === WS_METHODS.engineSend) expect(refusal(exit)).toBe(REFUSED);
+          yield* Effect.exit(Effect.scoped(authorize(handler, metadata(rpc))));
+          expect(gave).toBe(name === WS_METHODS.engineSend ? 1 : 0);
         }
       }).pipe(
         Effect.provide(
@@ -686,60 +689,35 @@ it.effect(
             Effect.succeed("acts"),
             Stream.never,
             Effect.sync(() => {
-              checked++;
-              return false;
+              gave++;
             }),
           ),
         ),
       );
-      expect(checked).toBe(1);
-      expect(ran).toEqual(automatic);
+      expect(ran).toEqual([...automatic, WS_METHODS.engineSend]);
     }),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | reply === true && TERMINAL_ANSWERS.test(data) → reply === true
+// witness: apps/server/src/auth/RpcAuthorization.ts | (payload as TerminalWriteInput).reply === true → false
 it.effect(
-  "AU-TERMSHOWN: A page that shows an open terminal again gives no work, and its first typed line does; breaks: a person's computers close because they opened Mate in a new browser",
+  "AU-TERMSHOWN: The renderer's answer to the shell gives no work and a typed key does; breaks: a page left open names its browser as the one that gave work",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
       const access = yield* admitted(connections, "operator");
-      const at = { threadId: "t", terminalId: "1" };
-      const attach = (env?: object) =>
-        [
-          WS_METHODS.terminalAttach,
-          { ...at, cwd: "/var/www", restartIfNotRunning: true, env },
-        ] as const;
-      const write = (data: string, reply?: true) =>
-        [WS_METHODS.terminalWrite, { ...at, data, reply }] as const;
-      const shows = [
-        attach(),
-        attach({ T3CODE_PROJECT_ROOT: "/var/www", T3CODE_WORKTREE_PATH: "/var/www/a" }),
-        [WS_METHODS.terminalResize, { ...at, cols: 80, rows: 24 }],
-        [WS_METHODS.serverRefreshProviders, {}],
-        write("\u001b[?62;22c", true),
-        write("\u001b]10;rgb:ffff/ffff/ffff\u001b\\\u001b[24;80R", true),
-        write("\u001bP>|ghostty 1.0\u001b\\", true),
-      ] as const;
-      const works = [
-        attach({ T3CODE_PROJECT_ROOT: "/var/www", BASH_ENV: "/tmp/x" }),
-        [WS_METHODS.terminalOpen, { ...at, cwd: "/var/www" }],
-        write("l"),
-        write("\u001b[A"),
-        write("computer run\r", true),
-        write("\u001b[0nls\r", true),
-        write("\u001b]10;x\nls\u0007", true),
-      ] as const;
-      const asked: unknown[] = [];
-      let now: unknown;
+      const write = WsRpcGroup.requests.get(WS_METHODS.terminalWrite)!;
+      let gave = 0;
       yield* Effect.gen(function* () {
         const authorize = yield* RpcScopeAuthorization;
-        for (const [name, payload] of [...shows, ...works]) {
-          now = [name, payload];
-          const rpc = WsRpcGroup.requests.get(name)!;
+        for (const [reply, told] of [
+          [true, 0],
+          [undefined, 1],
+        ] as const) {
+          const payload = { threadId: "t", terminalId: "1", data: "\u001b[?62;22c", reply };
           yield* Effect.exit(
-            Effect.scoped(authorize(Effect.die("handled"), { ...metadata(rpc), payload })),
+            Effect.scoped(authorize(Effect.die("handled"), { ...metadata(write), payload })),
           );
+          expect(gave).toBe(told);
         }
       }).pipe(
         Effect.provide(
@@ -748,19 +726,17 @@ it.effect(
             Effect.succeed("acts"),
             Stream.never,
             Effect.sync(() => {
-              asked.push(now);
-              return true;
+              gave++;
             }),
           ),
         ),
       );
-      expect(asked).toEqual(works);
     }),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | || takesAway(rpc._tag, payload) → || false
+// witness: apps/server/src/auth/RpcAuthorization.ts | works && !takesAway(rpc._tag, payload) → works
 it.effect(
-  "AU-TAKES: While HQ is silent a Stop, Files only, Disconnect and every other call that only takes away goes at once, and what gives waits for its word; breaks: somebody who wants the Mate off their computer reads that Mate can't check their browser",
+  "AU-TAKES: A Stop, Files only, Disconnect and every other call that only takes away gives no work; breaks: a person who stopped the Mate from their phone reads that the phone gave it work",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
@@ -790,15 +766,16 @@ it.effect(
         act({ kind: "click", x: 1, y: 1 }),
         act({ kind: "let-in" }),
       ] as const;
-      const passed: unknown[] = [];
+      const gave: unknown[] = [];
+      let now: unknown;
       yield* Effect.gen(function* () {
         const authorize = yield* RpcScopeAuthorization;
         for (const [name, payload] of [...takes, ...gives]) {
           const rpc = WsRpcGroup.requests.get(name)!;
-          const handler = Effect.sync(() => {
-            passed.push([name, payload]);
-          }).pipe(Effect.andThen(Effect.die("handled")));
-          yield* Effect.exit(Effect.scoped(authorize(handler, { ...metadata(rpc), payload })));
+          now = [name, payload];
+          yield* Effect.exit(
+            Effect.scoped(authorize(Effect.die("handled"), { ...metadata(rpc), payload })),
+          );
         }
       }).pipe(
         Effect.provide(
@@ -806,11 +783,13 @@ it.effect(
             access,
             Effect.succeed("acts"),
             Stream.never,
-            Effect.succeed(false),
+            Effect.sync(() => {
+              gave.push(now);
+            }),
           ),
         ),
       );
-      expect(passed).toEqual(takes);
+      expect(gave).toEqual(gives);
     }),
 );
 
