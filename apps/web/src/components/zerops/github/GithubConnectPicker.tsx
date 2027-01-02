@@ -1036,12 +1036,6 @@ function pickStep(
     };
   }
   const freshHere = rows.filter((row) => row.fresh).length;
-  const shown =
-    input.search.trim() === ""
-      ? rows
-      : rows.filter((row) =>
-          row.repository.fullName.toLowerCase().includes(input.search.trim().toLowerCase()),
-        );
   const { creating, newName } = input;
   const pickedName = creating !== null ? newName : picked?.split("/")[1];
   const pickedApp = creating?.app ?? input.pickedRow?.app ?? null;
@@ -1101,84 +1095,49 @@ function pickStep(
             {oneOrMany(freshHere, "1 new repository", `${String(freshHere)} new repositories`)}
           </Alert>
         )}
-        <div aria-label="GitHub account" className="flex flex-wrap gap-1.5" role="group">
-          {accounts.map((each) => (
-            <Toggle
-              key={each.account}
-              onPressedChange={() => input.onAccount(each.account)}
-              pressed={each.account === account?.account}
-              variant="outline"
-            >
-              <AccountFace account={each.account} />
-              {each.account}
-              {addedWords(each, nameOf) === null ? null : (
-                <Text variant="note">{addedWords(each, nameOf)}</Text>
-              )}
-            </Toggle>
-          ))}
-          <Button disabled={input.authority !== null} onClick={input.onAdd} variant="ghost">
-            <PlusIcon aria-hidden="true" />
-            Add account
-          </Button>
-        </div>
-        {account === null ? null : (
-          <>
-            {rows.length > 5 ? (
-              <Input
-                aria-label="Search repositories"
-                nativeInput
-                onChange={(event) => input.setSearch(event.target.value)}
-                placeholder={`Search ${account.account}'s repositories`}
-                size="sm"
-                value={input.search}
-              />
-            ) : null}
-            {rows.length === 0 && input.offer === null ? (
-              <Text render={<p />} variant="description">
-                Mate may not use any repository on {account.account} yet.
-              </Text>
-            ) : (
-              <RepositoryList
-                account={account}
-                created={
-                  input.offer === null
-                    ? null
-                    : {
-                        name: input.newName,
-                        onName: input.onNewName,
-                        invalid: problem !== null,
-                        onSubmit: input.onConnect,
-                      }
+        <GithubRepositoryChoice
+          account={account}
+          accounts={accounts}
+          addAccount={
+            <Button disabled={input.authority !== null} onClick={input.onAdd} variant="ghost">
+              <PlusIcon aria-hidden="true" />
+              Add account
+            </Button>
+          }
+          checkAgain={checkAgain}
+          created={
+            input.offer === null
+              ? null
+              : {
+                  name: input.newName,
+                  onName: input.onNewName,
+                  invalid: problem !== null,
+                  onSubmit: input.onConnect,
                 }
-                onPick={input.onPick}
-                picked={picked}
-                rows={shown}
-              />
-            )}
-            <Text render={<p />} variant="note">
-              Not listed?{" "}
-              <span onClickCapture={actions.leaving}>
-                <OutLink href={account.installation.manageUrl}>
-                  Choose more of {account.account}'s repositories
-                </OutLink>
-              </span>{" "}
-              ·{" "}
-              {githubPage ? (
-                <>
-                  <span onClickCapture={actions.leaving}>
-                    <OutLink
-                      href={newRepositoryUrl(account.account, creating === null ? repo : newName)}
-                    >
-                      New repository on GitHub
-                    </OutLink>
-                  </span>{" "}
-                  ·{" "}
-                </>
-              ) : null}
-              {checkAgain}
-            </Text>
-          </>
-        )}
+          }
+          leaving={actions.leaving}
+          nameOf={nameOf}
+          notListed={
+            githubPage && account !== null ? (
+              <>
+                <span onClickCapture={actions.leaving}>
+                  <OutLink
+                    href={newRepositoryUrl(account.account, creating === null ? repo : newName)}
+                  >
+                    New repository on GitHub
+                  </OutLink>
+                </span>{" "}
+                ·{" "}
+              </>
+            ) : null
+          }
+          onAccount={input.onAccount}
+          onPick={input.onPick}
+          onSearch={input.setSearch}
+          picked={picked}
+          rows={rows}
+          search={input.search}
+        />
         {notes}
         <Refusal
           words={
@@ -1196,6 +1155,115 @@ function pickStep(
     ),
     card: connect,
   };
+}
+
+/**
+ * The account and repository choice of the picker, in its one look: the GitHub accounts the
+ * organization's apps reach as toggles (with what adds another, where the holder offers it), the
+ * chosen account's repositories to pick one of, searchable past five, with a repository to create
+ * on top where the holder offers one, and where to let Mate reach more of them. Connecting holds it
+ * in its pick step; a send to GitHub holds it alone, to choose where the change goes.
+ */
+export function GithubRepositoryChoice({
+  accounts,
+  account,
+  rows,
+  picked,
+  search,
+  onSearch,
+  onAccount,
+  onPick,
+  nameOf,
+  leaving,
+  checkAgain,
+  addAccount = null,
+  created = null,
+  notListed = null,
+}: {
+  readonly accounts: ReadonlyArray<PickerAccount>;
+  readonly account: PickerAccount | null;
+  readonly rows: ReadonlyArray<PickerRepository>;
+  readonly picked: string | null;
+  readonly search: string;
+  readonly onSearch: (search: string) => void;
+  readonly onAccount: (account: string) => void;
+  readonly onPick: (account: PickerAccount, fullName: string) => void;
+  readonly nameOf: (userId: string) => string | undefined;
+  /** The person opens GitHub in another tab: what is there now is remembered. */
+  readonly leaving: () => void;
+  /** What asks GitHub again for the account's repositories. */
+  readonly checkAgain: React.ReactNode;
+  /** The press that adds an account, after the accounts; none where the holder offers none. */
+  readonly addAccount?: React.ReactNode;
+  /** The repository HQ would create, on top of the list; `null` where none is offered. */
+  readonly created?: CreatedRow | null;
+  /** More ways past the list, before Check again ("New repository on GitHub · "). */
+  readonly notListed?: React.ReactNode;
+}) {
+  const shown =
+    search.trim() === ""
+      ? rows
+      : rows.filter((row) =>
+          row.repository.fullName.toLowerCase().includes(search.trim().toLowerCase()),
+        );
+  return (
+    <>
+      <div aria-label="GitHub account" className="flex flex-wrap gap-1.5" role="group">
+        {accounts.map((each) => (
+          <Toggle
+            key={each.account}
+            onPressedChange={() => onAccount(each.account)}
+            pressed={each.account === account?.account}
+            variant="outline"
+          >
+            <AccountFace account={each.account} />
+            {each.account}
+            {addedWords(each, nameOf) === null ? null : (
+              <Text variant="note">{addedWords(each, nameOf)}</Text>
+            )}
+          </Toggle>
+        ))}
+        {addAccount}
+      </div>
+      {account === null ? null : (
+        <>
+          {rows.length > 5 ? (
+            <Input
+              aria-label="Search repositories"
+              nativeInput
+              onChange={(event) => onSearch(event.target.value)}
+              placeholder={`Search ${account.account}'s repositories`}
+              size="sm"
+              value={search}
+            />
+          ) : null}
+          {rows.length === 0 && created === null ? (
+            <Text render={<p />} variant="description">
+              Mate may not use any repository on {account.account} yet.
+            </Text>
+          ) : (
+            <RepositoryList
+              account={account}
+              created={created}
+              onPick={onPick}
+              picked={picked}
+              rows={shown}
+            />
+          )}
+          <Text render={<p />} variant="note">
+            Not listed?{" "}
+            <span onClickCapture={leaving}>
+              <OutLink href={account.installation.manageUrl}>
+                Choose more of {account.account}'s repositories
+              </OutLink>
+            </span>{" "}
+            · {notListed}
+            {checkAgain}
+          </Text>
+        </>
+      )}
+    </>
+  );
 }
 
 /** What GitHub said on the way back from its page, where the account is not usable yet. */
