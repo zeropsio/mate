@@ -494,6 +494,15 @@ const knownWhy = new Set([
   "github_ahead",
 ]);
 
+/** A failure HQ hands to people, by the word it has while its Mate repairs it. */
+const REPAIRED_BY_ITS_MATE: Readonly<Record<string, string | undefined>> = {
+  "failed-people": "failed-mate",
+  "recheck-failed-people": "recheck-failed-mate",
+  "clash-people": "clash-mate",
+  "clash-handed": "clash-mate",
+  "github-checks-people": "github-checks-mate",
+};
+
 export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
   const { said, next } = input;
   if (!said) return;
@@ -538,17 +547,25 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
       : item,
   );
   const told = { ...context, atIt };
+  // Asked to fix what HQ handed to people, its Mate is at it before HQ hears of its repair.
+  const repaired = <Now extends typeof now>(says: Now): Now => {
+    const word =
+      atIt === true && !facts.reason && (!next?.why || knownWhy.has(next.why))
+        ? REPAIRED_BY_ITS_MATE[says.word]
+        : undefined;
+    return word === undefined ? says : { ...says, word, tone: "info", moving: true };
+  };
   // What keeps the Mate from a Draft it has not handed over leaves the Draft's own word and rests.
   const spoken: Spoken = report
     ? { ...report, ...(making && { word: now.word, moving: false }) }
-    : sideWords(now, facts, input, told, may, true);
+    : sideWords(repaired(now), facts, input, told, may, true);
   return {
     ...said,
     ...("next" in input && { next }),
     may,
     now: spoken,
     ...(beside &&
-      besideFacts && { beside: sideWords(beside, besideFacts, input, told, may, false) }),
+      besideFacts && { beside: sideWords(repaired(beside), besideFacts, input, told, may, false) }),
   };
 }
 

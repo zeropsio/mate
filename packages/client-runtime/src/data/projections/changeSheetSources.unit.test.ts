@@ -172,3 +172,28 @@ it("PJ-SHEETONCE: What a step of the sheet says whole stands nowhere under the s
   expect(clash.steps).toContainEqual(expect.objectContaining({ remark: "Clashes in server.js." }));
   expect(clash.notes.join(" ")).not.toContain("server.js");
 });
+
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | checkTold || titleTold || → checkTold ||
+it("PJ-SHEETCAUSE: Why a check failed is said once in its sheet, by the check's own step; breaks: app didn't build stands on the step and again in red under the steps", () => {
+  const twice = CHANGE_SHEET_KIT.flatMap((state) => {
+    const { detail, sources, viewerId } = changeSheetKit(state);
+    const { heading, speaks, steps } = changeSheetOf(detail, sources, {
+      selectedVersion: undefined,
+      viewerId,
+      now: Date.parse("2026-12-25T00:00:00Z"),
+      clock: () => "12:00",
+      watching: undefined,
+      asksMate: true,
+      asksChange: true,
+      canViewBase: false,
+      moved: false,
+      merging: false,
+      builtMs: undefined,
+    });
+    const told = steps.some(
+      (item) => "remark" in item && item.remark?.replace(/\.$/u, "") === heading,
+    );
+    return speaks && heading !== undefined && told ? [[state.id, heading]] : [];
+  });
+  expect(twice).toEqual([]);
+});

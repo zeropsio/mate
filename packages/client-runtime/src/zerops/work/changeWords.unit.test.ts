@@ -124,3 +124,33 @@ it("WSA-ATWORK: A sentence says a Mate works on a change only while it is known 
     expect(says(word, "change", "idle")[1]).toBe(false);
   }
 });
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts | atIt === true && → false &&
+it("WSA-ASKEDFIX: A failure handed to people reads as its Mate's repair while the Mate is seen at it again, and as people's once it stops; breaks: asked to fix it, the card still offers the same black press while its steps say the Mate works", () => {
+  const says = (word: string, side: "draft" | "change", at: string, offline = false) => {
+    const reading = wordsOfChange(
+      {
+        said: {
+          ...handOffers("send-back"),
+          now: { ...now, word, tone: "danger", moving: false },
+          facts: { side },
+        },
+        next: { who: ["a"], move: "review", why: "checks_failed" },
+        mateWork: { at, seen },
+      },
+      { ...context, offline, time: () => "14:05" },
+    );
+    return [reading?.now.word, reading?.now.tone, reading?.now.moving];
+  };
+  for (const [people, mate, side] of [
+    ["failed-people", "failed-mate", "draft"],
+    ["recheck-failed-people", "recheck-failed-mate", "change"],
+    ["clash-people", "clash-mate", "draft"],
+    ["clash-handed", "clash-mate", "change"],
+    ["github-checks-people", "github-checks-mate", "change"],
+  ] as const) {
+    expect.soft(says(people, side, "changing")).toEqual([mate, "info", true]);
+    expect.soft(says(people, side, "idle")).toEqual([people, "danger", false]);
+    expect.soft(says(people, side, "changing", true)).toEqual([people, "danger", false]);
+  }
+});

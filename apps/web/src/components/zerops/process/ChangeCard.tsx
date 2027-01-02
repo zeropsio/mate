@@ -165,7 +165,7 @@ export interface ChangeCardProps {
    */
   readonly picked?: boolean | undefined;
   /** The reader's next message is aimed at it: the card says what sending it does. */
-  readonly aimed?: boolean | undefined;
+  readonly aimed?: "asks" | "takes-back" | undefined;
   /** The caller's clock, for a still picture of a run. */
   readonly nowMs?: number | undefined;
   /**
@@ -1211,7 +1211,7 @@ function OpenCard({
   pressing = false,
   standingOf,
   said,
-  aimed = false,
+  aimed,
   nowMs,
   waits = false,
   crew,

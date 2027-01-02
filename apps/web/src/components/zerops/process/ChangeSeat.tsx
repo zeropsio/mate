@@ -509,7 +509,7 @@ export function CardWords({
   /** What came of the reader's last press. */
   readonly said: PressSaid | undefined;
   /** The reader's next message is about it: their ask to change it is in the composer. */
-  readonly aimed: boolean;
+  readonly aimed: "asks" | "takes-back" | undefined;
   readonly beside: boolean;
   readonly onRelated: ((number: number) => void) | undefined;
 }) {
@@ -526,10 +526,15 @@ export function CardWords({
         {said.line}
       </Line>
     );
-  if (aimed && model.reply === "free") {
-    const does = stop === 0 ? CHANGE_CARD_WORDS.sayWhat : CHANGE_CARD_WORDS.takesBack;
-    return <Line id={does}>{does}</Line>;
-  }
+  const does =
+    aimed === undefined || model.reply !== "free"
+      ? undefined
+      : stop === 0
+        ? CHANGE_CARD_WORDS.sayWhat
+        : aimed === "takes-back"
+          ? CHANGE_CARD_WORDS.takesBack
+          : undefined;
+  if (does !== undefined) return <Line id={does}>{does}</Line>;
   // Nobody asked for its merge yet, and one person can: the press asks them, the line names them.
   const alone =
     model.mergeAsking?.asked.length === 0 && model.mergeAsking.choices.length === 1

@@ -4165,14 +4165,19 @@ export function useComposerThreadDraft(threadRef: ComposerThreadTarget): Compose
   });
 }
 
-/** Whether a conversation's next message is about this Draft: its composer is aimed at it. */
+/**
+ * Whether a conversation's next message is about this Draft: its composer is aimed at it, and, once
+ * sent, takes the Draft's Accept back where its press asked for that.
+ */
 export function useComposerAimedAt(
   threadRef: ComposerThreadTarget | null,
   draft: { readonly appId: string; readonly number: number },
-): boolean {
+): "asks" | "takes-back" | undefined {
   return useComposerDraftStore((state) => {
     const about = threadRef === null ? undefined : state.getComposerAim(threadRef);
-    return about !== undefined && about.appId === draft.appId && about.number === draft.number;
+    if (threadRef === null || about?.appId !== draft.appId || about.number !== draft.number)
+      return undefined;
+    return state.getComposerAimBack(threadRef) === undefined ? "asks" : "takes-back";
   });
 }
 

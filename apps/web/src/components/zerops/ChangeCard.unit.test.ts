@@ -313,6 +313,35 @@ it("MN-NAMEDOPENS: The change a card's sentence names is a press that opens it, 
   }
 });
 
+// witness: apps/web/src/components/zerops/process/ChangeSeat.tsx | : aimed === "takes-back" → : aimed !== undefined
+it("MN-TAKESBACK: A change's card says that sending takes its Accept back only where the press asked for that, never for an ask to fix what failed; breaks: asked to fix a failed check, the card warns of losing an Accept that stays", () => {
+  const says = (aimed: "asks" | "takes-back") =>
+    renderToStaticMarkup(
+      createElement(ChangeCard, {
+        process: exampleProcess({
+          ...accepted,
+          checkNotPassed: true,
+          hold: {
+            word: "Check failed",
+            failed: true,
+            who: { kind: "mate" },
+            told: true,
+          },
+        }),
+        reader: { person: ada, now: 0, clock: () => "15:19" },
+        nowMs: 0,
+        number: 2,
+        title: "Opening hours",
+        minimised: false,
+        onMinimised: () => undefined,
+        onOpen: () => undefined,
+        onPress: () => undefined,
+        aimed,
+      }),
+    ).includes("takes its Accept back");
+  expect([says("takes-back"), says("asks")]).toEqual([true, false]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | label === undefined ? rest : pastLabel(label, rest) → rest
 it("MN-SAIDONCE: No card says beside its seat or its cross what the seat or the cross already says; breaks: the seat reads Lark is changing it and the line beside it begins with the same words", () => {
   const twice = sentences(aDraft, accepted).flatMap((process) => {

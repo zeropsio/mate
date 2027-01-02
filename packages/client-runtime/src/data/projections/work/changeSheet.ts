@@ -290,6 +290,10 @@ export function changeSheetOf(
     !words.reading.facts.reason;
   const checkTold =
     words.body !== "" && steps.some((item) => "remark" in item && item.remark === words.body);
+  // Why a check failed stands on its step: as a heading under the steps it would stand twice.
+  const titleTold = steps.some(
+    (item) => "remark" in item && item.remark?.replace(/\.$/u, "") === words.title,
+  );
   // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
   const tone: "danger" | "neutral" =
     words.tone === "failed" || hold?.failed === true ? "danger" : "neutral";
@@ -350,7 +354,7 @@ export function changeSheetOf(
     heading:
       sources.fold !== undefined
         ? WORK_CARD_WORDS.foldedInto(sources.fold)
-        : checkTold || steps.some((item) => item.key === "hold")
+        : checkTold || titleTold || steps.some((item) => item.key === "hold")
           ? undefined
           : words.title,
     footPresses,
