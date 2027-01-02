@@ -144,7 +144,8 @@ because a Mate's container cannot build it.
   app in front for a moment; it gives the front back.
 - **Only the Mate's owner writes to it and has its terminal**, but whoever enters its server through Zerops reaches the
   computer from there. Read only on the project keeps people out of the server, but not the organization's Owners and
-  Admins. The page says both where a computer is connected.
+  Admins, nor anybody with a VPN key made before: Zerops keeps such a key open until it is deleted. An entry with one closes the
+  computer like any other; no role is read for it. The page says all three where a computer is connected.
 - **A computer answers its Mate's own service**: what the agent, its crew and the owner's terminal in Mate run. At the
   computer's socket the Mate asks the system which unit the caller runs in (`computer/ownWork.ts`) and refuses any
   other, and one it cannot tell, with "not this Mate's own work" (403, exit 77). An operator's command through HQ runs

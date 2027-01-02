@@ -56,7 +56,7 @@ export interface Others {
 
 /** Whom Read only on the project keeps from a computer, and whom it does not. */
 export const READ_ONLY_KEEPS_OUT =
-  "Read only on the project keeps people out, but not Owners and Admins.";
+  "Read only on the project keeps people out, but not Owners, Admins or anybody whose older VPN key is still in Zerops.";
 
 /** Whoever else can work in the project can enter the Mate's server through Zerops; nobody, no row. */
 export function OthersRow({
