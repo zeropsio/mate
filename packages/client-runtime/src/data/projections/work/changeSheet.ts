@@ -40,8 +40,9 @@ import {
   type ProcessMate,
   type ProcessPerson,
   type ProcessReader,
+  type WorkProcess,
 } from "../../../zerops/work/processSteps.ts";
-import { sheetSendsBack } from "../../../zerops/work/changeCard.ts";
+import { type CardFacts, sheetPresses, sheetSendsBack } from "../../../zerops/work/changeCard.ts";
 import { sheetFootPresses } from "../../../zerops/work/actPresses.ts";
 import {
   changeWorkPeople,
@@ -306,6 +307,14 @@ export function changeSheetOf(
   // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
   const footReconnect =
     process !== undefined && step.github !== undefined ? undefined : words.reconnect;
+  const footPresses = sheetFootPresses(
+    words.buttons.filter((button) => button.press !== "ask" && button.press !== "take-back"),
+    {
+      unmapped,
+      steps,
+      ...(process === undefined ? {} : { sendsBack: sheetSendsBack(process, reader) }),
+    },
+  );
   return {
     look,
     words: checkTold ? { ...words, body: "" } : words,
@@ -344,14 +353,15 @@ export function changeSheetOf(
         : checkTold || steps.some((item) => item.key === "hold")
           ? undefined
           : words.title,
-    footPresses: sheetFootPresses(
-      words.buttons.filter((button) => button.press !== "ask" && button.press !== "take-back"),
-      {
-        unmapped,
-        steps,
-        ...(process === undefined ? {} : { sendsBack: sheetSendsBack(process, reader) }),
-      },
-    ),
+    footPresses,
+    /** What the sheet stands of its card's presses, for the work as it is drawn (a press under way). */
+    cardPresses: (drawn: WorkProcess, facts: CardFacts) =>
+      sheetPresses(
+        drawn,
+        reader,
+        facts,
+        footPresses.map(({ press }) => press),
+      ),
     /** What its path says of the changes it was built on or clashes with, each once. */
     // Held, it is part of the Draft that holds it: HQ's `heldBy` on this record, or the fold's for
     // the moment this record and the one the fold read disagree.

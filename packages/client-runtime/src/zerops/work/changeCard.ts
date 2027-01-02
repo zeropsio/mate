@@ -34,6 +34,7 @@ import {
 } from "./mergedGate.ts";
 import {
   holdPresses,
+  processSteps,
   type ProcessAct,
   type ProcessMate,
   type ProcessNamedDraft,
@@ -835,6 +836,41 @@ export function pathStopOf(stop: WorkStop): PathStop {
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
   return changeCard(process, reader).reply !== "free";
+}
+
+/**
+ * What a sheet stands of its card's presses: the ones its seat holds, which no step offers again,
+ * and the rest of the card's ··· that no step draws, for the sheet's own ···. While a crew leads,
+ * the seat stands in no sheet.
+ */
+export function sheetPresses(
+  process: WorkProcess,
+  reader: ProcessReader,
+  facts: CardFacts = {},
+  /** What the sheet stands under its steps (`sheetFootPresses`). */
+  foot: ReadonlyArray<string> = [],
+): { readonly seated: ReadonlyArray<ProcessAct>; readonly menu: ReadonlyArray<CardPress> } {
+  const card = changeCard(process, reader, facts);
+  const seated =
+    process.crew?.run === undefined && card.press !== undefined && "offers" in card.press
+      ? (card.press.offers ?? []).map(({ act }) => act)
+      : [];
+  const drawn = new Set<ProcessAct>([
+    ...seated,
+    ...processSteps(process, reader, { sheet: true, seated }).steps.flatMap((item) =>
+      item.kind === "step" ? item.presses.map(({ act }) => act) : [],
+    ),
+  ]);
+  const stop: CardPress = { act: "stop-check", label: changePressWords("stop").label };
+  const menu = [
+    ...(card.menu ?? []),
+    ...(card.mergeNow === undefined ? [] : [card.mergeNow]),
+    ...(card.mayStop ? [stop] : []),
+  ];
+  return {
+    seated,
+    menu: menu.filter(({ act }) => !drawn.has(act) && !foot.includes(actPress(act) ?? "")),
+  };
 }
 
 const stopOf = (work: WorkProcess): PathStop =>

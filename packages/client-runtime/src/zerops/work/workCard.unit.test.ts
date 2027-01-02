@@ -32,7 +32,14 @@ import {
   previewCheck,
   upNextWork,
 } from "./workCard.ts";
-import { changeCard, cardRun, phaseTips, sheetSendsBack, type CardFacts } from "./changeCard.ts";
+import {
+  changeCard,
+  cardRun,
+  phaseTips,
+  sheetPresses,
+  sheetSendsBack,
+  type CardFacts,
+} from "./changeCard.ts";
 import { sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, type ChangeWorkRecord } from "./changeWork.ts";
@@ -843,7 +850,7 @@ it("WSA142: A checked change names as its merger only the reader HQ offers Merge
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(steps) : steps; →   const shown = steps;
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(steps, options.seated) : steps; →   const shown = steps;
 it("WSA144: A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
@@ -1371,7 +1378,7 @@ const cardFrom = (
   };
 };
 
-const offeredCard = (
+const offeredWork = (
   said: NonNullable<ChangeWorkRecord["said"]>,
   previewBuild?: ChangeWorkRecord["previewBuild"],
   next: ChangeWorkRecord["next"] = null,
@@ -1409,8 +1416,45 @@ const offeredCard = (
     viewer,
   );
   if (!process) throw new Error("Missing card");
-  return cardSeen(process, reader(person));
+  return { process, viewer: reader(person) };
 };
+
+const offeredCard = (...of: Parameters<typeof offeredWork>) => {
+  const { process, viewer } = offeredWork(...of);
+  return cardSeen(process, viewer);
+};
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | [whatChanged.act, ...seated] → [whatChanged.act]
+it("WSA-ONCEINSHEET: On a change's sheet every press of its card stands once: Check again of a change its Mate repairs is on the seat and in no step, and where the seat says its Mate's work, Accept waits in the sheet's ··· as in the card's; breaks: Check again stands twice, or a reader who opened the change's page has no Accept the card still offers", () => {
+  const sheet = (said: Parameters<typeof offeredWork>[0]) => {
+    const { process, viewer } = offeredWork(said, undefined, { who: "mate", move: "describe" });
+    const { seated, menu } = sheetPresses(process, viewer);
+    const steps = (held: typeof seated) =>
+      processSteps(process, viewer, { sheet: true, seated: held }).steps.flatMap((item) =>
+        item.kind === "step" ? item.presses.map(({ act }) => act) : [],
+      );
+    return { bare: steps([]), seated, steps: steps(seated), menu: menu.map(({ act }) => act) };
+  };
+  expect
+    .soft(
+      sheet({
+        ...handOffers("rebuild", "send-back", "review"),
+        now: { ...now, word: "recheck-failed-mate", tone: "info" },
+        facts: { side: "change" },
+      }),
+    )
+    .toEqual({ bare: ["update-preview"], seated: ["update-preview"], steps: [], menu: [] });
+  expect
+    .soft(
+      sheet({
+        ...handOffers("send-back", "accept", "drop", "review"),
+        seat: "send-back",
+        now: { ...now, word: "failed-mate", moving: true },
+        facts: { side: "draft" },
+      }),
+    )
+    .toEqual({ bare: [], seated: [], steps: [], menu: ["accept-draft"] });
+});
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (seat !== "merge") → if (seat === "merge")
 it("WSA-SEAT: An optional check's repair leaves Merge now in the menu alone.", () => {

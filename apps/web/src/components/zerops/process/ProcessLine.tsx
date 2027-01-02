@@ -7,6 +7,7 @@
  */
 import {
   processSteps,
+  type ProcessAct,
   type ProcessActor,
   type ProcessInput,
   type ProcessPerson,
@@ -137,8 +138,15 @@ function presses(list: ReadonlyArray<ProcessPress>, onPress: OnPress): ReactNode
 }
 
 /** The steps `processSteps` derives for the line, read again only when what it reads changes. */
-function useProcessView(process: ProcessInput, reader: ProcessReader) {
-  return useMemo(() => processSteps(process, reader, { sheet: true }), [process, reader]);
+function useProcessView(
+  process: ProcessInput,
+  reader: ProcessReader,
+  seated: ProcessLineProps["seated"],
+) {
+  return useMemo(
+    () => processSteps(process, reader, { sheet: true, seated }),
+    [process, reader, seated],
+  );
 }
 
 export interface ProcessLineProps {
@@ -150,6 +158,8 @@ export interface ProcessLineProps {
    * reader's step in place of the step's, or under the merge they may ask for (`asks`).
    */
   readonly yours?: ReactNode | null;
+  /** The presses the card's seat holds (`sheetPresses`), which no step draws again. */
+  readonly seated?: ReadonlyArray<ProcessAct> | undefined;
   /** A write of the surface's is on its way: its acts wait, drawn disabled. */
   readonly writing?: boolean | undefined;
   /** A write of the surface's is held: its acts are drawn held and, pressed, say why. */
@@ -654,6 +664,7 @@ export function ProcessLine({
   reader,
   onPress,
   yours,
+  seated,
   writing = false,
   held = false,
   needs,
@@ -661,7 +672,7 @@ export function ProcessLine({
   beside,
   under,
 }: ProcessLineProps) {
-  const view = useProcessView(process, reader);
+  const view = useProcessView(process, reader, seated);
   const presses = useMemo(() => ({ writing, held }), [writing, held]);
   return (
     <Writing value={presses}>

@@ -1161,7 +1161,13 @@ export function ChangeReviewView({
         onAsk: props.onAskChange && ((message) => props.onAskChange?.(message)),
         title: change.title,
       });
+  // What its card keeps in its ···, where nothing of the sheet offers it.
+  const cardPresses = process === undefined ? undefined : verdict.cardPresses(process, cardFacts);
   const menu = [
+    ...(cardPresses?.menu ?? []).map((press) => ({
+      label: press.label,
+      onPress: () => onProcessPress(press),
+    })),
     ...(onCanvas === undefined ? [] : [{ label: ON_CANVAS_WORD, onPress: onCanvas }]),
     ...(offeredDrop === undefined
       ? []
@@ -1423,6 +1429,7 @@ export function ChangeReviewView({
             onPress={onProcessPress}
             process={process}
             reader={reader}
+            seated={cardPresses?.seated}
             under={crewBuilt}
             writing={writeDisabled}
             held={writeHeld}

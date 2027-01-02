@@ -947,12 +947,17 @@ const whatChanged: ProcessPress = {
 
 /**
  * A work's steps as its sheet stands them: the sheet holds its Description as a section of its own
- * right under its steps, so no step offers it there again.
+ * right under its steps, and the presses its card's seat holds (`seated`), so no step offers them
+ * there again.
  */
-function sheetSteps(steps: ReadonlyArray<ProcessStepView>): ReadonlyArray<ProcessStepView> {
+function sheetSteps(
+  steps: ReadonlyArray<ProcessStepView>,
+  seated: ReadonlyArray<ProcessAct> = [],
+): ReadonlyArray<ProcessStepView> {
+  const elsewhere = new Set<ProcessAct>([whatChanged.act, ...seated]);
   return steps.map((item) =>
-    item.kind === "step" && item.presses.some(({ act }) => act === whatChanged.act)
-      ? { ...item, presses: item.presses.filter(({ act }) => act !== whatChanged.act) }
+    item.kind === "step" && item.presses.some(({ act }) => elsewhere.has(act))
+      ? { ...item, presses: item.presses.filter(({ act }) => !elsewhere.has(act)) }
       : item,
   );
 }
@@ -2281,6 +2286,8 @@ export function processSteps(
   options: {
     /** The steps stand in the work's sheet, which holds its Description as a section of its own. */
     readonly sheet?: boolean | undefined;
+    /** What that sheet's card seats already (`sheetPresses`). */
+    readonly seated?: ReadonlyArray<ProcessAct> | undefined;
   } = {},
 ): ProcessView {
   const steps =
@@ -2295,7 +2302,7 @@ export function processSteps(
             : process.process === "piece"
               ? pieceSteps(process, reader)
               : crewSetupSteps(process, reader);
-  const shown = options.sheet === true ? sheetSteps(steps) : steps;
+  const shown = options.sheet === true ? sheetSteps(steps, options.seated) : steps;
   const current = currentOf(shown);
   const waitsFor = waitingOn(shown[current], reader);
   return { steps: shown, current, ...(waitsFor === undefined ? {} : { waitsFor }) };
