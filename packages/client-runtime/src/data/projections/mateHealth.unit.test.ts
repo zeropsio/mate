@@ -50,8 +50,7 @@ const relayed = (revision: number, healthState: "live" | "stored"): AccountInput
         stage: null,
         health: mateSummaryHealthOf({
           identity: {},
-          main: null,
-          threads: null,
+          mainConversation: null,
           conversations: null,
           crew: null,
           logins: null,

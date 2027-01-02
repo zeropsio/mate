@@ -1,10 +1,7 @@
 /**
  * The overview a Mate sends up its link to HQ (`@t3tools/shared/mateLink`, step A): what every
- * surface that draws this Mate without opening it reads — its main chat as the shell fields a menu
- * row reads, a digest of its other chats, its logins and its crew — and who it is.
- *
- * The overview carries the person's engine conversation rows beside the shell fields from the
- * same snapshot.
+ * surface that draws this Mate without opening it reads: the person's conversation rows with the
+ * name of the Mate's own, its logins and its crew, and who it is.
  *
  * The caller supplies the engine snapshot, agent-auth snapshot and crew snapshot. What only HQ's
  * operator reads goes beside it, as the operator value ({@link mateOperatorOf}).
@@ -12,14 +9,11 @@
  * @module zeropsHqOverview
  */
 import {
-  PROVIDER_DISPLAY_NAMES,
   crewNeedKind,
-  ProviderDriverKind,
   type ConversationRow,
   type CrewAttention,
   type CrewSnapshot,
   type Crewmate,
-  type OrchestrationThreadShell,
   type ThreadLiveCall,
   type ThreadLiveStep,
   type ZeropsAgentAuthSnapshot,
@@ -40,7 +34,6 @@ import {
   MATE_LIVE_STEP_BOUNDS,
   MATE_LOGINS_MAX,
   MATE_OVERVIEW_CONVERSATIONS_MAX,
-  MATE_OVERVIEW_THREADS_MAX,
   MATE_STAND_UP_FAILED_MAX,
   MATE_TITLE_MAX,
   type MateOperator,
@@ -51,10 +44,7 @@ import {
   type OverviewCrew,
   type OverviewIdentity,
   type OverviewLogins,
-  type OverviewMain,
   type OverviewStandUp,
-  type OverviewThreads,
-  type ThreadDigest,
 } from "@t3tools/shared/mateLink";
 import * as DateTime from "effect/DateTime";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
@@ -142,11 +132,8 @@ function textOf(value: string | null | undefined, max = MATE_LINK_TEXT_MAX): str
 /** A thread's title, which the contract never lets be empty. */
 const titleOf = (title: string): string => textOf(title, MATE_TITLE_MAX) ?? "…";
 
-type LiveStep = NonNullable<OverviewMain["liveStep"]>;
-type LiveCall = Extract<LiveStep, { readonly kind: "calls" }>["calls"][number];
-
 /** A call of a running turn, each of its words cut to what a row shows (`MATE_LIVE_STEP_BOUNDS`). */
-function liveCallOf(call: ThreadLiveCall): LiveCall {
+function liveCallOf(call: ThreadLiveCall): ThreadLiveCall {
   const detail = textOf(call.detail);
   const toolName = textOf(call.toolName);
   const command = textOf(call.command, MATE_LIVE_STEP_BOUNDS.command);
@@ -178,8 +165,7 @@ function liveCallOf(call: ThreadLiveCall): LiveCall {
 }
 
 /** What the running turn is on, its newest calls kept (`MATE_LIVE_STEP_BOUNDS`). */
-function liveStepOf(step: ThreadLiveStep | null | undefined): LiveStep | null {
-  if (step === null || step === undefined) return null;
+function liveStepOf(step: ThreadLiveStep): ThreadLiveStep {
   if (step.kind !== "calls") return step;
   return {
     kind: "calls",
@@ -188,71 +174,6 @@ function liveStepOf(step: ThreadLiveStep | null | undefined): LiveStep | null {
   };
 }
 
-function mainOf({ shell: thread, state }: EngineChat): OverviewMain {
-  const providerName = thread.session?.providerName;
-  return {
-    id: thread.id,
-    title: titleOf(thread.title),
-    hasPendingApprovals: thread.hasPendingApprovals,
-    hasPendingUserInput: thread.hasPendingUserInput,
-    hasActionableProposedPlan: thread.hasActionableProposedPlan,
-    interactionMode: thread.interactionMode,
-    backgroundLiveness: thread.backgroundLiveness ?? null,
-    session:
-      thread.session === null
-        ? null
-        : {
-            status: thread.session.status,
-            interruption: thread.session.interruption,
-            lastError: textOf(thread.session.lastError?.split("\n")[0]),
-          },
-    latestTurn:
-      thread.latestTurn === null
-        ? null
-        : {
-            turnId: thread.latestTurn.turnId,
-            state: thread.latestTurn.state,
-            requestedAt: thread.latestTurn.requestedAt,
-            startedAt: thread.latestTurn.startedAt,
-            completedAt: thread.latestTurn.completedAt,
-          },
-    latestUserMessageAt: thread.latestUserMessageAt,
-    updatedAt: thread.updatedAt,
-    latestUserMessagePreview: previewOf(thread.latestUserMessagePreview?.text),
-    latestMessagePreview: messagePreviewOf(thread.latestMessagePreview),
-    planProgress: withText(thread.planProgress?.step, (step) => ({ step })),
-    pendingQuestion: textOf(thread.pendingQuestion),
-    refusal:
-      state.kind === "paused"
-        ? {
-            turnId: thread.latestTurn?.turnId ?? null,
-            provider:
-              (providerName == null
-                ? undefined
-                : PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make(providerName)]) ?? "coding agent",
-            resetsAt: thread.usagePause?.resetsAt ?? null,
-          }
-        : null,
-    usagePause: thread.usagePause == null ? null : { resetsAt: thread.usagePause.resetsAt },
-    liveStep: liveStepOf(thread.liveStep),
-  };
-}
-
-/** `make` over a text that is there, none where it is not. */
-function withText<A>(value: string | null | undefined, make: (text: string) => A): A | null {
-  const text = textOf(value);
-  return text === null ? null : make(text);
-}
-
-const previewOf = (value: string | null | undefined) => withText(value, (text) => ({ text }));
-
-const messagePreviewOf = (
-  preview: OrchestrationThreadShell["latestMessagePreview"],
-): OverviewMain["latestMessagePreview"] =>
-  preview === null || preview === undefined
-    ? null
-    : withText(preview.text, (text) => ({ role: preview.role, text }));
-
 /**
  * A crewmate's chat's kind on its face: a failed turn rests there, since the crew says what it means
  * for its task — a row of its own, with its press — and is no question for the person to answer.
@@ -260,40 +181,6 @@ const messagePreviewOf = (
 function crewmateKindOf(chat: EngineChat): MateThreadKind {
   const kind = rowKind(chat.state);
   return kind === "failed" ? "idle" : kind;
-}
-
-function digestOf(thread: OrchestrationThreadShell, kind: MateThreadKind): ThreadDigest {
-  return {
-    id: thread.id,
-    title: titleOf(thread.title),
-    kind,
-    turnId: thread.latestTurn?.turnId ?? null,
-    turnState: thread.latestTurn?.state ?? null,
-    completedAt: thread.latestTurn?.completedAt ?? null,
-  };
-}
-
-/** The person's chats: neither archived nor a crewmate's, which speaks through the crew. */
-const isPersonsChat = (thread: OrchestrationThreadShell) =>
-  thread.archivedAt === null && thread.crew === undefined;
-
-/**
- * The chats an overview lists: every one that is not idle, then the newest, up to
- * {@link MATE_OVERVIEW_THREADS_MAX}; `omitted` counts the rest. A thread leaves the list only
- * while it rests, and comes back the moment it does not.
- */
-function threadsOf(threads: ReadonlyArray<EngineChat>): OverviewThreads {
-  const ranked = threads
-    .filter(({ shell }) => isPersonsChat(shell))
-    .map(({ shell, state }) => ({ shell, kind: rowKind(state), at: Date.parse(shell.updatedAt) }))
-    .sort(
-      (left, right) =>
-        Number(left.kind === "idle") - Number(right.kind === "idle") || right.at - left.at,
-    );
-  const list = ranked
-    .slice(0, MATE_OVERVIEW_THREADS_MAX)
-    .map(({ shell, kind }) => digestOf(shell, kind));
-  return { list, omitted: ranked.length - list.length };
 }
 
 /** A row's free text as the overview carries it: masked, cut; its words as they were else. */
@@ -346,13 +233,14 @@ function standUpOf(status: ZcpStatus | null): OverviewStandUp | null {
   };
 }
 
-/** A row with every text it carries masked and cut: its wait's words, its error, its run's end. */
+/** A row with every text it carries masked and cut: its step, its wait's words, its error, its run's end. */
 function linkRowOf(row: ConversationRow, max = MATE_LINK_TEXT_MAX): ConversationRow {
   const short = (value: string) => cut(rowText(value), max);
   const { state, stands } = row;
   const end = row.latestRun?.end ?? null;
   return {
     ...row,
+    ...(row.liveStep === undefined ? {} : { liveStep: liveStepOf(row.liveStep) }),
     subject: textOf(row.subject, max),
     snippet: textOf(row.snippet, max),
     ...(stands
@@ -683,8 +571,6 @@ function crewOf(
   };
 }
 
-const isResting = (digest: ThreadDigest) => digest.kind === "idle";
-
 /**
  * Whether a login beyond the agents' own holds a credential, by its state — the client's
  * `AGENT_ROW_FOR_STATE` (`client-runtime/zerops/logins.ts`), which reads it as an agent row.
@@ -763,14 +649,19 @@ export const wholeFrameBytes = (overview: MateOverview): number =>
     }),
   );
 
+/** A row without the step its run is on. */
+function unstepped(row: ConversationRow): ConversationRow {
+  const { liveStep: _liveStep, ...rest } = row;
+  return rest;
+}
+
 /**
- * The overview within `maxBytes` sent whole: resting chats go, the oldest first, counted in
- * `omitted`; then resting conversation rows, the oldest first. The main chat and its row, the
- * chats that are not idle and the crew stay.
+ * The overview within `maxBytes` sent whole: the steps of every row but the main conversation's go
+ * first, then long words, then resting rows, the oldest first. The main conversation's row, the rows
+ * that are not idle and the crew stay.
  */
 function fitted(
   {
-    threads,
     conversations,
     ...overview
   }: MateOverview & {
@@ -778,35 +669,25 @@ function fitted(
   },
   maxBytes: number,
 ): MateOverview {
-  let { list, omitted } = threads;
   let rows = conversations;
-  const sized = (): MateOverview => ({
-    ...overview,
-    threads: { list, omitted },
-    conversations: rows,
-  });
+  const sized = (): MateOverview => ({ ...overview, conversations: rows });
   const within = () => wholeFrameBytes(sized()) <= maxBytes;
+  const other = (row: ConversationRow) => String(row.conversationId) !== overview.mainConversation;
+  if (!within()) rows = rows.map((row) => (other(row) ? unstepped(row) : row));
   if (!within()) rows = rows.map((row) => linkRowOf(row, 40));
-  for (let oldest = list.findLastIndex(isResting); !within() && oldest >= 0;) {
-    list = list.toSpliced(oldest, 1);
-    omitted += 1;
-    oldest = list.findLastIndex(isResting);
-  }
-  const droppable = (row: ConversationRow) =>
-    restingRow(row) && (row.conversationId as string) !== overview.main?.id;
+  const droppable = (row: ConversationRow) => restingRow(row) && other(row);
   for (let oldest = rows.findLastIndex(droppable); !within() && oldest >= 0;) {
     rows = rows.toSpliced(oldest, 1);
     oldest = rows.findLastIndex(droppable);
   }
   if (!within())
     rows = rows.map((row) => {
-      const { stands: _stands, ...unstood } = row;
+      const { stands: _stands, ...unstood } = unstepped(row);
       return unstood;
     });
   if (!within()) rows = rows.map((row) => linkRowOf(row, 8));
-  // Keep the primary and waiting rows longest if even the legacy rows exceed the link limit.
+  // Keep the primary and waiting rows longest if even the shortest rows exceed the link limit.
   while (wholeFrameBytes(sized()) > MATE_LINK_FRAME_MAX) {
-    const other = (row: ConversationRow) => String(row.conversationId) !== overview.main?.id;
     let index = rows.findLastIndex((row) => other(row) && !waitingRow(row));
     if (index < 0) index = rows.findLastIndex(other);
     if (index < 0) break;
@@ -820,23 +701,14 @@ export function mateOverviewOf(
   input: MateOverviewInput,
   maxBytes: number = MATE_LINK_FRAME_MAX,
 ): MateOverview {
-  const { primary: primaryShell } = resolvePrimaryConversation(
-    input.threads.map(({ shell }) => shell),
-  );
-  const primary = input.threads.find(({ shell }) => shell === primaryShell);
+  const { primary } = resolvePrimaryConversation(input.threads.map(({ shell }) => shell));
   return fitted(
     {
       identity: input.identity,
-      main: primary === undefined ? null : mainOf(primary),
-      threads: threadsOf(input.threads),
       logins: loginsOf(input.auth, input.lastSigners, input.signedAt),
       crew: crewOf(input.crew, input.crews ?? [], input.threads),
-      ...(primary === undefined
-        ? { mainConversation: null }
-        : input.conversations.some((row) => String(row.conversationId) === primary.shell.id)
-          ? { mainConversation: primary.shell.id }
-          : {}),
-      conversations: conversationsOf(input.conversations, primary?.shell.id),
+      mainConversation: primary?.id ?? null,
+      conversations: conversationsOf(input.conversations, primary?.id),
     },
     maxBytes,
   );

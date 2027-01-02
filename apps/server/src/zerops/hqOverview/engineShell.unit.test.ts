@@ -130,8 +130,6 @@ const request = (ask: ViewRequest["ask"]): ViewRequest => ({
 
 const auth: ZeropsAgentAuthSnapshot = { agents: [], logins: [] } as never;
 const identity = { environmentId: "env-1", serverVersion: "0.14.31" } as never;
-const overviewOf = (threads: ReadonlyArray<EngineChat>) =>
-  mateOverviewOf({ identity, threads, conversations: [], auth, crew: undefined });
 
 const liveEngine = (views: ReadonlyArray<ConversationView>): MateEngineService => ({
   ...inertMateEngine,
@@ -152,7 +150,7 @@ it("HO-ASKAGAIN: A question opened again goes to HQ under a new id, and one stil
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | hasPendingApprovals: approval, → hasPendingApprovals: approval && view.activeRun !== null,
-it("HO45: HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends", () => {
+it("HO45: The V1 shell carries the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends", () => {
   const failed = ended(1, { kind: "failed", reason: "Model not found.", next: null });
   const done = ended(1, { kind: "completed" });
   const rows: ReadonlyArray<
@@ -221,19 +219,17 @@ it("HO45: HQ's digest and the V1 shell carry the engine row's state, with a plan
   ];
   for (const [patch, session, latestTurn, kind, v1 = kind] of rows) {
     const chat = engineChatOf(view(patch));
-    const { main, threads } = overviewOf([chat]);
     assert.deepStrictEqual(
       [
-        main?.session?.status ?? null,
-        main?.latestTurn?.state ?? null,
-        threads.list[0]?.kind,
+        chat.shell.session?.status ?? null,
+        chat.shell.latestTurn?.state ?? null,
         rowKind(chat.state),
         resolveThreadStatus(chat.shell).kind,
       ],
-      [session, latestTurn, kind, kind, v1],
+      [session, latestTurn, kind, v1],
     );
     assert.strictEqual(
-      main?.session?.lastError ?? null,
+      chat.shell.session?.lastError ?? null,
       chat.state.kind === "failed" ? chat.state.errorLine : null,
     );
   }
@@ -300,10 +296,10 @@ it("HO-MESSAGEASK: If a turn finishes with a question still open and no work lef
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | const personText = person === null ? null : userAskPreviewText(person); → const personText = person === null ? null : person.text;
-it("HO20: HQ previews the person's ask and the agent's last words as V1's shell does, their markdown read and a picture's label never shown: words beside a picture read alone, and a picture alone reads as its count", () => {
-  const plain = overviewOf([engineChatOf(view())]).main;
-  assert.deepStrictEqual(plain?.latestUserMessagePreview, { text: "Deploy the api" });
-  assert.deepStrictEqual(plain?.latestMessagePreview, { role: "assistant", text: "On it." });
+it("HO20: The shell previews the person's ask and the agent's last words as V1's shell does, their markdown read and a picture's label never shown: words beside a picture read alone, and a picture alone reads as its count", () => {
+  const plain = engineChatOf(view()).shell;
+  assert.strictEqual(plain.latestUserMessagePreview?.text, "Deploy the api");
+  assert.deepInclude(plain.latestMessagePreview, { role: "assistant", text: "On it." });
 
   const people = [
     {
@@ -321,33 +317,33 @@ it("HO20: HQ previews the person's ask and the agent's last words as V1's shell 
   ];
   for (const { person, said } of people) {
     const lastPerson = { ...person, at: T("2026-10-07T10:05:00.000Z") };
-    const main = overviewOf([engineChatOf(view({ lastPerson }))]).main;
-    assert.deepStrictEqual(main?.latestUserMessagePreview, { text: said });
-    assert.deepStrictEqual(main?.latestMessagePreview, { role: "user", text: said });
+    const { shell } = engineChatOf(view({ lastPerson }));
+    assert.strictEqual(shell.latestUserMessagePreview?.text, said);
+    assert.deepInclude(shell.latestMessagePreview, { role: "user", text: said });
   }
 
   const lastAgent = { text: "The number is **42**.", at: T("2026-10-07T10:04:00.000Z") };
-  const agent = overviewOf([engineChatOf(view({ lastAgent }))]).main;
-  assert.deepStrictEqual(agent?.latestMessagePreview, {
+  const agent = engineChatOf(view({ lastAgent })).shell;
+  assert.deepInclude(agent.latestMessagePreview, {
     role: "assistant",
     text: "The number is 42.",
   });
 });
 
 // witness: packages/shared/src/messagePreview.ts | const words = messagePreviewText(line); → const words = line.trim() === "" ? null : line.trim();
-it("HO21: HQ names a conversation by the first line of what the person typed that has words once its markdown is read, never by a page's request", () => {
+it("HO21: The shell names a conversation by the first line of what the person typed that has words once its markdown is read, never by a page's request", () => {
   const typed = {
     text: "---\nStart two helpers (`sleep 25 && echo done` and **`exit 4`**)\nthen report",
     attachments: [],
     at: T("2026-10-07T10:05:00.000Z"),
   };
-  const named = overviewOf([engineChatOf(view({ lastPerson: typed }))]).main;
-  assert.strictEqual(named?.title, "Start two helpers (sleep 25 && echo done and exit 4)");
+  const named = engineChatOf(view({ lastPerson: typed })).shell;
+  assert.strictEqual(named.title, "Start two helpers (sleep 25 && echo done and exit 4)");
 
   const lastPerson = { text: "Open crew ports on appdev", at: T("2026-10-07T10:05:00.000Z") };
   const lastAsked = { text: "Build the tea catalog", at: T("2026-10-07T10:00:00.000Z") };
-  const paged = overviewOf([engineChatOf(view({ lastPerson, lastAsked }))]).main;
-  assert.strictEqual(paged?.title, "Build the tea catalog");
+  const paged = engineChatOf(view({ lastPerson, lastAsked })).shell;
+  assert.strictEqual(paged.title, "Build the tea catalog");
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | return question === undefined || rest !== "" ? rest : question; → return rest;
@@ -418,7 +414,7 @@ it("HO23: The tasks' one conversation is titled by the task at work, and Tasks w
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | const crewmate = profile?.kind === "crewmate" ? profile : undefined; → const crewmate = profile?.kind === "crewmate" && view.activeRun === null ? profile : undefined;
-it("HO24: A crewmate's conversation is never one of the person's chats in HQ's overview, and the crew digest names it, working while its run is on", () => {
+it("HO24: A crewmate's conversation is never the Mate's own in HQ's overview, and the crew digest names it, working while its run is on", () => {
   const crewmate = ConversationId.make("crew-main-backend-1");
   const threads = [
     engineChatOf(view()),
@@ -459,18 +455,18 @@ it("HO24: A crewmate's conversation is never one of the person's chats in HQ's o
   });
   assert.deepStrictEqual(
     {
-      chats: overview.threads.list.map((digest) => digest.id),
+      own: overview.mainConversation,
       crewmate:
         overview.crew.status === "applied"
           ? [overview.crew.crewmates[0]?.threadId, overview.crew.crewmates[0]?.threadKind]
           : undefined,
     },
-    { chats: [thread], crewmate: [crewmate, "working"] },
+    { own: thread, crewmate: [crewmate, "working"] },
   );
 });
 
 // witness: apps/server/src/zerops/engineOverview.ts | const held = view.pausedUntil !== null || view.archived; → const held = view.archived;
-it("HO25: While a usage limit holds a waiting message, HQ shows the pause with its reset and the number of messages it holds, never working, also when the reset is unknown", () => {
+it("HO25: While a usage limit holds a waiting message, the shell shows the pause with its reset and the number of messages it holds, never working, also when the reset is unknown", () => {
   const known = engineChatOf(
     view({
       lastEnded: ended(1, { kind: "usage-limit", resetsAt: T("2026-10-07T15:00:00.000Z") }),
@@ -478,13 +474,12 @@ it("HO25: While a usage limit holds a waiting message, HQ shows the pause with i
       pausedUntil: T("2026-10-07T15:00:00.000Z"),
     }),
   );
-  const main = overviewOf([known]).main;
+  const { shell } = known;
   assert.deepStrictEqual(
-    [resolveThreadStatus(known.shell).kind, main?.session?.status, main?.latestTurn?.state],
+    [resolveThreadStatus(shell).kind, shell.session?.status, shell.latestTurn?.state],
     ["idle", "ready", "interrupted"],
   );
-  assert.deepStrictEqual(main?.usagePause, { resetsAt: "2026-10-07T15:00:00.000Z" });
-  assert.strictEqual(known.shell.usagePause?.held, 1);
+  assert.deepInclude(shell.usagePause, { resetsAt: "2026-10-07T15:00:00.000Z", held: 1 });
 
   const unknown = engineChatOf(
     view({

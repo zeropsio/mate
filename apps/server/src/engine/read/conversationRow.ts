@@ -365,18 +365,21 @@ const isFacts = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * What a crewmate does this moment (`ConversationRow.liveStep`), in the facts its card phrases a step
- * from. A person's conversation says it in its own run's card, which its reader has open.
+ * What its run is on this moment (`ConversationRow.liveStep`), in the facts a card phrases a step
+ * from. Between two calls a crewmate's says thinking; any other says none, and its reader keeps the
+ * last one.
  */
 const liveStepOf = ({
   activeRun,
   agent,
   liveCall,
 }: ConversationView): ConversationRow["liveStep"] => {
-  if (agent?.profile.kind !== "crewmate" || activeRun?.state !== "running") return undefined;
+  if (activeRun?.state !== "running") return undefined;
   const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
   if (liveCall === null)
-    return { kind: "thinking", since: iso(activeRun.startedAt ?? activeRun.queuedAt) };
+    return agent?.profile.kind === "crewmate"
+      ? { kind: "thinking", since: iso(activeRun.startedAt ?? activeRun.queuedAt) }
+      : undefined;
   const { shows = {}, step, tool, words, at } = liveCall;
   // An agent that wraps its call in an item (Codex) has the same facts one level down.
   const wrapped = isFacts(shows.item) ? shows.item : {};

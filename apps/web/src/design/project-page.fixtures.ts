@@ -1,10 +1,17 @@
 import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
-import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
+import {
+  ConversationId,
+  HqEnvironmentId,
+  ProjectId,
+  RunId,
+  ZeropsUserId,
+} from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { NavigationConversationRow } from "@t3tools/shared/hqMates";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 
@@ -461,6 +468,40 @@ const running = (version: typeof stageVersion | typeof productionVersion): Shown
   knownProjectFixture({ kind: "running", activatedAt: createdAt, version });
 const stageRunning = running(stageVersion);
 const productionRunning = running(productionVersion);
+
+/** What a Mate's report says of its one conversation: that it is its own, and its row. */
+export function mateTalk(talk: {
+  readonly projectId: string;
+  readonly asked: string;
+  readonly said: string;
+  readonly at: string;
+  readonly does?: "working" | "question" | "plan" | undefined;
+}) {
+  const conversationId = ConversationId.make(`${talk.projectId}-main`);
+  const run = RunId.make(`${talk.projectId}-turn`);
+  const at = Date.parse(talk.at);
+  const working = talk.does === "working";
+  const row: NavigationConversationRow = {
+    conversationId,
+    agent: null,
+    state: working
+      ? { kind: "working", since: at, waitsOnHelpers: false }
+      : talk.does === undefined
+        ? { kind: "idle" }
+        : { kind: "waiting", on: talk.does, words: talk.does === "question" ? talk.said : null },
+    activeRunId: working ? run : null,
+    latestRun: {
+      id: run,
+      end: working ? null : { kind: "completed" },
+      endedAt: working ? null : at,
+    },
+    subject: talk.asked,
+    snippet: talk.said,
+    at,
+    askedAt: at,
+  };
+  return { mainConversation: conversationId, conversations: [row] };
+}
 
 export const projectFixtureWeb = (
   projectId: string,

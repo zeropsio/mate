@@ -257,7 +257,6 @@ function shellOf(view: ConversationView, state: ConversationRowState): Orchestra
       : person !== null && personText !== null
         ? { role: "user" as const, text: personText, createdAt: iso(person.at) }
         : null;
-  const call = view.liveCall;
   // A crewmate's conversation is its crew's: it speaks through the crew, never as a chat of the
   // person's (`crew-<crew>-<handle>-<n>`).
   const profile = view.agent?.profile;
@@ -314,24 +313,6 @@ function shellOf(view: ConversationView, state: ConversationRowState): Orchestra
         : { role: "user", text: personText, createdAt: iso(person.at) },
     hasActionableProposedPlan: false,
     ...shellState,
-    ...(call === null || view.activeRun?.state !== "running"
-      ? {}
-      : {
-          liveStep: {
-            kind: "calls" as const,
-            since: iso(call.at),
-            calls: [
-              {
-                id: `${view.activeRun.id}.call`,
-                activityKind: "tool.updated",
-                itemType: "dynamic_tool_call",
-                title: lineOf(call.words ?? undefined) ?? call.tool,
-                toolName: call.tool,
-                startedAt: iso(call.at),
-              },
-            ],
-          },
-        }),
   };
 }
 

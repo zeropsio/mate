@@ -386,7 +386,7 @@ it.effect(
           }),
         ),
       );
-      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?wire=19&pack=gzip"]);
+      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?wire=20&pack=gzip"]);
       expect(reloads).toBe(1);
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "reload_required" });
     }),
@@ -432,8 +432,8 @@ it.effect(
       );
       expect(heard).toEqual(["v1"]);
       expect(urls).toEqual([
-        "wss://hq.invalid/api/structure/ws?wire=19&pack=gzip",
-        "wss://hq.invalid/api/structure/ws?ticket=t+1&after=session&wire=19&pack=gzip",
+        "wss://hq.invalid/api/structure/ws?wire=20&pack=gzip",
+        "wss://hq.invalid/api/structure/ws?ticket=t+1&after=session&wire=20&pack=gzip",
       ]);
     }),
 );

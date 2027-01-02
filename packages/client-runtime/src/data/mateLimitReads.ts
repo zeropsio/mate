@@ -65,9 +65,8 @@ const sourceAtom = Atom.family((key: string) =>
       const relayed = overview.conversations?.find(
         (row) => String(row.conversationId) === ref.threadId,
       );
-      if (relayed?.stands !== undefined)
+      if (relayed !== undefined && (own === null || relayed.stands !== undefined))
         return { engineRow: relayed, latestTurn: null, session: null };
-      if (own === null && overview.main?.id === ref.threadId) return overview.main;
     }
     return own;
   }).pipe(Atom.withEquality(sameValue)),

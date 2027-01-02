@@ -9,6 +9,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
+import { mainThreadOf } from "@t3tools/shared/hqMates";
 import { Atom } from "effect/reactivity";
 
 import type { ReactNode } from "react";
@@ -108,7 +109,7 @@ export function ZeropsAgentSettings({
   );
   const mainId = useAtomValue(
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
-    (answer) => answer?.main?.id,
+    mainThreadOf,
   );
   const main = useThreadShell(
     environmentId === null || mainId === undefined ? null : { environmentId, threadId: mainId },

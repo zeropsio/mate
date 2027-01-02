@@ -132,8 +132,8 @@ function fixture(
                           runsWithoutSignIn: false,
                         }),
                   },
-                  main: null,
-                  threads: { list: [], omitted: 0 },
+                  mainConversation: null,
+                  conversations: [],
                   crew: { status: "off" },
                   logins:
                     state === undefined

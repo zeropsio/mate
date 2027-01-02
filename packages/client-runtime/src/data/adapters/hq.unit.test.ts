@@ -1807,8 +1807,7 @@ it.effect(
       const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
       const summary = {
         identity: { environmentId: "v7", serverVersion: "v8" },
-        main: null,
-        threads: null,
+        mainConversation: null,
         conversations: null,
         crew: null,
         logins: null,
@@ -1843,7 +1842,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/families/hqMate.ts | (value !== null || section === "main") → value !== null
+// witness: packages/client-runtime/src/data/families/hqMate.ts | (value !== null || section === "mainConversation") → value !== null
 it.effect(
   "AD140: A Mate's summary naming no main conversation is read as the Mate holding none, never as a section HQ has not said; breaks: the menu row of a Mate nobody asked anything stays empty until its conversation opens",
   () =>
@@ -1852,8 +1851,7 @@ it.effect(
       const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
       const summary = {
         identity: { environmentId: "v7", serverVersion: "v8", signIn: "not-needed" },
-        main: null,
-        threads: { list: [], omitted: 0 },
+        mainConversation: null,
         conversations: null,
         crew: null,
         logins: null,
@@ -1873,7 +1871,7 @@ it.effect(
 
       expect(readsOfState(store.state()).fact(hqMateFamily.family, "v33")).toMatchObject({
         kind: "known",
-        value: { overview: { main: null } },
+        value: { overview: { mainConversation: null } },
       });
 
       link.stop();
@@ -1895,8 +1893,7 @@ it.effect(
       };
       const summary = {
         identity: { environmentId: "v7", serverVersion: "v8" },
-        main: null,
-        threads: null,
+        mainConversation: null,
         conversations: null,
         crew: null,
         logins: null,
@@ -1959,21 +1956,20 @@ it.effect(
       });
       const summary = {
         identity: { environmentId: "v7", serverVersion: "v8" },
-        main: null,
-        threads: { list: [], omitted: 0 },
+        mainConversation: null,
         conversations: null,
         crew: null,
-        logins: null,
+        logins: {},
         presence: { online: true, since: "2026-12-08T10:00:00Z", overview: "live" },
         health: null,
         healthState: "none",
         attention: attention(1),
         attentionState: "live",
       };
-      const outOfRange = { list: [], omitted: -1 };
+      const unreadable = "signed in";
       const moved = {
         ...summary,
-        threads: outOfRange,
+        logins: unreadable,
         crew: { status: "off" },
         presence: { online: false, since: "2026-12-08T11:00:00Z", overview: "stored" },
         attention: attention(2),
@@ -1993,7 +1989,7 @@ it.effect(
         ...values,
         values: [
           { key: "mate:v2", value: moved },
-          { key: "mate:v33", value: { ...summary, threads: outOfRange } },
+          { key: "mate:v33", value: { ...summary, logins: unreadable } },
         ],
       });
       yield* settle;
@@ -2006,29 +2002,29 @@ it.effect(
         presence: moved.presence,
         overview: {
           identity: summary.identity,
-          main: null,
-          threads: summary.threads,
+          mainConversation: null,
+          logins: summary.logins,
           crew: { status: "off" },
         },
         attention: moved.attention,
         attentionState: "stored",
-        unread: ["threads"],
+        unread: ["logins"],
       });
       expect(reads.fact("mateAttention", "v2")).toMatchObject({ value: moved.attention });
       const cold = reads.fact(hqMateFamily.family, "v33");
       expect(cold.kind === "known" && cold.value.overview).toEqual({
         identity: summary.identity,
-        main: null,
+        mainConversation: null,
       });
-      expect(cold.kind === "known" && cold.value.unread).toEqual(["threads"]);
+      expect(cold.kind === "known" && cold.value.unread).toEqual(["logins"]);
       expect(warnings).toEqual([
         [
           "HQ sent a part of a record this build cannot read",
-          { family: "hqMate", id: "v2", part: "threads" },
+          { family: "hqMate", id: "v2", part: "logins" },
         ],
         [
           "HQ sent a part of a record this build cannot read",
-          { family: "hqMate", id: "v33", part: "threads" },
+          { family: "hqMate", id: "v33", part: "logins" },
         ],
       ]);
 

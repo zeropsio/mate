@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { ConversationAgent, ConversationRow } from "@t3tools/contracts";
+import { ConversationAgent, ConversationRow, ThreadId } from "@t3tools/contracts";
 
 import {
   MATE_OVERVIEW_CONVERSATIONS_MAX,
@@ -74,6 +74,7 @@ const {
   askedAt,
   awaits,
   pause,
+  liveStep,
 } = ConversationRow.fields;
 /**
  * A conversation row as navigation carries it (wire 11): what the menu, the Mate's activity and its
@@ -97,6 +98,7 @@ export const NavigationConversationRow = Schema.Struct({
   askedAt,
   awaits,
   pause,
+  liveStep,
 });
 export type NavigationConversationRow = typeof NavigationConversationRow.Type;
 /** An engine Mate's rows as navigation carries them. */
@@ -152,12 +154,27 @@ export const HqMateAsks = Schema.Record(Schema.String, Schema.Unknown).pipe(
 export const MateLiveView = Schema.Struct({
   presence: MatePresence,
   identity: Schema.optionalKey(MateSummaryIdentity),
-  main: MateOverviewSections.fields.main,
   mainConversation: MateOverviewSections.fields.mainConversation,
-  threads: MateOverviewSections.fields.threads,
   logins: MateOverviewSections.fields.logins,
   crew: MateOverviewSections.fields.crew,
   conversations: Schema.optionalKey(NavigationConversations),
   asks: Schema.optionalKey(HqMateAsks),
 });
 export type MateLiveView = typeof MateLiveView.Type;
+
+/** The Mate's own conversation by its id; none where its report names none. */
+export const mainThreadOf = (
+  mate: Pick<MateLiveView, "mainConversation"> | null | undefined,
+): ThreadId | undefined =>
+  mate?.mainConversation == null ? undefined : ThreadId.make(mate.mainConversation);
+
+/**
+ * The row of the Mate's own conversation, which `mainConversation` names; none where the report
+ * names none, or HQ holds no row of it.
+ */
+export const mainRowOf = (
+  mate: Pick<MateLiveView, "mainConversation" | "conversations"> | null | undefined,
+): NavigationConversationRow | undefined =>
+  mate?.mainConversation == null
+    ? undefined
+    : mate.conversations?.find((row) => String(row.conversationId) === mate.mainConversation);

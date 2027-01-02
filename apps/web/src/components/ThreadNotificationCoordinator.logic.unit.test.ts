@@ -175,7 +175,7 @@ type Told = NonNullable<MateLiveView["conversations"]>[number]["state"];
 
 const overview = (state: Told | null, asks: MateLiveView["asks"] = {}): MateLiveView => ({
   presence: { overview: "live" } as MateLiveView["presence"],
-  main: null,
+  mainConversation: null,
   asks,
   conversations:
     state === null
@@ -332,4 +332,11 @@ it("RPB-WORDSWAIT: A question that comes before its words rings once, with them,
       [late, adaAt(null)],
     ]),
   ).toEqual(["", "", ""]);
+});
+
+// witness: apps/web/src/zerops/waitingNotice.ts | body: ring.title === "" ? undefined : maskSecrets(ring.title), → body: maskSecrets(ring.title),
+it("RPB-NOWORDS: A finished conversation rings with what it was asked, and with no second line where its Mate did not say; breaks: the notice shows an empty line", () => {
+  const rung = (title: string) => ringWords({ name: "Ada", title, kind: "completion" });
+  expect(rung("Add a login page").body).toBe("Add a login page");
+  expect(rung("").body).toBeUndefined();
 });

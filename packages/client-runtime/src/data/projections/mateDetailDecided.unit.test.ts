@@ -5,8 +5,7 @@ import { decodeMateDetail } from "../families/hqNavigation.ts";
 
 const RAW = {
   identity: {},
-  main: null,
-  threads: null,
+  mainConversation: null,
   conversations: null,
   crew: null,
   logins: null,

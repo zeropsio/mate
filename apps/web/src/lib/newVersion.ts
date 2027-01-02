@@ -82,9 +82,17 @@ function makeWireReload(host: WireReloadHost) {
   };
 }
 
+/** Whether the composers hold words the browser would not keep over a reload; their draft store says it. */
+let composersUnsaved = (): boolean => false;
+
+/** The composers' draft store says itself what a reload would lose of them (`draftsUnsaved`). */
+export function askOfComposers(unsaved: () => boolean): void {
+  composersUnsaved = unsaved;
+}
+
 /**
  * The fields a person types into. The chat composer's own editor is not among the unsent: its
- * draft store keeps the words across a reload (`composerDraftStore`, flushed on `beforeunload`).
+ * draft store keeps the words across a reload, or says it cannot (`askOfComposers`).
  */
 const TYPED_FIELDS =
   'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], input[type="number"], [contenteditable="true"]';
@@ -113,24 +121,27 @@ function unsentOnPage(): boolean {
       return true;
     }
   }
-  return false;
+  return composersUnsaved();
 }
+
+/** A look writes the drafts, so a page a Mate writes into every frame looks no oftener than this. */
+const LOOK_AGAIN_MS = 500;
 
 /**
  * Looks again whenever the page changes or a person types (a field emptied, a form sent or
- * closed), at most once a frame, until nothing typed is left unsent.
+ * closed), at most once in `LOOK_AGAIN_MS`, until nothing typed is left unsent.
  */
 function whenSentOnPage(then: () => void): void {
-  let frame: number | null = null;
+  let soon: number | null = null;
   const look = (): void => {
-    frame = null;
+    soon = null;
     if (unsentOnPage()) return;
     observer.disconnect();
     document.removeEventListener("input", lookSoon, true);
     then();
   };
   const lookSoon = (): void => {
-    frame ??= window.requestAnimationFrame(look);
+    soon ??= window.setTimeout(look, LOOK_AGAIN_MS);
   };
   const observer = new MutationObserver(lookSoon);
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });

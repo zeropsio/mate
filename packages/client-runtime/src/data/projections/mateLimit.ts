@@ -3,7 +3,6 @@ import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
 import { standsKind } from "@t3tools/shared/conversationKind";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { NavigationConversationRow } from "@t3tools/shared/hqMates";
-import type { OverviewMain } from "@t3tools/shared/mateLink";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
@@ -72,8 +71,6 @@ function readUsageLimitNotice(text: string, createdAt: string): UsageLimitNotice
 }
 
 export interface MateLimitSource {
-  /** Absent on legacy HQ frames; null is authoritative recovery. */
-  readonly refusal?: OverviewMain["refusal"];
   /** The engine row supersedes retained V1 scheduling/session fields. */
   readonly engineRow?: NavigationConversationRow;
   /** The engine's own answer of the conversation, over every V1 field (`EngineShellWords`). */
@@ -151,16 +148,6 @@ export function projectMateLimit(source: MateLimitSource | null, nowMs: number):
         usageLimitProvider("Coding agent usage limit reached", source.session?.providerName) ??
         "coding agent",
       resetsAt,
-    };
-  }
-  if (source.refusal !== undefined) {
-    if (source.refusal === null) return NO_MATE_LIMIT;
-    return {
-      kind:
-        source.refusal.resetsAt !== null && Date.parse(source.refusal.resetsAt) <= nowMs
-          ? "expired"
-          : "limited",
-      ...source.refusal,
     };
   }
   const turn = source.latestTurn;

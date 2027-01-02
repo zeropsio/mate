@@ -42,39 +42,7 @@
           "protocol": 4
         }
       },
-      "main": {
-        "id": "chat-1",
-        "title": "Add a login page",
-        "hasPendingApprovals": false,
-        "hasPendingUserInput": false,
-        "hasActionableProposedPlan": false,
-        "interactionMode": "default",
-        "backgroundLiveness": null,
-        "session": null,
-        "latestTurn": null,
-        "latestUserMessageAt": null,
-        "updatedAt": "2026-12-10T08:30:00Z",
-        "latestUserMessagePreview": null,
-        "latestMessagePreview": null,
-        "planProgress": null,
-        "pendingQuestion": null,
-        "refusal": null,
-        "usagePause": null,
-        "liveStep": null
-      },
-      "threads": {
-        "list": [
-          {
-            "id": "chat-1",
-            "title": "Add a login page",
-            "kind": "working",
-            "turnId": null,
-            "turnState": null,
-            "completedAt": null
-          }
-        ],
-        "omitted": 0
-      },
+      "mainConversation": "chat-1",
       "logins": {
         "claude-work": {
           "signedInBy": "user-1",
@@ -95,7 +63,7 @@
       },
       "conversations": [
         {
-          "conversationId": "conversation-1",
+          "conversationId": "chat-1",
           "agent": null,
           "revision": {
             "environmentId": "env-1",
@@ -103,14 +71,35 @@
             "seq": 4
           },
           "state": {
-            "kind": "idle"
+            "kind": "working",
+            "since": 1791000000000,
+            "waitsOnHelpers": false
           },
-          "activeRunId": null,
-          "latestRun": null,
-          "subject": "Fix the checkout",
+          "activeRunId": "run-1",
+          "latestRun": {
+            "id": "run-1",
+            "end": null,
+            "endedAt": null,
+            "turnState": "running"
+          },
+          "subject": "Add a login page",
           "snippet": null,
           "at": 1791000000000,
-          "askedAt": null
+          "askedAt": null,
+          "liveStep": {
+            "kind": "calls",
+            "since": "2026-12-10T08:30:00Z",
+            "calls": [
+              {
+                "id": "run-1.call",
+                "activityKind": "tool.updated",
+                "itemType": "file_change",
+                "title": "Edit",
+                "toolName": "Edit",
+                "startedAt": "2026-12-10T08:30:00Z"
+              }
+            ]
+          }
         }
       ]
     },

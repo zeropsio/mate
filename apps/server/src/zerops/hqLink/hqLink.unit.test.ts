@@ -203,26 +203,14 @@ class FakeSocket implements LinkSocket {
   }
 }
 
-/** A Mate with one chat, titled `title`, at work. */
-const overview = (title: string): MateOverview => ({
+/** A Mate whose one conversation, `conversation`, is its own. */
+const overview = (conversation: string): MateOverview => ({
   identity: {
     environmentId: "env-1" as MateOverview["identity"]["environmentId"],
     serverVersion: "0.11.90",
   },
-  main: null,
-  threads: {
-    list: [
-      {
-        id: "t1" as MateOverview["threads"]["list"][number]["id"],
-        title,
-        kind: "working",
-        turnId: null,
-        turnState: null,
-        completedAt: null,
-      },
-    ],
-    omitted: 0,
-  },
+  mainConversation: conversation,
+  conversations: [],
   logins: {},
   crew: { status: "off" },
 });
@@ -1113,7 +1101,7 @@ it.effect(
         const pages = Array.from(
           {
             length: Math.floor(
-              (MATE_LINK_FRAME_MAX - 700) / bytesOf([{ key: "page-100", ...page }]),
+              (MATE_LINK_FRAME_MAX - 300) / bytesOf([{ key: "page-100", ...page }]),
             ),
           },
           (_, i) => ({ key: `page-${100 + i}`, ...page }),
@@ -1186,7 +1174,7 @@ it.effect(
           {
             type: "overview",
             full: false,
-            sections: { threads: overview(title).threads },
+            sections: { mainConversation: title, conversations: [] },
             version: 2,
           },
           { type: "attention", attention: ATTENTION, version: 1 },
@@ -3888,13 +3876,27 @@ const shell = Schema.decodeUnknownSync(OrchestrationThreadShell)({
   hasActionableProposedPlan: false,
 });
 const conversation = Schema.decodeUnknownSync(ConversationRow)({
-  conversationId: "conversation-1",
+  conversationId: "chat-1",
   agent: null,
   revision: { environmentId: "env-1", epoch: 1, seq: 4 },
-  state: { kind: "idle" },
-  activeRunId: null,
-  latestRun: null,
-  subject: "Fix the checkout",
+  state: { kind: "working", since: 1_791_000_000_000, waitsOnHelpers: false },
+  activeRunId: "run-1",
+  latestRun: { id: "run-1", end: null, endedAt: null, turnState: "running" },
+  liveStep: {
+    kind: "calls",
+    since: "2026-12-10T08:30:00Z",
+    calls: [
+      {
+        id: "run-1.call",
+        activityKind: "tool.updated",
+        itemType: "file_change",
+        title: "Edit",
+        toolName: "Edit",
+        startedAt: "2026-12-10T08:30:00Z",
+      },
+    ],
+  },
+  subject: "Add a login page",
   snippet: null,
   at: 1_791_000_000_000,
   askedAt: null,

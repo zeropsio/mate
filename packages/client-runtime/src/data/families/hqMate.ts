@@ -23,8 +23,8 @@ import { scopeOf, type FamilySpec } from "./spec.ts";
 interface HqMateValue {
   readonly presence: MatePresence;
   /**
-   * The sections of the Mate's report HQ holds, each absent where the Mate sent none; `main` is
-   * `null` where the report holds no main conversation, the Mate's own word (`MateOverview.main`).
+   * The sections of the Mate's report HQ holds, each absent where the Mate sent none;
+   * `mainConversation` is `null` where the Mate says it has none yet.
    */
   readonly overview: Omit<MateLiveView, "presence">;
   readonly attention: MateAttention | null;
@@ -44,8 +44,7 @@ declare module "../model.ts" {
 
 const OVERVIEW_SECTIONS = [
   "identity",
-  "main",
-  "threads",
+  "mainConversation",
   "conversations",
   "crew",
   "logins",
@@ -58,7 +57,8 @@ const valueOf = (summary: HqMateSummary): HqMateValue => {
   for (const section of OVERVIEW_SECTIONS) {
     const value = sections[section];
     // No main conversation is a fact the menu says ("Nothing asked yet"), never a section unsaid.
-    if (value !== undefined && (value !== null || section === "main")) overview[section] = value;
+    if (value !== undefined && (value !== null || section === "mainConversation"))
+      overview[section] = value;
   }
   return {
     presence: summary.presence,

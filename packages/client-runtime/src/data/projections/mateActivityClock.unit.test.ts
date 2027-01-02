@@ -12,6 +12,7 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { expect, it } from "vite-plus/test";
 import { engineShellThreadOfRecords } from "../__fixtures__/engineThread.ts";
 import { engineRun } from "../__fixtures__/mateEngine.ts";
+import type { AgentActivityThread } from "./mate/agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
 
 const ENVIRONMENT = EnvironmentId.make("env-mate");
@@ -56,8 +57,9 @@ const turn = {
   completedAt: null,
 } as const;
 
-const main: NonNullable<MateLiveView["main"]> = {
+const main: AgentActivityThread = {
   id: THREAD,
+  environmentId: ENVIRONMENT,
   title: "Greeting",
   interactionMode: "default",
   hasPendingApprovals: false,
@@ -78,7 +80,7 @@ const main: NonNullable<MateLiveView["main"]> = {
 
 function report(
   working: number,
-  overview: Pick<MateLiveView, "conversations" | "main">,
+  overview: Pick<MateLiveView, "conversations">,
   previous?: MateActivityInput["previous"],
   questions: MateAttention["questions"] = [],
   shell: MateActivityInput["shell"] = null,
@@ -117,7 +119,7 @@ it("PJ214: Working attention with an old result or a queued run has no clock unt
   const attentionFirst = report(1, { conversations: [newWords] }, previous);
   expect(attentionFirst).toMatchObject({ kind: "working", at: OLD, task: SUBJECT });
   expect(attentionFirst?.runSince).toBeUndefined();
-  expect(report(1, { main })?.runSince).toBeUndefined();
+  expect(report(1, {}, undefined, [], main)?.runSince).toBeUndefined();
 
   const queued: ConversationRow = {
     ...workingRow,
@@ -155,8 +157,8 @@ it("PJ215: The run on counts in the menu how long it worked, from its row's work
 
   const newer = "2026-11-29T15:41:00.000Z";
   const mainTurn = { ...main, latestTurn: { ...turn, startedAt: newer } };
-  expect(report(1, { main: mainTurn }, running)?.runSince).toBe(START);
-  expect(report(1, { main: mainTurn })?.runSince).toBe(newer);
+  expect(report(1, {}, running, [], mainTurn)?.runSince).toBe(START);
+  expect(report(1, {}, undefined, [], mainTurn)?.runSince).toBe(newer);
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts |       : row.state.kind === "working" →       : row.state.kind === "working" && !row.state.waitsOnHelpers
@@ -177,7 +179,6 @@ it("PJ-HELPERS-CLOCK-OPEN: A Mate whose conversation is open keeps its helpers' 
   const alone = "2026-11-29T15:40:30.000Z";
   const shell = {
     ...main,
-    environmentId: ENVIRONMENT,
     backgroundLiveness: "working" as const,
     latestTurn: { ...turn, state: "completed" as const, startedAt: START, completedAt: alone },
   };
@@ -196,7 +197,7 @@ it("PJ-HELPERS-CLOCK-OPEN: A Mate whose conversation is open keeps its helpers' 
         truncated: false,
       },
     },
-    overview: { presence: { online: true, since: START, overview: "live" }, main: shell },
+    overview: { presence: { online: true, since: START, overview: "live" } },
     shell,
     followed: true,
     visitedAt: undefined,
@@ -222,7 +223,7 @@ it("PJ-OPEN-CLOCK: The conversation on screen counts its run in the menu from th
   const clockOf = (row: ConversationRow) => {
     const shell = engineShellThreadOfRecords(key, { runs: [first], items: [], row }, v1);
     if (shell === null) throw new Error("no shell");
-    return report(1, { main }, undefined, [], { ...shell, environmentId: ENVIRONMENT })?.runSince;
+    return report(1, {}, undefined, [], { ...shell, environmentId: ENVIRONMENT })?.runSince;
   };
   expect(clockOf({ ...idleRow, latestRun: null })).toBe(START);
 

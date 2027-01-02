@@ -127,62 +127,11 @@ it("SH10: Among a Mate's conversations a change's own is the chat bound to a lea
     );
 });
 
-/** A Mate's whole overview, every section in it: its main chat waits on a question. */
+/** A Mate's whole overview, every section in it. */
 const overview = {
   identity: { environmentId: "env-ada", serverVersion: "0.11.90" },
-  main: {
-    id: "t1",
-    title: "Add a login page",
-    hasPendingApprovals: false,
-    hasPendingUserInput: true,
-    hasActionableProposedPlan: false,
-    interactionMode: "default",
-    backgroundLiveness: null,
-    session: { status: "ready", lastError: null },
-    latestTurn: {
-      turnId: "turn-1",
-      state: "completed",
-      requestedAt: AT,
-      startedAt: AT,
-      completedAt: AT,
-    },
-    latestUserMessageAt: AT,
-    updatedAt: AT,
-    latestUserMessagePreview: { text: "Add a login page" },
-    latestMessagePreview: { role: "assistant", text: "Which provider should it use?" },
-    planProgress: null,
-    pendingQuestion: "Which provider should it use?",
-    usagePause: null,
-    liveStep: {
-      kind: "calls",
-      since: AT,
-      calls: [
-        {
-          id: "call-1",
-          activityKind: "tool.updated",
-          itemType: "command_execution",
-          title: "Command run",
-          detail: "Bash: pnpm build",
-          toolName: "Bash",
-          command: "pnpm build",
-          startedAt: AT,
-        },
-      ],
-    },
-  },
-  threads: {
-    list: [
-      {
-        id: "t1",
-        title: "Add a login page",
-        kind: "input",
-        turnId: "turn-1",
-        turnState: "completed",
-        completedAt: AT,
-      },
-    ],
-    omitted: 3,
-  },
+  mainConversation: "t1",
+  conversations: [],
   logins: { "claude-code": { signedInBy: "U1", present: true, token: false } },
   crew: {
     status: "applied",
@@ -277,10 +226,10 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
   });
 
   // A known type whose body does not decode is refused, up and down.
-  const long = { ...overview, main: { ...overview.main, title: "x".repeat(121) } };
+  const mistyped = { ...overview, mainConversation: 1 };
   const { crew: _crew, ...partial } = overview;
   for (const frame of [
-    JSON.stringify({ type: "values", overview: { full: true, overview: long } }),
+    JSON.stringify({ type: "values", overview: { full: true, overview: mistyped } }),
     JSON.stringify({ type: "values", overview: { full: true, overview: partial } }),
     JSON.stringify({ type: "values", overview: { full: false, overview } }),
     JSON.stringify({ kind: "overview" }),

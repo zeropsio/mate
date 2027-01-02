@@ -75,11 +75,8 @@ import {
   MateTaskMessage,
   MateTaskReport,
   OrchestrationLatestTurn,
-  OrchestrationSessionStatus,
-  ProviderInteractionMode,
   TakeNumber,
   ThreadId,
-  ThreadMessagePreviewRole,
   TrimmedNonEmptyString,
   ZeropsAgentId,
   ZeropsLoginState,
@@ -140,14 +137,12 @@ export const MATE_LINK_TEXT_MAX = 280;
 export const MATE_LINK_FRAME_MAX = 64 * 1024;
 export const MATE_OVERVIEW_EVERY_MS = 500;
 export const MATE_TITLE_MAX = 120;
-/** The chats an overview lists: every one that is not idle, then the newest. */
-export const MATE_OVERVIEW_THREADS_MAX = 40;
 /** The engine conversations an overview carries rows of: every one that is not idle, then the newest. */
 export const MATE_OVERVIEW_CONVERSATIONS_MAX = 40;
 export const MATE_STAND_UP_FAILED_MAX = 8;
 export const MATE_CONNECTIONS_ROWS_MAX = 8;
 export const MATE_LOGINS_MAX = 8;
-/** What a live step carries of its calls (`ThreadLiveStep`), cut for a row. */
+/** What a row's live step carries of its calls (`ThreadLiveStep`), cut for the link. */
 export const MATE_LIVE_STEP_BOUNDS = { calls: 4, command: 200, inputs: 4, input: 120, files: 3 };
 export const MATE_CREW_BOUNDS = { crewmates: 12, attention: 8, readyTasks: 8, runs: 8, waits: 40 };
 
@@ -225,105 +220,6 @@ export const OverviewIdentity = Schema.Struct({
 export type OverviewIdentity = typeof OverviewIdentity.Type;
 
 /** A call a running turn makes (`ThreadLiveCall`), cut to {@link MATE_LIVE_STEP_BOUNDS}. */
-const LiveCall = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  activityKind: TrimmedNonEmptyString,
-  itemType: TrimmedNonEmptyString,
-  title: Line,
-  detail: Schema.optional(Line),
-  toolName: Schema.optional(Line),
-  command: Schema.optional(TrimmedNonEmptyString.check(atMost(MATE_LIVE_STEP_BOUNDS.command))),
-  input: Schema.optional(
-    Schema.Record(Schema.String, Schema.String.check(atMost(MATE_LIVE_STEP_BOUNDS.input))).check(
-      Schema.isMaxProperties(MATE_LIVE_STEP_BOUNDS.inputs),
-    ),
-  ),
-  imagePath: Schema.optional(Line),
-  files: Schema.optional(Schema.Array(Line).check(atMost(MATE_LIVE_STEP_BOUNDS.files))),
-  startedAt: IsoDateTime,
-});
-
-/** What the running turn is on (`ThreadLiveStep`): the row phrases it as the run's card does. */
-const LiveStep = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("thinking"), since: IsoDateTime }),
-  Schema.Struct({ kind: Schema.Literal("writing"), since: IsoDateTime }),
-  Schema.Struct({
-    kind: Schema.Literal("calls"),
-    since: IsoDateTime,
-    calls: Schema.Array(LiveCall).check(atMost(MATE_LIVE_STEP_BOUNDS.calls)),
-  }),
-]);
-
-/**
- * The Mate's main chat (`resolvePrimaryConversation`) as the shell fields its menu row reads
- * (`threadAgentActivity`) and nothing more: the reader runs the same derivations over them,
- * finishing the status with its own visit. Texts masked and cut by the Mate.
- */
-export const OverviewMain = Schema.Struct({
-  id: ThreadId,
-  title: Title,
-  hasPendingApprovals: Schema.Boolean,
-  hasPendingUserInput: Schema.Boolean,
-  hasActionableProposedPlan: Schema.Boolean,
-  interactionMode: ProviderInteractionMode,
-  backgroundLiveness: Schema.NullOr(Schema.Literals(["working", "monitoring"])),
-  session: Schema.NullOr(
-    Schema.Struct({
-      status: OrchestrationSessionStatus,
-      lastError: Schema.NullOr(Text),
-      interruption: Schema.optional(Schema.NullOr(MateInterruption)),
-    }),
-  ),
-  latestTurn: Schema.NullOr(
-    Schema.Struct({
-      turnId: OrchestrationLatestTurn.fields.turnId,
-      state: OrchestrationLatestTurn.fields.state,
-      requestedAt: OrchestrationLatestTurn.fields.requestedAt,
-      startedAt: OrchestrationLatestTurn.fields.startedAt,
-      completedAt: OrchestrationLatestTurn.fields.completedAt,
-    }),
-  ),
-  latestUserMessageAt: Schema.NullOr(IsoDateTime),
-  updatedAt: IsoDateTime,
-  latestUserMessagePreview: Schema.NullOr(Schema.Struct({ text: Text })),
-  latestMessagePreview: Schema.NullOr(
-    Schema.Struct({ role: ThreadMessagePreviewRole, text: Text }),
-  ),
-  planProgress: Schema.NullOr(Schema.Struct({ step: Text })),
-  pendingQuestion: Schema.NullOr(Text),
-  /** Refusal evidence, not a permanent admission verdict. Absent only on legacy frames. */
-  refusal: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Struct({
-        turnId: Schema.NullOr(OrchestrationLatestTurn.fields.turnId),
-        provider: Text,
-        resetsAt: Schema.NullOr(IsoDateTime),
-      }),
-    ),
-  ),
-  usagePause: Schema.NullOr(Schema.Struct({ resetsAt: IsoDateTime })),
-  liveStep: Schema.NullOr(LiveStep),
-});
-export type OverviewMain = typeof OverviewMain.Type;
-
-/** One chat of the Mate's, a crewmate's never: what a notification and an unread dot read. */
-export const ThreadDigest = Schema.Struct({
-  id: ThreadId,
-  title: Title,
-  kind: MateThreadKind,
-  turnId: Schema.NullOr(OrchestrationLatestTurn.fields.turnId),
-  turnState: Schema.NullOr(OrchestrationLatestTurn.fields.state),
-  completedAt: Schema.NullOr(IsoDateTime),
-});
-export type ThreadDigest = typeof ThreadDigest.Type;
-
-export const OverviewThreads = Schema.Struct({
-  list: Schema.Array(ThreadDigest).check(atMost(MATE_OVERVIEW_THREADS_MAX)),
-  /** The chats past the list. */
-  omitted: Count,
-});
-export type OverviewThreads = typeof OverviewThreads.Type;
-
 /** An agent login (`claude-code`, `codex`, …): who signed it in, and what its lock reads. */
 export const LoginDigest = Schema.Struct({
   /** A Zerops user id, or nobody yet. */
@@ -553,9 +449,8 @@ export type MateOperator = typeof MateOperator.Type;
 /** What a Mate tells HQ of itself for every reader, by section: a section is always replaced whole. */
 export const MateOverview = Schema.Struct({
   identity: OverviewIdentity,
-  main: Schema.NullOr(OverviewMain),
+  /** The Mate's own conversation (`resolvePrimaryConversation`) by its id, `null` for none yet. */
   mainConversation: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  threads: OverviewThreads,
   logins: OverviewLogins,
   crew: OverviewCrew,
   /** An engine Mate's own rows; absent on a V1 Mate. */
@@ -566,9 +461,7 @@ export type MateOverview = typeof MateOverview.Type;
 /** The sections of an overview that changed since the Mate's last frame on this link. */
 export const MateOverviewSections = Schema.Struct({
   identity: Schema.optionalKey(MateOverview.fields.identity),
-  main: Schema.optionalKey(MateOverview.fields.main),
   mainConversation: MateOverview.fields.mainConversation,
-  threads: Schema.optionalKey(MateOverview.fields.threads),
   logins: Schema.optionalKey(MateOverview.fields.logins),
   crew: Schema.optionalKey(MateOverview.fields.crew),
   conversations: Schema.optionalKey(OverviewConversations),
