@@ -260,15 +260,3 @@ export function automatedKeyState(keys: OrgAiKeysRead["keys"]): AutomatedKeyStat
     ? "set"
     : "missing";
 }
-
-/**
- * What New Mate says under its Automated choice of the key it runs on: that the organization has
- * none yet — with the way to Settings for one who can set it (`canSet`: an Owner or Admin), else
- * who sets it. Nothing while the key is set or not read.
- */
-type NewMateKeyNote = { readonly kind: "missing"; readonly canSet: boolean } | null;
-
-export function newMateKeyNote(key: AutomatedKeyState, admin: boolean): NewMateKeyNote {
-  if (key === "missing") return { kind: "missing", canSet: admin };
-  return null;
-}

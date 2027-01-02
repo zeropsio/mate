@@ -32,7 +32,7 @@ type MatePlacement = Placement & { readonly mate: NonNullable<Placement["mate"]>
 type Project = Extract<Row, { family: "project" }>["value"];
 type Service = Extract<Row, { family: "service" }>["value"];
 type Routing = Extract<Row, { family: "publicRouting" }>["value"];
-type Birth = Extract<Row, { family: "hqBirth" }>["value"];
+export type Birth = Extract<Row, { family: "hqBirth" }>["value"];
 type Organization = Extract<Row, { family: "hqOrganization" }>["value"];
 type Detail = Extract<Row, { family: "hqAppDetail" }>["value"];
 type DetailRecord =
@@ -168,7 +168,10 @@ function matesListed(
       key: birth.id,
       projectId: mate?.projectId ?? birth.projectId ?? null,
       birthId: birth.id,
-      automated: mate?.mate?.automated === true,
+      // HQ's mark, its birth's plan until it has a Mate record.
+      automated:
+        mate?.mate?.automated === true ||
+        (birth.intent as { readonly automated?: boolean } | undefined)?.automated === true,
       coming: true,
       bornAt: createdAt,
     };

@@ -1,7 +1,8 @@
 /**
- * *Add automated Mates*, in words and choices: how many, who they are, and the facts of what they
- * take, run on, may spend and how soon they start. Automated Mates belong to the organization — whoever sees the project sees them —
- * so the dialog asks nobody's access, and their names and faces are picked for the person.
+ * Automated Mates in the New Mate dialog, in words and choices: how many, who they are, and the
+ * facts of what they take, may spend and how soon they start. Automated Mates belong to the
+ * organization — whoever sees the project sees them — so the dialog asks nobody's access, and their
+ * names and faces are picked for the person.
  *
  * Pure: no React, no store, no clock.
  */
@@ -16,13 +17,6 @@ import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateTintId } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import {
-  automatedModelOf,
-  automatedModelOffer,
-  OPENCODE_KEY_PROVIDERS,
-} from "@t3tools/shared/openCodeKeyProviders";
-
-import { AUTOMATED_KEY_PROVIDER } from "~/zerops/automatedMate.logic";
 
 import { newMateSubmit } from "./ZeropsEnvironmentCreationDialog.logic";
 import type { NewMateRecipe } from "@t3tools/client-runtime/zerops/newMateDoor";
@@ -30,18 +24,14 @@ import type { NewMateRecipe } from "@t3tools/client-runtime/zerops/newMateDoor";
 /** How many automated Mates one Add makes: the segmented choice. */
 export const AUTOMATED_COUNTS = [1, 2, 3] as const;
 
-export function addAutomatedTitle(groupName: string): string {
-  return `Adding automated Mates to ${groupName}`;
+/** The dialog's title while it is on automated Mates; with no key for them, that alone. */
+export function automatedMatesTitle(groupName: string, noKey: boolean): string {
+  return noKey ? "No key for automated Mates yet" : `Automated Mates for ${groupName}`;
 }
 
-/** Add's words: the one by its name, as New Mate's button says it, or how many. */
-export function addAutomatedButton(names: ReadonlyArray<string>, groupName: string): string {
-  const [name = ""] = names;
-  return oneOrMany(
-    names.length,
-    `Add ${name.trim() === "" ? "the Mate" : name.trim()} to ${groupName}`,
-    `Add ${String(names.length)} automated Mates`,
-  );
+/** Add's words: how many, and that they are automated. */
+export function addAutomatedButton(count: number): string {
+  return oneOrMany(count, "Add 1 automated Mate", `Add ${String(count)} automated Mates`);
 }
 
 /**
@@ -61,14 +51,19 @@ export function automatedNames(
 /**
  * Each Mate's face: the tint the account gives its name (`tintFor`), moved on to the next free one
  * where an earlier Mate of the same Add wears it — three new Mates never look alike — and that
- * tint's shape.
+ * tint's shape. The first keeps the face it was shown with (`first`) as long as it keeps its name.
  */
 export function automatedFaces(
   names: ReadonlyArray<string>,
   tintFor: (name: string) => MateTintId,
+  first?: { readonly name: string; readonly face: ZeropsMateFace } | undefined,
 ): ReadonlyArray<ZeropsMateFace> {
   const worn = new Set<MateTintId>();
-  return names.map((name) => {
+  return names.map((name, at) => {
+    if (at === 0 && first !== undefined && first.name === name) {
+      worn.add(first.face.tint);
+      return first.face;
+    }
     let index = MATE_TINT_IDS.indexOf(tintFor(name.trim()));
     if (worn.size < MATE_TINT_IDS.length)
       while (worn.has(MATE_TINT_IDS[index]!)) index = (index + 1) % MATE_TINT_IDS.length;
@@ -190,17 +185,6 @@ export function automatedSourcesSaid(sources: AutomatedSources): string {
 const dollars = (amount: number) =>
   Number.isInteger(amount) ? `$${String(amount)}` : `$${amount.toFixed(2)}`;
 
-/** The model automated Mates run on, and whose: "GLM-5.3 on Nebius", the organization's pick, else the default. */
-export function automatedModelSaid(picked?: string): string {
-  const provider = OPENCODE_KEY_PROVIDERS.find((one) => one.id === AUTOMATED_KEY_PROVIDER);
-  if (provider === undefined) return "The organization's key";
-  const model =
-    automatedModelOffer(automatedModelOf(picked))?.name ??
-    provider.automatedModel.split("/").pop() ??
-    provider.automatedModel;
-  return `${model} on ${provider.name.split(" ")[0] ?? provider.name}`;
-}
-
 /**
  * What they may spend: what stops one task, and the organization's month where it set one. A month
  * already spent says so: nothing starts until the next.
@@ -216,11 +200,7 @@ export function automatedSpend(limits: TaskLimits): string {
   return `${task} a task${budget}${month.reached ? `. ${MONTHLY_BUDGET_STOP}` : ""}`;
 }
 
-/**
- * What comes of Add: how long until they take their first task (their computers, and the project's
- * setup where it has one), and that each one's computer is billed.
- */
-export function automatedNext(count: number, recipe: NewMateRecipe): string {
-  const ready = recipe === "recipe" ? "in up to 20 minutes" : "in about 4 minutes";
-  return `Ready ${ready}. ${oneOrMany(count, "Its computer is", "Their computers are")} billed by use.`;
+/** How long until they take their first task: their computers, and the project's setup where it has one. */
+export function automatedReadyIn(recipe: Exclude<NewMateRecipe, "reading">): string {
+  return recipe === "recipe" ? "Up to 20 minutes" : "About 4 minutes";
 }

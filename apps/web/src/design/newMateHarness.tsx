@@ -16,10 +16,11 @@
  * `window.__newMateHarness.read()` answers the recipe the moment it is asked
  * to, so a press made while it was being read can be watched going through.
  *
- * `&automated=set` opens *Add automated Mates* instead, `&automated=missing` with the organization
- * holding no API key for them yet (`&admin=no`: to one who can't set it), `&automated=unknown`
- * before the key is read; `&sources=none` a project with no source of tasks yet, `withheld` with
- * some refused to the viewer, `reading` while they are read, `late` named a second after.
+ * *More settings*' last row turns it to automated Mates; `&automated=set` opens on them at once,
+ * `&automated=missing` with the organization holding no API key for them yet (`&admin=no`: to one
+ * who can't set it; `&key=none`: met through the row); `&sources=none` a project with no source of tasks yet, `five` with many,
+ * `withheld` with some refused to the viewer, `reading` while they are read, `late` named a second
+ * after; `&project=<name>` names the project.
  *
  * `&unverified=<n>` says Zerops' project limit under Add, for an unverified organization holding n
  * projects (`ZeropsCreditForecast`).
@@ -32,10 +33,15 @@ import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates"
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { AddAutomatedMatesForm } from "~/components/zerops/AddAutomatedMatesForm";
-import { InlineButton } from "~/components/ui/button";
-import type { AutomatedSources } from "~/components/zerops/addAutomatedMates.logic";
-import { Dialog, DialogPopup } from "~/components/ui/dialog";
+import {
+  AddAutomatedMatesForm,
+  NoAutomatedKey,
+  type AutomatedMateChoice,
+} from "~/components/zerops/AddAutomatedMatesForm";
+import {
+  automatedMatesTitle,
+  type AutomatedSources,
+} from "~/components/zerops/addAutomatedMates.logic";
 import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { newMateDoor } from "@t3tools/client-runtime/zerops/newMateDoor";
@@ -47,16 +53,19 @@ import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "recipe";
 const NAME = params.get("name") ?? "Quinn";
+const PROJECT = params.get("project") ?? "Acme Docs";
 const AUTOMATED = params.get("automated");
 const UNVERIFIED = params.get("unverified");
-const AUTOMATION =
-  AUTOMATED === "set" || AUTOMATED === "missing" || AUTOMATED === "unknown"
-    ? { key: AUTOMATED as "set" | "missing" | "unknown", admin: params.get("admin") !== "no" }
-    : undefined;
+/** Automated Mates: whether the organization holds their key, and whether the viewer may set it. */
+const NO_KEY = AUTOMATED === "missing" || params.get("key") === "none";
+const SETS_KEY = params.get("admin") !== "no";
 const SOURCES_SHOWN = params.get("sources");
 const NAMED: AutomatedSources = {
   kind: "named",
-  words: "The Board, GitHub issues and #support",
+  words:
+    SOURCES_SHOWN === "five"
+      ? "The Board, GitHub issues, #customer-support, #bugs on Discord, 2 webhooks and 3 schedules"
+      : "The Board, GitHub issues and #support",
 };
 /** `&sources=late` reads them for a second, then names them: nothing under the line moves. */
 const SOURCES: AutomatedSources =
@@ -91,7 +100,7 @@ function mate(bot: string): ZeropsCandidate {
       name: bot,
       status: "ACTIVE",
       tagList: ["mate"],
-      hq: { appId: "acme", appName: "Acme Docs", kind: "mate", mate: { face: "" } },
+      hq: { appId: "acme", appName: PROJECT, kind: "mate", mate: { face: "" } },
     },
     service: { id: "zcp", name: "zcp", status: "ACTIVE" },
   };
@@ -106,7 +115,7 @@ const TAKEN = ["Acme Docs - Fen", "Acme Docs - Ada", "Acme Docs - Nova", "Acme D
 const FEN = { projectId: "acme-docs-fen", name: "Fen" };
 const door = (input: Partial<Parameters<typeof newMateDoor>[0]>) =>
   newMateDoor({
-    groupName: "Acme Docs",
+    groupName: PROJECT,
     recipe: "absent",
     mates: [FEN],
     change: undefined,
@@ -138,6 +147,10 @@ const created: Array<unknown> = [];
 
 function Harness() {
   const [open, setOpen] = useState(true);
+  const [automated, setAutomated] = useState<{
+    readonly first: AutomatedMateChoice | undefined;
+    readonly turned: boolean;
+  } | null>(AUTOMATED === null ? null : { first: undefined, turned: false });
   const [sources, setSources] = useState(SOURCES);
   useEffect(() => {
     if (SOURCES_SHOWN !== "late") return;
@@ -173,44 +186,7 @@ function Harness() {
       </div>
     );
   }
-  if (AUTOMATION !== undefined)
-    return (
-      <div className="min-h-screen bg-background text-foreground">
-        <Dialog onOpenChange={setOpen} open={open}>
-          <DialogPopup className="max-w-md" size="sm">
-            <AddAutomatedMatesForm
-              admin={AUTOMATION.admin}
-              sourcesLink={
-                <InlineButton render={<a href="/group/acme/board?sub=sources" />}>
-                  Add a source
-                </InlineButton>
-              }
-              groupName="Acme Docs"
-              keyState={AUTOMATION.key}
-              limits={{
-                minutes: 60,
-                costUsd: 3,
-                monthlyBudgetUsd: 50,
-                spentThisMonthUsd: 6,
-                model: "nebius/zai-org/GLM-5.3",
-              }}
-              onCancel={() => setOpen(false)}
-              onCreate={(choice) => {
-                created.push(choice);
-                setOpen(false);
-              }}
-              onOpenKeySettings={() => setLanded("/settings/automation")}
-              propose={(names) => ROLLS.find((roll) => !names.includes(roll)) ?? "Juno"}
-              sources={sources}
-              takenBotNames={{ names: TAKEN, complete: true }}
-              tier={loaded ? TIER : undefined}
-              tierLoading={!read}
-              tintFor={(name) => newMateTint(MATES, name)}
-            />
-          </DialogPopup>
-        </Dialog>
-      </div>
-    );
+  const back = automated?.turned === true ? () => setAutomated(null) : undefined;
   return (
     <div className="min-h-screen bg-background text-foreground">
       <ZeropsEnvironmentCreationDialog
@@ -221,6 +197,42 @@ function Harness() {
             label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
           />
         )}
+        automated={
+          automated === null
+            ? undefined
+            : {
+                title: automatedMatesTitle(PROJECT, NO_KEY),
+                form: NO_KEY ? (
+                  <NoAutomatedKey
+                    onBack={back}
+                    onSetKey={SETS_KEY ? () => setLanded("/settings/automation") : undefined}
+                  />
+                ) : (
+                  <AddAutomatedMatesForm
+                    first={automated.first}
+                    groupName={PROJECT}
+                    limits={{
+                      minutes: 60,
+                      costUsd: 3,
+                      monthlyBudgetUsd: 50,
+                      spentThisMonthUsd: 6,
+                      model: "nebius/zai-org/GLM-5.3",
+                    }}
+                    onBack={back}
+                    onCreate={(choice) => {
+                      created.push(choice);
+                      setOpen(false);
+                    }}
+                    propose={(names) => ROLLS.find((roll) => !names.includes(roll)) ?? "Juno"}
+                    sources={sources}
+                    takenBotNames={{ names: TAKEN, complete: true }}
+                    tier={loaded ? TIER : undefined}
+                    tierLoading={!read}
+                    tintFor={(name) => newMateTint(MATES, name)}
+                  />
+                ),
+              }
+        }
         closed={read && SHUTS?.kind === "closed" ? SHUTS : undefined}
         defaultName={NAME}
         defaultTintFor={(name) => newMateTint(MATES, name)}
@@ -233,16 +245,17 @@ function Harness() {
             />
           )
         }
-        groupName="Acme Docs"
+        groupName={PROJECT}
         // As the app's host: Add lands on the new Mate's page, which takes the focus.
         landsElsewhere
+        onAutomated={(first) => setAutomated({ first, turned: true })}
         onCancel={() => setOpen(false)}
         onCreate={(choice) => {
           created.push(choice);
           setPage(
             beginHarnessPress({
               flow: "add",
-              project: "Acme Docs",
+              project: PROJECT,
               botName: choice.name,
             }),
           );

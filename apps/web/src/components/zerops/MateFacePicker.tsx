@@ -204,6 +204,7 @@ export function MateFaceRing({
           "relative grid place-items-center transition-[scale] duration-260 ease-out-strong motion-reduce:transition-none",
           ring.face,
         )}
+        data-mate-hero=""
       >
         <MateFacePreview className={ring.hero} face={face} tracks />
       </span>

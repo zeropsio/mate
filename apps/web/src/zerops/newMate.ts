@@ -19,8 +19,7 @@ import { randomUUID } from "../lib/utils";
 
 /**
  * What an Add is asked with: started over, the Mate's own name and the face it was asked with;
- * and whether it is asked for automated — started over, or from a project's pool of automated
- * Mates.
+ * and whether it is asked for automated — started over, or where a schedule needs one.
  */
 export type NewMateAgain =
   | {
@@ -108,10 +107,12 @@ export function useAddMate(): (groupId: string) => void {
   );
 }
 
-/**
- * Asks for automated Mates in a project: *Add automated Mates* opens over the view on screen — from
- * the menu's Add, or a project's Automation section.
- */
+/** Where a project's page lists its automated Mates: what an Add of them lands on. */
+export const AUTOMATED_MATES_ID = "automated-mates";
+/** Brought into sight, and not moved where they already are. */
+export const AUTOMATED_MATES_SHOWN = { block: "nearest" } as const;
+
+/** Asks for automated Mates in a project, where a schedule needs one: the same dialog, on them. */
 export function useAddAutomatedMates(): (groupId: string) => void {
   const ask = useNewMateDialog((state) => state.ask);
   const offer = useAddMateOffer();

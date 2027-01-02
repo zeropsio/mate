@@ -260,17 +260,16 @@ export const READING_RECIPE = "Reading the project's setup files…";
  * Add waits on.
  */
 export function newMateWords(input: {
-  readonly groupName: string;
   readonly botName: string;
   readonly recipe: NewMateRecipe;
   /** What a pressed Add waits on, if anything. */
   readonly waitingOn: "names" | "recipe" | null;
 }): { readonly button: string; readonly line: string | undefined } {
-  const { groupName, recipe } = input;
+  const { recipe } = input;
   const name = input.botName.replace(/\s+/g, " ").trim();
   return {
-    button:
-      name.length === 0 ? `Add a project Mate to ${groupName}` : `Add ${name} to ${groupName}`,
+    // The dialog's title names the project.
+    button: name.length === 0 ? "Add a Mate" : `Add ${name}`,
     line:
       input.waitingOn === "names"
         ? CHECKING_NAMES
@@ -285,7 +284,7 @@ export function newMateWords(input: {
  * state — never a title promising a form the dialog then refuses (run 2).
  */
 export function newMateDoorTitle(groupName: string, closed: NewMateDoorClosed | undefined): string {
-  if (closed === undefined) return `Adding Mate to ${groupName}`;
+  if (closed === undefined) return `Adding a Mate to ${groupName}`;
   return closed.action?.kind === "retry"
     ? `Can't add a Mate to ${groupName} right now`
     : `${groupName} isn't ready for new Mates yet`;

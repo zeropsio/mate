@@ -117,14 +117,31 @@ it("SNP6: A Mate's page stands under the project's pill, and its pages below it 
 });
 
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | {automated.length === 0 ? null : ( → {automated.length === 0 && addMateHidden ? null : (
-it("SNP-AUTOMATED-NONE: Automated Mates have a card on the project page only once the project has one; until then the Mates' list ends with the line that adds the first; breaks: a project without any looks as if they already work there.", async () => {
+it("SNP-AUTOMATED-NONE: Automated Mates have a section on the project page only once the project has one, and the page adds a Mate of either kind by one press; breaks: a project without any looks as if they already work there.", async () => {
   const automated = (page: HTMLElement) => ({
-    card: page.querySelectorAll('[data-zerops-surface="automated-mates"]').length,
-    first: page.querySelectorAll('[aria-label="Mates"] [data-zerops-surface="add-automated-mate"]')
-      .length,
+    section: page.querySelectorAll('[data-zerops-surface="automated-mates"]').length,
+    adds: [...page.querySelectorAll("button")].filter(({ textContent }) =>
+      /^Add (?:a|an automated|another) ?(?:Mate)?$/u.test(textContent ?? ""),
+    ).length,
   });
-  expect(await drawn("overview-kettle", automated)).toEqual({ card: 0, first: 1 });
-  expect(await drawn("overview-harbor", automated)).toEqual({ card: 1, first: 0 });
+  expect(await drawn("overview-kettle", automated)).toEqual({ section: 0, adds: 1 });
+  expect(await drawn("overview-harbor", automated)).toEqual({ section: 1, adds: 1 });
+});
+
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | (member.automated ? [member.projectId ?? member.key] : [])), → (rows[member.projectId ?? member.key]?.automated ? [member.projectId ?? member.key] : [])),
+it("SNP-AUTOMATED-COMING: An automated Mate still being made stands among the automated ones from its first row; breaks: it shows among the people's Mates and jumps to another section once HQ has placed it.", async () => {
+  const where = (page: HTMLElement) => {
+    const names = (rows: Element | null | undefined) =>
+      ["Amos", "Taj", "Ivy"].filter((name) => rows?.textContent?.includes(name));
+    return {
+      people: names(page.querySelector('[data-zerops-step="mates"]')),
+      automated: names(page.querySelector('[data-zerops-surface="automated-mates"]')),
+    };
+  };
+  expect(await drawn("overview-automated-coming", where)).toEqual({
+    people: ["Amos"],
+    automated: ["Taj", "Ivy"],
+  });
 });
 
 // witness: apps/web/src/components/settingsNext/code/SettingsRepositoryPage.tsx | const { all: repos } = useProjection( → const { shown: repos } = useProjection(

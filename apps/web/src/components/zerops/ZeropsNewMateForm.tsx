@@ -19,13 +19,13 @@
  * tint's shape. A pick sticks. The face is HQ's record from the Mate's birth (its registration),
  * so the Mate wears it everywhere from its first moment.
  */
-import { FoldButton } from "~/components/ui/opens";
+import { FoldButton, OpensSign } from "~/components/ui/opens";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { MatePersona } from "@t3tools/contracts";
 import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { PencilIcon, DicesIcon } from "lucide-react";
+import { BotIcon, DicesIcon, PencilIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -38,14 +38,16 @@ import {
 } from "react";
 
 import { Button } from "../ui/button";
+import { Row } from "../ui/row";
+import { Separator } from "../ui/separator";
 import { SpinnerOver } from "../ui/spinner";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { DialogDescription, DialogFooter } from "../ui/dialog";
+import { LogoTile } from "../ui/logo-tile";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import type { CreationReadsTrouble } from "~/zerops/creationReads";
 import {
   faceName,
-  newMateDoorTitle,
   newMateFace,
   newMateRecipe,
   newMateWords,
@@ -103,6 +105,10 @@ interface ZeropsNewMateFormProps {
   readonly onCreate: (choice: NewMateChoice) => void;
   /** Who will reach its project, as people chips. */
   readonly access: ProjectAccessSlot;
+  /** Turns the dialog to automated Mates, the last of *More settings*, the Mate on show their first. */
+  readonly onAutomated: (first: { readonly name: string; readonly face: ZeropsMateFace }) => void;
+  /** The dialog has turned from it: it comes back with its settings shut. */
+  readonly away?: boolean | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }
@@ -133,6 +139,8 @@ export function ZeropsNewMateForm({
   onCancel,
   onCreate,
   access,
+  onAutomated,
+  away = false,
   forecast,
 }: ZeropsNewMateFormProps) {
   const id = useId();
@@ -202,7 +210,6 @@ export function ZeropsNewMateForm({
   if (ended && pressedFor !== null) setPressedFor(null);
   const waiting = !ended && pressedFor !== null && submit.kind === "wait";
   const words = newMateWords({
-    groupName,
     botName,
     recipe,
     waitingOn: waiting ? submit.on : null,
@@ -251,6 +258,7 @@ export function ZeropsNewMateForm({
 
   // *More settings* open: the persona and who can work with it, under the Mate.
   const [options, setOptions] = useState(false);
+  if (away && options) setOptions(false);
   // While the Mate is edited (the pencil pressed): who it was, which Cancel puts back.
   const [heldMate, setHeldMate] = useState<{
     readonly typed: string | null;
@@ -325,10 +333,6 @@ export function ZeropsNewMateForm({
         else if (!shuffle.rolling) press();
       }}
     >
-      <DialogHeader>
-        {/* Refused, it leads with why: never a title promising a form it then takes back. */}
-        <DialogTitle lead>{newMateDoorTitle(groupName, closed)}</DialogTitle>
-      </DialogHeader>
       {/* Why the project takes no Mate now, where it takes none: its room opens as the form
           gives its own back below, so the dialog's height follows in one move. */}
       <div
@@ -355,11 +359,11 @@ export function ZeropsNewMateForm({
         className={ROOM_CLASS}
         style={{ gridTemplateRows: closed === undefined ? ROOM_OPEN : "0fr" }}
       >
-        <div className="min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden in-data-swap-moving:overflow-visible">
           <div
             className={cn(
               // It scrolls with no scrollbar drawn: none takes width, so nothing moves sideways.
-              "scrollbar-none max-h-full overflow-y-auto overscroll-contain transition-[opacity,visibility] ease-out-strong",
+              "scrollbar-none max-h-full overflow-y-auto overscroll-contain transition-[opacity,visibility] ease-out-strong in-data-swap-moving:overflow-visible",
               closed === undefined ? "delay-100 duration-200" : "invisible opacity-0 duration-150",
             )}
             inert={closed !== undefined}
@@ -402,7 +406,10 @@ export function ZeropsNewMateForm({
                   </span>
                 ) : (
                   // On the face's lower right, as on the first run.
-                  <span className="absolute top-[calc(50%+38.5px)] left-[calc(50%+38.5px)] grid rounded-full bg-background/60 p-1">
+                  <span
+                    className="absolute top-[calc(50%+38.5px)] left-[calc(50%+38.5px)] grid rounded-full bg-background/60 p-1"
+                    data-swap-in=""
+                  >
                     <Button
                       aria-label={`Edit ${bot === "" ? "the Mate" : bot}`}
                       onClick={edit}
@@ -432,14 +439,17 @@ export function ZeropsNewMateForm({
                   </p>
                 </div>
               ) : (
-                <p className="m-0 max-w-full truncate text-display tracking-tight text-foreground">
+                <p
+                  className="m-0 max-w-full truncate text-display tracking-tight text-foreground"
+                  data-swap-in=""
+                >
                   {bot}
                 </p>
               )}
             </div>
             {/* Add and *More settings* under the Mate; the settings open under them, scrolled to. */}
             {closed === undefined && !styling ? (
-              <div className="mx-6 flex flex-col gap-2.5 pb-4">
+              <div className="mx-6 flex flex-col gap-2.5 pb-4" data-swap-foot="">
                 <Button
                   aria-busy={waiting || undefined}
                   className="w-full"
@@ -463,6 +473,7 @@ export function ZeropsNewMateForm({
                 <FoldButton
                   aria-expanded={options}
                   className="w-full"
+                  data-swap-focus=""
                   onClick={() => {
                     setOptions(!options);
                   }}
@@ -484,6 +495,23 @@ export function ZeropsNewMateForm({
                 {/* Where no one but its person can be given access (`draftSpeaks`), the access
                     section draws nothing, and the persona's rule goes with it: nothing follows it. */}
                 <div className="mx-6 pb-4 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260 [&:not(:has([data-mate-access]>*))>section]:border-b-0">
+                  {/* Another kind of Mate, for the few who want one: a page of this dialog. First, since
+                      it makes the rest moot, and nothing may stand after a list of everybody. */}
+                  <Row
+                    className="-mx-2.5 w-auto"
+                    lead={
+                      <LogoTile>
+                        <BotIcon />
+                      </LogoTile>
+                    }
+                    line="Take tasks from the Board by themselves"
+                    meta={<OpensSign />}
+                    onPress={() => onAutomated({ name: bot, face })}
+                    pressable
+                    size="md"
+                    title="Automated Mates"
+                  />
+                  <Separator className="mt-3 mb-5" />
                   <NewMatePersona mate={bot} onChange={setPersona} persona={persona} />
                   {/* Who can work with it: 20 px under the persona's rule, its press 20 px under
                       its line. */}

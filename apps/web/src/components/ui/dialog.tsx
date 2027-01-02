@@ -383,7 +383,11 @@ function DialogTitle({
         // It takes focus only as a dialog opens, to be read first: no press, so no ring.
         "wrap-anywhere outline-none",
         size === "sm"
-          ? cn("font-medium leading-8", lead ? "text-lead" : "text-emphasis")
+          ? cn(
+              "font-medium",
+              // One line is 32 px either way; a longer one breaks into even lines of 24.
+              lead ? "py-1 text-balance text-lead leading-6" : "text-emphasis leading-8",
+            )
           : "font-semibold text-title leading-none",
         className,
       )}

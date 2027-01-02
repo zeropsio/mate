@@ -54,7 +54,7 @@ function Fact({
   return (
     <div className="contents" data-slot="fact">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="m-0 min-w-0 wrap-anywhere text-foreground in-data-mono:font-mono">
+      <dd className="m-0 min-w-0 wrap-anywhere text-pretty text-foreground in-data-mono:font-mono">
         {was === undefined ? (
           children
         ) : (

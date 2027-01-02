@@ -4,6 +4,11 @@ export default {
   states: [
     { id: "overview-kettle", label: "Kettle · Overview", shows: "overview" },
     {
+      id: "overview-automated-coming",
+      label: "Kettle · its first two automated Mates being made",
+      shows: "overview",
+    },
+    {
       id: "overview-board",
       label: "Postcards · its Task Board: five tasks, a Draft and three changes checked",
       shows: "overview",

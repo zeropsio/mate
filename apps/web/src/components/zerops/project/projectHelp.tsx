@@ -45,6 +45,17 @@ export const MatesHelp = () => (
         line: MATE_SAYS,
         mark: <MateFace size={32} state="idle" tint="sky" />,
       },
+    ]}
+  />
+);
+
+export const AUTOMATED_MATES_TITLE = "Automated Mates";
+
+export const AutomatedMatesHelp = () => (
+  <SectionHelp
+    about={AUTOMATED_MATES_TITLE}
+    more={{ label: "Subscriptions, keys and models", href: PROJECT_DOCS.models }}
+    words={[
       {
         name: "Automated Mate",
         line: AUTOMATED_MATE_SAYS,

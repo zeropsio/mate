@@ -9,6 +9,7 @@
 import { pressSaid, type ProjectPress } from "@t3tools/client-runtime/data";
 import { PressBeside } from "../place/PressBeside";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Atom } from "effect/reactivity";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
@@ -17,7 +18,7 @@ import { PlusIcon } from "lucide-react";
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentSlotRow, FirstDeploy } from "@t3tools/client-runtime/zerops";
 import { firstDeployLine, firstDeployTone } from "@t3tools/client-runtime/zerops";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
@@ -51,7 +52,7 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView } from "../system";
 import { MovedPlaceRow, ProjectPlaceRow } from "./ProjectPlaceRow";
-import { AutomatedMatesRow, FirstAutomatedMate } from "./AutomatedMatesRow";
+import { AutomatedMates } from "./AutomatedMates";
 import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
@@ -158,8 +159,6 @@ interface ProjectPageBodyProps<T> {
   /** The person only reads here: *Add a Mate* is not theirs to want, and is not drawn. */
   readonly addMateHidden?: boolean;
   readonly onAddMate: () => void;
-  /** Adds automated Mates, from their row. */
-  readonly onAddAutomated: () => void;
   /** Settings › Automation, as the link it renders as, for who may open it. */
   readonly automation?: ReactElement | undefined;
   readonly facts: ProjectPageFacts;
@@ -173,7 +172,6 @@ export function ProjectPageBody<T>({
   addMateWhy,
   addMateHidden = false,
   onAddMate,
-  onAddAutomated,
   automation,
   facts,
   after,
@@ -194,7 +192,6 @@ export function ProjectPageBody<T>({
         addMateWhy={addMateWhy}
         automation={automation}
         entry={entry}
-        onAddAutomated={onAddAutomated}
         onAddMate={onAddMate}
         props={props}
       />
@@ -720,6 +717,8 @@ function PlaceItem({
   );
 }
 
+const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
+
 /** Past this many, a colleague's Mate that needs nothing of the reader folds behind one row. */
 const FOLD_PAST = 7;
 /** How many folded Mates' faces the fold's row shows. */
@@ -730,9 +729,8 @@ const FOLDED_FACES = 5;
  * being made and the set-up verbs HQ offers, rows too. Past seven, the reader's own and those that
  * need something of them first, and every colleague's quiet one behind one row, "N more" with
  * their faces, which unfolds. The heading says how many people work with and adds one more
- * (*Add a Mate*). The automated ones are another kind: a card of their own under it, headed by what
- * they do and what is theirs alone (`AutomatedMatesRow`); with none, the list's last line adds the
- * first while the project takes a Mate.
+ * (*Add a Mate*). The automated ones are another kind: a section of their own under it, once there
+ * is one (`AutomatedMates`).
  */
 function ProjectMates<T>({
   entry,
@@ -740,7 +738,6 @@ function ProjectMates<T>({
   addMateWhy,
   addMateHidden,
   onAddMate,
-  onAddAutomated,
   automation,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
@@ -749,14 +746,19 @@ function ProjectMates<T>({
   readonly addMateWhy: string | null;
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
-  readonly onAddAutomated: () => void;
   readonly automation: ReactElement | undefined;
 }) {
   const setUps = props.setUpMate?.(entry) ?? [];
   const orgId = useAccountOrgId();
   const rows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const all = matesOf(entry);
-  const isAutomated = ({ mate }: FlowMateEntry<T>) => rows[mate.projectId]?.automated === true;
+  // The project's list says who is automated, one still being made included, which has no row yet.
+  const { groupId } = entry.group;
+  const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
+  const automatedKeys = new Set(
+    (members ?? []).flatMap((member) => (member.automated ? [member.projectId ?? member.key] : [])),
+  );
+  const isAutomated = ({ mate }: FlowMateEntry<T>) => automatedKeys.has(mate.projectId);
   const automated = all.filter(isAutomated);
   const mates = all.filter((mate) => !isAutomated(mate));
   const [unfolded, setUnfolded] = useState(false);
@@ -781,81 +783,80 @@ function ProjectMates<T>({
       </Fragment>
     );
   return (
-    <Section
-      action={addMateHidden ? undefined : <AddMate onAdd={onAddMate} why={addMateWhy} />}
-      count={mates.length > 1 ? mates.length : undefined}
-      data-zerops-step="mates"
-      help={<MatesHelp />}
-      title={MATES_TITLE}
-    >
-      <PageRows aria-label="Mates">
-        {shown.map(draw)}
-        {folded.length === 0 ? null : (
-          <PageRow
-            end={
-              <>
-                <span className="flex items-center -space-x-1 max-sm:hidden">
-                  {folded.slice(0, FOLDED_FACES).map((mate) => {
-                    const face = rowFace(rows, mate.mate.projectId);
-                    return (
-                      <MateFace
-                        key={mate.mate.projectId}
-                        shape={face.shape}
-                        size={20}
-                        state="idle"
-                        tint={face.tint}
-                      />
-                    );
-                  })}
-                </span>
-                <RowUnfolds />
-              </>
-            }
-            lead={<RowSeat />}
-            onPress={() => {
-              setUnfolded(true);
-            }}
-            title={<span className="text-muted-foreground">{`${String(folded.length)} more`}</span>}
-          />
-        )}
-        {setUps.map((setUp) => (
-          <PageRow
-            fix={
-              <ZeropsMateVerb
-                disabled={setUp.disabled}
-                label={setUp.label}
-                onClick={setUp.onPress}
-              />
-            }
-            key={setUp.key}
-            lead={
-              <RowSeat>
-                <Dot hollow />
-              </RowSeat>
-            }
-            line={setUp.why ?? NOT_SET_UP}
-            title={MATE_WORD}
-          />
-        ))}
-        {mates.length + setUps.length === 0 ? (
-          <PageRow lead={<RowSeat />} line={ADD_MATE_GIVES} title="No Mate yet" />
-        ) : null}
-        {automated.length > 0 || addMateHidden || addMateWhy !== null ? null : (
-          <FirstAutomatedMate onAdd={onAddAutomated} />
-        )}
-      </PageRows>
-      {automated.length === 0 ? null : (
-        <PageRows aria-label="Automated Mates" data-zerops-surface="automated-mates">
-          <AutomatedMatesRow
-            groupId={entry.group.groupId}
-            held={addMateWhy !== null}
-            onAdd={addMateHidden ? undefined : onAddAutomated}
-            settings={automation}
-          />
-          {automated.map(draw)}
+    <>
+      <Section
+        action={addMateHidden ? undefined : <AddMate onAdd={onAddMate} why={addMateWhy} />}
+        count={mates.length > 1 ? mates.length : undefined}
+        data-zerops-step="mates"
+        help={<MatesHelp />}
+        title={MATES_TITLE}
+      >
+        <PageRows aria-label="Mates">
+          {shown.map(draw)}
+          {folded.length === 0 ? null : (
+            <PageRow
+              end={
+                <>
+                  <span className="flex items-center -space-x-1 max-sm:hidden">
+                    {folded.slice(0, FOLDED_FACES).map((mate) => {
+                      const face = rowFace(rows, mate.mate.projectId);
+                      return (
+                        <MateFace
+                          key={mate.mate.projectId}
+                          shape={face.shape}
+                          size={20}
+                          state="idle"
+                          tint={face.tint}
+                        />
+                      );
+                    })}
+                  </span>
+                  <RowUnfolds />
+                </>
+              }
+              lead={<RowSeat />}
+              onPress={() => {
+                setUnfolded(true);
+              }}
+              title={
+                <span className="text-muted-foreground">{`${String(folded.length)} more`}</span>
+              }
+            />
+          )}
+          {setUps.map((setUp) => (
+            <PageRow
+              fix={
+                <ZeropsMateVerb
+                  disabled={setUp.disabled}
+                  label={setUp.label}
+                  onClick={setUp.onPress}
+                />
+              }
+              key={setUp.key}
+              lead={
+                <RowSeat>
+                  <Dot hollow />
+                </RowSeat>
+              }
+              line={setUp.why ?? NOT_SET_UP}
+              title={MATE_WORD}
+            />
+          ))}
+          {mates.length + setUps.length === 0 ? (
+            <PageRow lead={<RowSeat />} line={ADD_MATE_GIVES} title="No Mate yet" />
+          ) : null}
         </PageRows>
+      </Section>
+      {automated.length === 0 ? null : (
+        <AutomatedMates
+          count={automated.length}
+          groupId={entry.group.groupId}
+          settings={automation}
+        >
+          {automated.map(draw)}
+        </AutomatedMates>
       )}
-    </Section>
+    </>
   );
 }
 

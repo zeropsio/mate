@@ -1,45 +1,42 @@
 /**
- * *Adding automated Mates to <project>*: the New Mate dialog's sibling (`ZeropsNewMateForm`) — who
- * they are, their faces big and their names under them, then one press. Automated Mates belong to
- * the organization — whoever sees the project sees them — so it asks nobody's access; it asks how
- * many (1–3), proposes each one's name and face (each re-rollable, each name editable), and says as
- * facts what a person decides by: where their tasks come from, the model, what they may spend
- * (`addAutomatedMates.logic.ts`); under Add, when they start and that they cost. A fact that is not
- * set yet carries the press that sets it.
+ * *Automated Mates for <project>*, the New Mate dialog's other state (`ZeropsEnvironmentCreationDialog`):
+ * who they are, how many, and what a person decides by, then one press. Automated Mates belong to
+ * the organization and nobody talks to them, so it asks nobody's access and no name: the first is
+ * the Mate the dialog showed, the others are proposed, and each is renamed or given another face
+ * from its menu. What they take, when they are ready, what they may spend and that their computers
+ * cost stand as facts (`addAutomatedMates.logic.ts`); the model is the organization's setting, said
+ * where it is set.
  *
- * The faces' room is one height however many there are, so choosing how many moves nothing below
- * it; a Mate added to the row fades in, the one change here a person made.
+ * One, two or three, the picture keeps its height: choosing how many moves only the faces.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { TaskLimits } from "@t3tools/client-runtime/data";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { ArrowUpRightIcon, ChevronLeftIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import type { CreationReadsTrouble } from "~/zerops/creationReads";
-import { newMateKeyNote, type AutomatedKeyState } from "~/zerops/automatedMate.logic";
 
 import { Button, InlineButton } from "../ui/button";
-import { DialogHeader, DialogTitle } from "../ui/dialog";
+import { DialogDescription, DialogFooter } from "../ui/dialog";
 import { Fact, Facts } from "../ui/facts";
-import { Text } from "../ui/text";
+import { Skeleton } from "../ui/skeleton";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { TooltipWhole } from "../ui/tooltip";
 import {
   AUTOMATED_COUNTS,
   addAutomatedButton,
-  addAutomatedTitle,
   automatedFaces,
-  automatedModelSaid,
   automatedNames,
-  automatedNext,
+  automatedReadyIn,
   automatedSourcesSaid,
-  automatedSubmit,
   automatedSpend,
+  automatedSubmit,
   type AutomatedSources,
 } from "./addAutomatedMates.logic";
-import { MateNameInput } from "./MateNameInput";
 import { MateFace } from "./primitives";
 import {
   CHECKING_NAMES,
@@ -49,7 +46,7 @@ import {
 import { ZEROPS_PRICING_URL } from "./whatHappensNext.logic";
 
 /** One automated Mate the form hands over: its name and its face. */
-interface AutomatedMateChoice {
+export interface AutomatedMateChoice {
   readonly name: string;
   readonly face: ZeropsMateFace;
 }
@@ -62,8 +59,8 @@ interface AutomatedMatesChoice {
 
 export interface AddAutomatedMatesFormProps {
   readonly groupName: string;
-  /** The first Mate's name: an Add started over keeps it; else one proposed. */
-  readonly firstName?: string | undefined;
+  /** The first Mate: the one the dialog showed, or an Add started over; else one proposed. */
+  readonly first?: AutomatedMateChoice | undefined;
   /** A name free on the account and among `taken` (`generateBotName`). */
   readonly propose: (taken: ReadonlyArray<string>) => string;
   readonly takenBotNames: TakenBotNames;
@@ -75,44 +72,52 @@ export interface AddAutomatedMatesFormProps {
   readonly tierLoading: boolean;
   /** Where the project's tasks come from, as read (`automatedSourcesWords`). */
   readonly sources: AutomatedSources;
-  /** The press to the project's Task sources page, said where nothing feeds the Board yet. */
-  readonly sourcesLink: ReactNode;
-  /** Whether the organization holds the key they run on, and whether the viewer may set it. */
-  readonly keyState: AutomatedKeyState;
-  readonly admin: boolean;
   /** What one task may take, and the month's budget; `undefined` where not shown to the viewer. */
   readonly limits: TaskLimits | undefined;
-  /** Leaves the dialog for where the organization's key is set (Settings › Automation). */
-  readonly onOpenKeySettings?: (() => void) | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Add waits. */
   readonly forecast?: ReactNode;
-  readonly onCancel: () => void;
+  /** Back to the ordinary Mate, where the dialog turned to this from it. */
+  readonly onBack?: (() => void) | undefined;
   readonly onCreate: (choice: AutomatedMatesChoice) => void;
 }
 
+const MOST = AUTOMATED_COUNTS[AUTOMATED_COUNTS.length - 1]!;
+
 export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
-  const { groupName, propose, takenBotNames, tier, tierLoading } = props;
-  const key = props.keyState;
+  const { groupName, first, propose, takenBotNames, tier, tierLoading, limits } = props;
   const id = useId();
+  // All three stand ready from the start, so a count lowered and raised again is the same Mates.
   const [names, setNames] = useState<ReadonlyArray<string>>(() =>
-    automatedNames(props.firstName === undefined ? [] : [props.firstName], 1, propose),
+    automatedNames(first === undefined || first.name === "" ? [] : [first.name], MOST, propose),
   );
+  const [count, setCount] = useState<number>(1);
   // Add was pressed: what is wrong is said from then on, and a press waiting on a read goes once
   // it lands.
   const [pressed, setPressed] = useState(false);
   const [waitingPress, setWaitingPress] = useState(false);
-  const count = names.length;
-  const faces = automatedFaces(names, props.tintFor);
+  const faces = automatedFaces(names, props.tintFor, first);
   const recipe = newMateRecipe({ tier, tierLoading });
-  const submit = automatedSubmit({ names, appName: groupName, takenBotNames, tier, tierLoading });
+  const submit = automatedSubmit({
+    names: names.slice(0, count),
+    appName: groupName,
+    takenBotNames,
+    tier,
+    tierLoading,
+  });
+  // Nobody types these names: one that will not do is swapped for a free one.
+  if (submit.kind === "refuse") {
+    const free = propose(names);
+    if (!names.includes(free))
+      setNames(names.map((name, index) => (index === submit.index ? free : name)));
+  }
 
-  const refused = pressed && submit.kind === "refuse" ? submit : undefined;
+  const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
   // A press never waits in silence on a read that is not coming: it says why, and lets go.
   const stalled = pressed && submit.kind === "wait" ? props.unanswered : undefined;
   const ended = stalled?.ends === true;
   if (ended && waitingPress) setWaitingPress(false);
   const line =
-    refused?.error ??
+    refused ??
     stalled?.line ??
     (!waitingPress || submit.kind !== "wait"
       ? undefined
@@ -126,7 +131,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   const create = () => {
     if (submit.kind !== "create") return;
     props.onCreate({
-      mates: names.map((name, index) => ({
+      mates: names.slice(0, count).map((name, index) => ({
         name: name.replace(/\s+/g, " ").trim(),
         face: faces[index]!,
       })),
@@ -146,143 +151,181 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
     if (goes) go();
   }, [goes]);
 
-  const rename = (index: number, name: string) => {
-    setNames((current) => current.map((one, at) => (at === index ? name : one)));
-    setWaitingPress(false);
-  };
-  const keyNote = newMateKeyNote(key, props.admin);
-  const { limits } = props;
-
   return (
     <form
-      className="flex min-h-0 flex-col"
+      className="flex min-h-0 flex-auto flex-col"
       data-zerops-surface="add-automated-mates"
       onSubmit={(event) => {
         event.preventDefault();
         press();
       }}
     >
-      <DialogHeader>
-        <DialogTitle lead>{addAutomatedTitle(groupName)}</DialogTitle>
-      </DialogHeader>
-      <div className="scrollbar-none flex max-h-full flex-col gap-6 overflow-y-auto overscroll-contain px-6 pt-2 pb-5">
-        <ul className="flex h-44 items-end justify-center gap-3" data-zerops-automated-mates="">
+      <div className="scrollbar-none flex min-h-0 flex-auto flex-col overflow-y-auto overscroll-contain px-6 pt-4 pb-4 in-data-swap-moving:overflow-visible">
+        <ul className="m-0 flex list-none justify-center p-0" data-zerops-automated-mates="">
           {names.map((name, index) => {
             const face = faces[index]!;
+            const stands = index < count;
             return (
+              // A face that comes or goes opens and gives back its seat, so the others slide: it
+              // shows once its seat has opened, and is gone before it closes.
               <li
+                aria-hidden={stands ? undefined : true}
                 className={cn(
-                  "flex min-w-0 flex-col items-center gap-3",
-                  count === 1 ? "w-48" : "flex-1",
-                  index > 0 && "animate-zerops-appear motion-reduce:animate-none",
+                  "min-w-0 shrink grow-0 transition-[flex-basis] duration-200 ease-out-strong motion-reduce:transition-none",
+                  stands ? "basis-28" : "pointer-events-none basis-0 delay-75",
                 )}
-                data-zerops-automated-mate={index}
+                data-zerops-automated-mate={stands ? index : undefined}
                 key={AUTOMATED_COUNTS[index]}
               >
-                <MateFace
-                  className={count === 1 ? undefined : "size-20"}
-                  shape={face.shape}
-                  size={124}
-                  state="idle"
-                  tint={face.tint}
-                />
-                <MateNameInput
-                  describedBy={`${id}-line`}
-                  id={`${id}-name-${String(index)}`}
-                  invalid={refused?.index === index}
-                  label={oneOrMany(count, "Name", `Name ${String(index + 1)}`)}
-                  onAnother={() => {
-                    rename(index, propose(names.filter((_one, at) => at !== index).concat(name)));
-                  }}
-                  onValueChange={(typed) => {
-                    rename(index, typed);
-                  }}
-                  value={name}
-                />
+                <div
+                  className={cn(
+                    "flex flex-col items-center gap-2 transition-[opacity,scale] ease-out-strong motion-reduce:transition-none",
+                    stands ? "delay-75 duration-150" : "scale-85 opacity-0 duration-75",
+                  )}
+                >
+                  <span data-mate-hero={index === 0 ? "" : undefined}>
+                    <MateFace
+                      className="block size-24"
+                      shape={face.shape}
+                      size={124}
+                      state="idle"
+                      tint={face.tint}
+                    />
+                  </span>
+                  <TooltipWhole
+                    render={
+                      <span
+                        // No tooltip under a finger: there a long name takes two lines instead.
+                        className="w-26 truncate text-center font-medium text-foreground text-line pointer-coarse:line-clamp-2 pointer-coarse:text-balance pointer-coarse:whitespace-normal pointer-coarse:wrap-anywhere"
+                        data-swap-in="late"
+                      />
+                    }
+                  >
+                    {name}
+                  </TooltipWhole>
+                </div>
               </li>
             );
           })}
         </ul>
-        <Facts data-zerops-automated-what="" size="body">
-          <Fact label="How many">
-            <ToggleGroup
-              aria-label="How many"
-              className="-my-1"
-              onValueChange={(next) => {
-                const chosen = Number(next[0]);
-                if (!AUTOMATED_COUNTS.some((one) => one === chosen)) return;
-                setNames((current) => automatedNames(current, chosen, (taken) => propose(taken)));
-                setWaitingPress(false);
-              }}
-              value={[String(count)]}
-            >
-              {AUTOMATED_COUNTS.map((one) => (
-                <Toggle
-                  aria-label={oneOrMany(one, "1 Mate", `${String(one)} Mates`)}
-                  key={one}
-                  value={String(one)}
-                >
-                  <span className="tabular-nums">{one}</span>
-                </Toggle>
-              ))}
-            </ToggleGroup>
-          </Fact>
-          <Fact label="Tasks from">
-            {automatedSourcesSaid(props.sources)}
-            {props.sources.kind === "none" ? <>. {props.sourcesLink}</> : null}
-          </Fact>
-          <Fact label="Model">
-            {keyNote?.kind !== "missing" ? (
-              automatedModelSaid(limits?.model)
+        <div className="mt-4 flex justify-center" data-swap-in="">
+          <ToggleGroup
+            aria-label="How many"
+            className="w-35"
+            onValueChange={([next]) => {
+              const chosen = Number(next);
+              if (!AUTOMATED_COUNTS.some((one) => one === chosen)) return;
+              setCount(chosen);
+              setWaitingPress(false);
+            }}
+            value={[String(count)]}
+          >
+            {AUTOMATED_COUNTS.map((one) => (
+              <Toggle
+                aria-label={oneOrMany(one, "1 Mate", `${String(one)} Mates`)}
+                className="flex-1"
+                data-swap-focus={one === count ? "" : undefined}
+                key={one}
+                size="segmented-body"
+                value={String(one)}
+              >
+                <span className="tabular-nums">{one}</span>
+              </Toggle>
+            ))}
+          </ToggleGroup>
+        </div>
+        <Facts className="mt-8" data-swap-in="" size="body">
+          <Fact label="Tasks from">{automatedSourcesSaid(props.sources)}</Fact>
+          <Fact label="Ready in">
+            {recipe === "reading" ? (
+              <Skeleton className="my-0.5 h-4 w-28" />
             ) : (
-              <>
-                No key yet.{" "}
-                {!keyNote.canSet ? (
-                  "An Owner or Admin sets it."
-                ) : props.onOpenKeySettings === undefined ? null : (
-                  <InlineButton onClick={props.onOpenKeySettings} type="button">
-                    Set the key
-                  </InlineButton>
-                )}
-              </>
+              automatedReadyIn(recipe)
             )}
           </Fact>
           {limits === undefined ? null : <Fact label="May spend">{automatedSpend(limits)}</Fact>}
-        </Facts>
-        {props.forecast}
-        <div className="flex flex-col gap-2.5">
-          <Button
-            aria-busy={waits || undefined}
-            className="w-full"
-            disabled={waits || ended || limited}
-            size="lg"
-            type="submit"
-          >
-            {addAutomatedButton(names, groupName)}
-          </Button>
-          <p
-            aria-live="polite"
-            className={cn(
-              "m-0 text-center text-line empty:-mt-2.5",
-              failed || ended ? "text-status-failed-text" : "text-muted-foreground",
-            )}
-            id={`${id}-line`}
-          >
-            {line}
-          </p>
-          <Text
-            className="text-center text-pretty"
-            data-zerops-mate-cost=""
-            render={<p />}
-            variant="remark"
-          >
-            {automatedNext(count, recipe)}{" "}
+          <Fact label="Computers">
+            Billed by use{" "}
             <InlineButton render={<a href={ZEROPS_PRICING_URL} rel="noreferrer" target="_blank" />}>
               Prices
+              <ArrowUpRightIcon aria-hidden="true" />
             </InlineButton>
-          </Text>
-        </div>
+          </Fact>
+        </Facts>
+      </div>
+      {/* Out of the scroll, so Add is always on screen. */}
+      <div className="flex flex-col gap-2.5 px-6 pt-4 pb-4" data-swap-foot="">
+        {props.forecast}
+        <Button
+          aria-busy={waits || undefined}
+          className="w-full"
+          disabled={waits || ended || limited}
+          size="lg"
+          type="submit"
+        >
+          {addAutomatedButton(count)}
+        </Button>
+        <p
+          aria-live="polite"
+          className={cn(
+            "m-0 text-center text-line empty:-mt-2.5",
+            failed || ended ? "text-status-failed-text" : "text-muted-foreground",
+          )}
+          id={`${id}-line`}
+        >
+          {line}
+        </p>
+        {props.onBack === undefined ? null : (
+          <Button
+            className="w-full"
+            onClick={props.onBack}
+            size="lg"
+            type="button"
+            variant="ghost-muted"
+          >
+            <ChevronLeftIcon aria-hidden="true" />
+            Back
+          </Button>
+        )}
       </div>
     </form>
+  );
+}
+
+/**
+ * The organization holds no key for them: they cannot run, so nothing offers to add them. Who may
+ * set the key goes there; anyone else reads who can.
+ */
+export function NoAutomatedKey({
+  onSetKey,
+  onBack,
+}: {
+  /** To where the key is set, for who may set it. */
+  readonly onSetKey: (() => void) | undefined;
+  readonly onBack: (() => void) | undefined;
+}) {
+  return (
+    <>
+      <div className="px-6 pt-1 pb-6 text-pretty" data-zerops-surface="no-automated-key">
+        <DialogDescription>
+          They run on the organization’s API key.
+          {onSetKey === undefined ? " An Owner or Admin sets it." : null}
+        </DialogDescription>
+      </div>
+      {onSetKey === undefined && onBack === undefined ? null : (
+        <DialogFooter>
+          {onBack === undefined ? null : (
+            <Button data-swap-focus="" onClick={onBack} type="button" variant="ghost">
+              Back
+            </Button>
+          )}
+          {onSetKey === undefined ? null : (
+            <Button onClick={onSetKey} type="button">
+              Set the key
+            </Button>
+          )}
+        </DialogFooter>
+      )}
+    </>
   );
 }

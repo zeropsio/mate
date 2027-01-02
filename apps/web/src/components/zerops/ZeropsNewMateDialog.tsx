@@ -7,8 +7,7 @@ import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { generateBotName, newMateTint, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { InlineButton } from "../ui/button";
+import { useNavigate } from "@tanstack/react-router";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
 import { useMemo, useState } from "react";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
@@ -17,7 +16,12 @@ import { randomUUID } from "~/lib/utils";
 import { configuredHq } from "~/zerops/accountHq";
 import { useCreationReadsTrouble } from "~/zerops/creationReads";
 import { beginCreation, refuseAddHere } from "~/zerops/creations";
-import { useNewMateDialog, type NewMateAgain } from "~/zerops/newMate";
+import {
+  AUTOMATED_MATES_ID,
+  AUTOMATED_MATES_SHOWN,
+  useNewMateDialog,
+  type NewMateAgain,
+} from "~/zerops/newMate";
 import { useAppsChanges, useMateNames } from "~/zerops/projectFlows";
 import {
   creationRunId,
@@ -36,12 +40,16 @@ import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAppIntake, useOrgAiKeys } from "~/zerops/useAutomationSettings";
-import { automatedKeyState, type AutomatedKeyState } from "~/zerops/automatedMate.logic";
+import { automatedKeyState } from "~/zerops/automatedMate.logic";
 import { useAppTaskSource, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 
-import { Dialog, DialogPopup } from "../ui/dialog";
-import { AddAutomatedMatesForm, type AddAutomatedMatesFormProps } from "./AddAutomatedMatesForm";
-import { automatedSourcesWords } from "./addAutomatedMates.logic";
+import {
+  AddAutomatedMatesForm,
+  NoAutomatedKey,
+  type AddAutomatedMatesFormProps,
+  type AutomatedMateChoice,
+} from "./AddAutomatedMatesForm";
+import { automatedMatesTitle, automatedSourcesWords } from "./addAutomatedMates.logic";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDialog";
@@ -127,10 +135,27 @@ export function NewMateDialog({
   // Once offered, a dropped stream never shuts the form over what is filled in: the press asks.
   const [offered, setOffered] = useState(false);
   if (addOffer.kind === "allowed" && !offered) setOffered(true);
-  // Whether the organization holds the API key automated Mates run on: said in their dialog. An
-  // HQ that keeps no organization keys can't make them. Read from the app's root once signed in,
-  // it is known before the dialog's first frame.
-  const automatedKey = automatedKeyState(useOrgAiKeys(again?.automated === true).read.keys);
+  // The dialog is on automated Mates: turned to from its first setting, the Mate on show their
+  // first, or asked for them from the start (a schedule that needs one, an Add started over).
+  const [automated, setAutomated] = useState<{
+    readonly first: AutomatedMateChoice | undefined;
+    readonly turned: boolean;
+  } | null>(() =>
+    again?.automated !== true
+      ? null
+      : {
+          first:
+            again.botName === undefined
+              ? undefined
+              : { name: again.botName, face: { tint: again.tint, shape: again.shape } },
+          turned: false,
+        },
+  );
+  // Whether the organization holds the API key automated Mates run on, without which none is
+  // added. An HQ that keeps no organization keys can't make them. Read from the app's root once
+  // signed in, it is known before their first frame.
+  const automatedKey = automatedKeyState(useOrgAiKeys(automated !== null).read.keys);
+  const setsKey = useOrgOffers()("add_automated_mate").kind === "allowed";
   if (project === undefined) return null;
   const { group } = project;
   const door = newMateDoor({
@@ -225,51 +250,8 @@ export function NewMateDialog({
     else openMate({ projectId: action.projectId });
   };
 
-  // Automated Mates have their own dialog: how many, no people list, what they do. A project
-  // that takes no Mate now says why as New Mate does.
-  if (again?.automated === true && closed === undefined)
-    return (
-      <ProjectLimit organizationId={activeOrganization?.id ?? null}>
-        {(forecast) => (
-          <AutomatedMatesDialog
-            again={again}
-            forecast={forecast}
-            groupId={group.groupId}
-            groupName={group.name}
-            keyState={automatedKey}
-            onCancel={dismiss}
-            onCreate={(choice) => {
-              // Each comes up in the menu and the project's pool; the person stays where they are.
-              for (const mate of choice.mates)
-                begin({
-                  name: mate.name,
-                  face: mate.face,
-                  withAgent: true,
-                  recipe: choice.recipe,
-                  automated: true,
-                });
-              dismiss();
-            }}
-            onOpenKeySettings={() => {
-              // The dialog gives way to where the key is set.
-              dismiss();
-              void navigate({ to: "/settings/automation" });
-            }}
-            propose={(names) =>
-              generateBotName([...taken.names, ...names], (bytes) => crypto.getRandomValues(bytes))
-            }
-            recipe={recipe}
-            takenBotNames={taken}
-            unanswered={unanswered}
-            tintFor={(name) =>
-              again.botName !== undefined && name === again.botName
-                ? again.tint
-                : newMateTint(candidates, name)
-            }
-          />
-        )}
-      </ProjectLimit>
-    );
+  const noKey = automatedKey === "missing";
+  const back = automated?.turned === true ? () => setAutomated(null) : undefined;
   return (
     <ProjectLimit organizationId={activeOrganization?.id ?? null}>
       {(forecast) => (
@@ -285,6 +267,65 @@ export function NewMateDialog({
             />
           )}
           {...(forecast === undefined ? {} : { forecast })}
+          automated={
+            automated === null
+              ? undefined
+              : {
+                  title: automatedMatesTitle(group.name, noKey),
+                  form: noKey ? (
+                    <NoAutomatedKey
+                      onBack={back}
+                      onSetKey={
+                        setsKey
+                          ? () => {
+                              // The dialog gives way to where the key is set.
+                              dismiss();
+                              void navigate({ to: "/settings/automation" });
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <AutomatedMates
+                      first={automated.first}
+                      forecast={forecast}
+                      groupId={group.groupId}
+                      groupName={group.name}
+                      onBack={back}
+                      onCreate={(choice) => {
+                        for (const mate of choice.mates)
+                          begin({
+                            name: mate.name,
+                            face: mate.face,
+                            withAgent: true,
+                            recipe: choice.recipe,
+                            automated: true,
+                          });
+                        dismiss();
+                        // Asked for where something needs them (a schedule in a chat), the person
+                        // stays there; added from *Add a Mate*, they land where the new ones stand,
+                        // as on a new Mate's own page.
+                        if (automated?.turned === true)
+                          void navigate({
+                            to: "/group/$groupId/settings",
+                            params: { groupId: group.groupId },
+                            hash: AUTOMATED_MATES_ID,
+                            hashScrollIntoView: AUTOMATED_MATES_SHOWN,
+                          });
+                      }}
+                      propose={(names) =>
+                        generateBotName([...taken.names, ...names], (bytes) =>
+                          crypto.getRandomValues(bytes),
+                        )
+                      }
+                      recipe={recipe}
+                      takenBotNames={taken}
+                      tintFor={(name) => newMateTint(candidates, name)}
+                      unanswered={unanswered}
+                    />
+                  ),
+                }
+          }
           closed={closed}
           // The Mate's own name, its project's built from it: started over, the name it was asked with.
           askedName={again?.botName}
@@ -300,6 +341,7 @@ export function NewMateDialog({
           groupName={group.name}
           // Add lands on the new Mate's page, which takes the focus.
           landsElsewhere
+          onAutomated={(first) => setAutomated({ first, turned: true })}
           onCancel={dismiss}
           onCreate={(choice) => {
             const id = begin(choice);
@@ -326,70 +368,30 @@ export function NewMateDialog({
 }
 
 /**
- * *Add automated Mates*, over whatever the person looks at: the project's sources and the limits on
- * a task are read while it is open (`AddAutomatedMatesForm`).
+ * The dialog's automated state: the project's sources and the limits on a task are read while it
+ * is on show (`AddAutomatedMatesForm`).
  */
-function AutomatedMatesDialog({
+function AutomatedMates({
   groupId,
-  again,
   recipe,
-  keyState,
   ...form
-}: Omit<
-  AddAutomatedMatesFormProps,
-  "firstName" | "tier" | "tierLoading" | "sources" | "keyState" | "admin" | "limits" | "sourcesLink"
-> & {
+}: Omit<AddAutomatedMatesFormProps, "tier" | "tierLoading" | "sources" | "limits"> & {
   readonly groupId: string;
-  readonly again: NewMateAgain;
   readonly recipe: ReturnType<typeof useZeropsGroupRecipe>;
-  readonly keyState: AutomatedKeyState;
 }) {
-  const setsKey = useOrgOffers()("add_automated_mate").kind === "allowed";
   const intake = useAppIntake(groupId).read.intake;
   const slack = useAppTaskSource("hqAppSlack", groupId).read.setting;
   const discord = useAppTaskSource("hqAppDiscord", groupId).read.setting;
   const webhooks = useAppTaskSource("hqAppWebhooks", groupId).read.setting;
   const schedules = useAppTaskSource("hqAppSchedules", groupId).read.setting;
   const limits = useOrgTaskSource("hqTaskLimits").read.setting;
-  const known = <T,>(setting: { readonly state: string; readonly held?: T }) =>
-    setting.state === "known" ? setting.held : undefined;
-  const sources = automatedSourcesWords({ intake, slack, discord, webhooks, schedules });
   return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) form.onCancel();
-      }}
-      open
-    >
-      <DialogPopup className="max-w-md" placement="center" size="sm">
-        <AddAutomatedMatesForm
-          {...form}
-          admin={setsKey}
-          sourcesLink={
-            <InlineButton
-              render={
-                <Link
-                  params={{ groupId }}
-                  search={{ sub: "sources" }}
-                  to="/group/$groupId/board"
-                  onClick={(event) => {
-                    if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey)
-                      form.onCancel();
-                  }}
-                />
-              }
-            >
-              Add a source
-            </InlineButton>
-          }
-          firstName={again.botName}
-          keyState={keyState}
-          limits={known(limits)}
-          sources={sources}
-          tier={recipe.tier}
-          tierLoading={creationRecipe(recipe) === "reading"}
-        />
-      </DialogPopup>
-    </Dialog>
+    <AddAutomatedMatesForm
+      {...form}
+      limits={limits.state === "known" ? limits.held : undefined}
+      sources={automatedSourcesWords({ intake, slack, discord, webhooks, schedules })}
+      tier={recipe.tier}
+      tierLoading={creationRecipe(recipe) === "reading"}
+    />
   );
 }

@@ -19,7 +19,7 @@ import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useProjection } from "~/zerops/accountData";
 import { useOrgRight } from "~/zerops/useHqOffers";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
-import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
+import { useAddMate } from "~/zerops/newMate";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
   useFlowNavigation,
@@ -156,7 +156,6 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  const addAutomatedMates = useAddAutomatedMates();
   // Settings › Automation, for an Owner or Admin: what automated Mates may spend, their model.
   const automation = useOrgRight("structure");
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
@@ -229,7 +228,6 @@ function ProjectPage<T>({
       automation={automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
       entry={entry}
       facts={facts}
-      onAddAutomated={() => addAutomatedMates(groupId)}
       onAddMate={onAddMate}
       props={props}
     />

@@ -171,7 +171,8 @@ export function OverviewCardMate({
   const mark = (
     <>
       <MateServicesNotBuiltMark projectId={projectId} />
-      {markedAutomated ? <MateAutomatedMark /> : null}
+      {/* On the project's page the section it stands in says it. */}
+      {markedAutomated && PageRowView === undefined ? <MateAutomatedMark /> : null}
     </>
   );
   const stamp = (

@@ -31,6 +31,7 @@ import {
   projectFixtureWeb,
   stopServices,
   zeropsProject,
+  type Birth,
 } from "./project-page.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
@@ -865,6 +866,7 @@ function kettle(
   work = noOpenRelease,
   operation?: HqOperation,
   costs = { production: 0.26, mate: 2.5 },
+  births: ReadonlyArray<Birth> = [],
 ): EvidenceFixture<HomeProps> {
   const workKey = "c:3";
   const standing = held
@@ -899,6 +901,7 @@ function kettle(
       roleCode: "OWNER",
       apps: [
         projectApp(appId, name, {
+          births,
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
@@ -1089,6 +1092,32 @@ const SLOW = {
   code: 9000,
   release: 9000,
 };
+
+/** An automated Mate HQ is making for Kettle: a birth alone, no project of its own yet. */
+const automatedBirth = (mate: string, tint: string, shape: string): Birth =>
+  ({
+    id: `birth-${mate.toLowerCase()}`,
+    face: JSON.stringify({ tint, shape }),
+    startedAt: new Date(NOW - 20_000).toISOString(),
+    projectId: null,
+    intent: {
+      projectName: mate,
+      recipe: { kind: "none" },
+      agents: [],
+      standUp: true,
+      automated: true,
+      placement: { role: "dev", name: mate, chief: false },
+      location: null,
+    },
+    operation: {
+      kind: "birth",
+      phase: "accepted",
+      at: new Date(NOW - 20_000).toISOString(),
+      acceptedAt: new Date(NOW - 20_000).toISOString(),
+    },
+    state: "running",
+    offers: [],
+  }) as unknown as Birth;
 
 /** Kettle with v0.2.0 ready to release, the step that heads its Overview. */
 function kettleReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
@@ -1733,6 +1762,10 @@ export const projectHomeFixtures = {
   "service-failed": almanac("service-failed"),
   "names-first": almanac("first"),
   "names-first-many": almanac("first-many"),
+  "overview-automated-coming": kettle({}, false, noOpenRelease, undefined, undefined, [
+    automatedBirth("Taj", "violet", "gem"),
+    automatedBirth("Ivy", "coral", "pentagon"),
+  ]),
   "overview-kettle": kettle({}),
   // The Board's own sample: its page's card counts what the Board draws (Project Board, O-backlog).
   "overview-board": {

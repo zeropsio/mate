@@ -1,4 +1,5 @@
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
+import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { act, createElement } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
@@ -46,6 +47,7 @@ function form(limited: boolean, names: TakenBotNames = { names: [], complete: tr
         tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
         recipe: "present",
         defaultTintFor: () => "coral" as const,
+        onAutomated: () => undefined,
         onCancel: () => undefined,
         onCreate: (choice) => sent.push(choice),
         access: (held) => {
@@ -134,7 +136,6 @@ it("MN-ADD-ENDS-AUTOMATED: Automated Mates' Add on names that are not coming is 
       { open: true, onOpenChange: () => undefined },
       createElement(AddAutomatedMatesForm, {
         groupName: "Shop",
-        firstName: "Quinn",
         propose: () => "Rhea",
         takenBotNames: { names: [], complete },
         unanswered,
@@ -142,11 +143,7 @@ it("MN-ADD-ENDS-AUTOMATED: Automated Mates' Add on names that are not coming is 
         tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
         tierLoading: false,
         sources: { kind: "reading" },
-        sourcesLink: null,
-        keyState: "unknown",
-        admin: true,
         limits: undefined,
-        onCancel: () => undefined,
         onCreate: () => (sent += 1),
       }),
     );
@@ -162,4 +159,35 @@ it("MN-ADD-ENDS-AUTOMATED: Automated Mates' Add on names that are not coming is 
   expect(root.findAll((node) => node.type === "p" && node.props.children === why)).toHaveLength(1);
   act(() => view!.update(drawn(true)));
   expect(sent).toBe(0);
+});
+
+// witness: apps/web/src/components/zerops/AddAutomatedMatesForm.tsx | if (!names.includes(free)) → if (names.includes(free))
+it("MN-AUTOMATED-FREE-NAME: An automated Mate whose proposed name turns out taken is added under a free one; breaks: Add refuses a name its dialog gives nobody a way to change", () => {
+  const sent: Array<ReadonlyArray<string>> = [];
+  const free = ["Rhea", "Milo", "Wren", "Iris"];
+  const drawn = (names: ReadonlyArray<string>) =>
+    createElement(
+      Dialog,
+      { open: true, onOpenChange: () => undefined },
+      createElement(AddAutomatedMatesForm, {
+        groupName: "Shop",
+        first: { name: "Quinn", face: { tint: "coral", shape: MATE_SHAPE_OF_TINT.coral } },
+        propose: (taken) => free.find((name) => !taken.includes(name)) ?? "Juno",
+        takenBotNames: { names, complete: names.length > 0 },
+        tintFor: () => "coral" as const,
+        tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
+        tierLoading: false,
+        sources: { kind: "reading" },
+        limits: undefined,
+        onCreate: ({ mates }) => sent.push(mates.map(({ name }) => name)),
+      }),
+    );
+  act(() => {
+    view = create(drawn([]));
+  });
+  act(() => view!.update(drawn(["Quinn"])));
+  act(() => view!.root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toHaveLength(1);
+  expect(sent[0]).not.toContain("Quinn");
 });
