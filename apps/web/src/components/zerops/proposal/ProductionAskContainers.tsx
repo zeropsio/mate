@@ -33,6 +33,7 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { PlacePageLink } from "../../settingsNext/SettingsSubPage";
 import { releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
@@ -114,7 +115,8 @@ export function ReleaseOfferAsk({
   const openNext = useOpenNextRelease(groupId ?? "");
   const openReview = useOpenReview();
   const live = productionRelease(flow);
-  const site = openFrontDoor(usePlaceAddresses(live?.projectId).addresses);
+  const place = usePlaceAddresses(live?.projectId);
+  const site = openFrontDoor(place.addresses);
   const offer = flow?.release;
   const view = releaseOfferView({
     params: proposal.params,
@@ -182,6 +184,20 @@ export function ReleaseOfferAsk({
         process={process}
         reader={readerAt(Date.parse(askedAt))}
         site={site === undefined ? undefined : { host: site.host, url: site.url }}
+        ownDomain={
+          place.lacksOwnDomain &&
+          release.mayRelease &&
+          !watching &&
+          groupId !== undefined &&
+          live?.projectId !== undefined ? (
+            <PlacePageLink
+              groupId={groupId}
+              intent="add-domain"
+              place={live.projectId}
+              sub="addresses"
+            />
+          ) : undefined
+        }
         onNotNow={() => void ask.decide({ state: "declined", at: new Date().toISOString() })}
         onReview={() => {
           if (groupId === undefined) return;

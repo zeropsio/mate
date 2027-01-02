@@ -321,6 +321,31 @@ export function domainProposalRecords(
 }
 
 /**
+ * Whether the project already has what the proposal adds: one routing holds every named domain and
+ * leads to its service's port, which HQ answers an approval of as done. Its card then shows the
+ * records still missing and has nothing to add.
+ */
+export function domainAlreadyThere(place: PlaceAddresses, proposal: DomainProposal): boolean {
+  const { domains, port } = proposal.params;
+  return (
+    place.state === "ready" &&
+    place.domains.some(
+      (each) =>
+        domains.every((name) => each.routingDomains.includes(name)) &&
+        each.targets.some(
+          (target) =>
+            target.serviceId === proposal.serviceId && target.port === port && target.path === "/",
+        ),
+    )
+  );
+}
+
+/** The title of a card whose domains are there already: what it shows, as it adds nothing. */
+export function domainThereTitle(proposal: DomainProposal): string {
+  return `DNS for ${domainNames(proposal.params.domains)}`;
+}
+
+/**
  * How far an approved domain is from answering, as the project's addresses show it: the one of its
  * domains furthest behind speaks for them. Undefined while the addresses are read, or where the
  * project holds none of them.

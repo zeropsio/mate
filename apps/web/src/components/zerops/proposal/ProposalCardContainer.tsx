@@ -75,6 +75,7 @@ import { ProposalCard, type ProposalCardProps } from "./ProposalCard";
 import { RevealAsk } from "./RevealAskContainer";
 import { endProjectOperationIntent } from "../ZeropsOperationEnd.logic";
 import {
+  domainAlreadyThere,
   domainProposalRecords,
   domainProposalState,
   envProposalWrite,
@@ -586,6 +587,7 @@ function Proposal({
       domainRecords={
         proposal.kind === "domain.add" ? domainProposalRecords(place, proposal) : undefined
       }
+      domainThere={proposal.kind === "domain.add" && domainAlreadyThere(place, proposal)}
       onOpenAddresses={
         proposal.kind === "domain.add" && domainPlace !== null
           ? () => openAddresses({ projectId: domainPlace.projectId })

@@ -32,6 +32,12 @@ import {
   type McpProposal,
   type McpProposalStatus,
 } from "~/components/zerops/proposal/mcpProposal.logic";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -467,6 +473,7 @@ const CARDS: ReadonlyArray<{
   readonly proposal: ZeropsProposal;
   readonly stage: ProposalStage;
   readonly failure?: string;
+  readonly domainThere?: boolean;
   readonly domainState?: ProposalCardProps["domainState"];
   readonly domainRecords?: ProposalCardProps["domainRecords"];
   readonly approveBlocked?: string;
@@ -517,6 +524,25 @@ const CARDS: ReadonlyArray<{
   { proposal: { ...ASK_CHIEF, id: "ask-failed" }, stage: "failed", failure: "Delivery failed." },
   { proposal: DOMAIN, stage: "open" },
   { proposal: { ...DOMAIN, id: "domain-running" }, stage: "running" },
+  // Asked again once the project has them: the records it still lacks, and nothing to add.
+  {
+    proposal: { ...DOMAIN, id: "domain-there" },
+    stage: "open",
+    domainThere: true,
+    domainState: {
+      tone: "waiting",
+      words: "Waiting for your DNS. Add contoso.com's records at your DNS provider.",
+    },
+    domainRecords: {
+      records: [
+        { type: "A", name: "contoso.com", value: "93.185.106.128" },
+        { type: "AAAA", name: "contoso.com", value: "2001:db8:4a7:1d::1" },
+      ],
+      bothRequired: true,
+      cnames: [],
+      certificates: [],
+    },
+  },
   {
     proposal: { ...DOMAIN, id: "domain-dns" },
     stage: "done",
@@ -574,6 +600,7 @@ function Card(card: (typeof CARDS)[number]) {
       declines={card.declines}
       decidedAt={stage === "open" ? null : "15:02"}
       decidedBy={stage === "open" ? null : "Ada"}
+      domainThere={card.domainThere ?? false}
       domainState={card.domainState}
       domainRecords={card.domainRecords}
       doneWords={card.doneWords}
@@ -752,11 +779,19 @@ function Harness() {
   );
 }
 
+// A live release's card links to where its domain is set.
+const router = createRouter({
+  routeTree: createRootRoute(),
+  history: createMemoryHistory({ initialEntries: ["/"] }),
+});
+
 const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      <RouterContextProvider router={router}>
+        <Harness />
+      </RouterContextProvider>
     </StrictMode>,
   );
 }

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 
 import { EventLine } from "~/components/chat/ConversationRows";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
+import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import {
   releaseOfferProcess,
   releaseOfferView,
@@ -115,6 +116,8 @@ const OFFERS: ReadonlyArray<{
   readonly unread?: boolean;
   /** Read in someone else's conversation. */
   readonly watching?: boolean;
+  /** Production has no domain of the person's own. */
+  readonly noDomain?: boolean;
 }> = [
   { name: "waiting" },
   { name: "moved", live: { ...LIVE, head: MOVED, suggestion: "v0.1.7" }, changes: 4 },
@@ -158,6 +161,13 @@ const OFFERS: ReadonlyArray<{
     steps: stepsAt("check"),
   },
   { name: "live", releases: RELEASED, ended: ended("live"), live: NOTHING_WAITS },
+  {
+    name: "live-no-domain",
+    releases: RELEASED,
+    ended: ended("live"),
+    live: NOTHING_WAITS,
+    noDomain: true,
+  },
   {
     name: "failed",
     releases: RELEASED,
@@ -229,6 +239,11 @@ function Offer(fixture: (typeof OFFERS)[number]) {
         proposal={proposal}
         reader={READER}
         site={{ host: "tea.example.com", url: "https://tea.example.com" }}
+        ownDomain={
+          fixture.noDomain === true ? (
+            <PlacePageLink groupId="tea" intent="add-domain" place="p-production" sub="addresses" />
+          ) : undefined
+        }
         view={view}
       />
     </ConversationWatchContext>

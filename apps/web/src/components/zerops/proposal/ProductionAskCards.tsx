@@ -16,7 +16,7 @@ import type {
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
-import { use, useId, type ReactNode } from "react";
+import { use, useId, type ReactElement, type ReactNode } from "react";
 
 import { FIRST_PRESS } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { AskCard, AskFooter } from "../../ask/AskCard";
@@ -55,6 +55,8 @@ interface ReleaseOfferAskCardProps {
   readonly meter: { readonly done: number; readonly total: number } | null;
   /** Where production answers, to open once it is live. */
   readonly site: { readonly host: string; readonly url: string } | undefined;
+  /** Live with no domain of the person's own: the link to where they put it on one. */
+  readonly ownDomain?: ReactElement | undefined;
   readonly onReview: () => void;
   readonly onNotNow: () => void;
   readonly refusal?: string | undefined;
@@ -168,14 +170,21 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
                     </Text>
                   </span>
                 ) : state.kind === "done" && site !== undefined ? (
-                  <Button
-                    aria-label={`Open ${site.host}`}
-                    render={<a href={site.url} rel="noreferrer" target="_blank" />}
-                    size="icon-xs"
-                    variant="ghost-muted"
-                  >
-                    <ArrowUpRightIcon aria-hidden="true" />
-                  </Button>
+                  <span className="flex items-center gap-2">
+                    <Button
+                      aria-label={`Open ${site.host}`}
+                      render={<a href={site.url} rel="noreferrer" target="_blank" />}
+                      size="icon-xs"
+                      variant="ghost-muted"
+                    >
+                      <ArrowUpRightIcon aria-hidden="true" />
+                    </Button>
+                    {props.ownDomain === undefined ? null : (
+                      <InlineButton render={props.ownDomain}>
+                        {RELEASE_OFFER_WORDS.ownDomain}
+                      </InlineButton>
+                    )}
+                  </span>
                 ) : undefined
               }
               folded

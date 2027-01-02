@@ -35,6 +35,7 @@ import {
   proposalPress,
   proposalTitle,
   proposalWhere,
+  domainThereTitle,
   type DomainProposalState,
   type domainProposalRecords,
   type ProposalStage,
@@ -90,6 +91,8 @@ export interface ProposalCardProps {
   readonly domainState?: DomainProposalState | undefined;
   /** `domain.add`, approved: the records its domains still need at the DNS provider. */
   readonly domainRecords?: ReturnType<typeof domainProposalRecords> | undefined;
+  /** `domain.add`, undecided: the project has these domains already, so nothing is added. */
+  readonly domainThere?: boolean;
   /** `domain.add`, approved: opens the project's addresses. */
   readonly onOpenAddresses?: (() => void) | undefined;
   /**
@@ -153,8 +156,10 @@ export function ProposalCard(props: ProposalCardProps) {
           doneWords: props.doneWords,
         });
   const restartNames = props.restarts?.restart ?? [];
-  const title =
-    stage === "open" && restartNames.length > 0
+  const there = proposal.kind === "domain.add" && stage === "open" && props.domainThere === true;
+  const title = there
+    ? domainThereTitle(proposal)
+    : stage === "open" && restartNames.length > 0
       ? `${proposalTitle(proposal)}, then restart ${listWords(restartNames)}`
       : proposal.kind === "mate.message"
         ? askedTitle(proposalTitle(proposal), proposal.params.to.mateName, props.recipient?.name)
@@ -170,7 +175,9 @@ export function ProposalCard(props: ProposalCardProps) {
         label:
           proposal.kind === "mate.message"
             ? `Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate}`
-            : proposalPress(proposal, tier),
+            : there
+              ? "Done"
+              : proposalPress(proposal, tier),
         onPress: props.onApprove,
         disabled: props.approveBlocked !== undefined,
         waitsFor: props.approveWaits === true ? props.approveBlocked : undefined,
@@ -227,7 +234,8 @@ export function ProposalCard(props: ProposalCardProps) {
             // Production carries the risk, where the ask acts on it (an application's access is no
             // one environment's); stopping takes a service offline anywhere.
             destructive={
-              (where !== null && isProduction(where)) || proposal.kind === "service.stop"
+              !there &&
+              ((where !== null && isProduction(where)) || proposal.kind === "service.stop")
             }
             // While its approval runs the presses stand, held, the main one saying what runs.
             main={main}
@@ -283,8 +291,8 @@ export function ProposalCard(props: ProposalCardProps) {
             {props.refusal}
           </Text>
         ) : null}
-        {proposal.kind === "domain.add" && decided ? (
-          <DomainProgress {...props} stage={stage} />
+        {proposal.kind === "domain.add" && (decided || there) ? (
+          <DomainProgress {...props} />
         ) : null}
       </AskCard>
     </div>
@@ -446,11 +454,13 @@ function Attachment({ title, text }: { readonly title: string; readonly text: st
 }
 
 /**
- * An approved domain: how far it is from answering, as the project's addresses show it, and the
- * records it still needs at the DNS provider.
+ * A domain the project has: how far it is from answering, as the project's addresses show it, and
+ * the records it still needs at the DNS provider.
  */
-function DomainProgress(props: ProposalCardProps & { readonly stage: "done" | "unseen" }) {
-  const { domainState, domainRecords } = props;
+function DomainProgress({
+  domainState,
+  domainRecords,
+}: Pick<ProposalCardProps, "domainState" | "domainRecords">) {
   if (domainState === undefined && domainRecords === undefined) return null;
   const tone = domainState?.tone;
   return (

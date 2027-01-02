@@ -44,6 +44,8 @@ export const RELEASE_OFFER_WORDS = {
   /** After the release production still runs, where one failed: "v0.1.3 still runs". */
   stillRuns: "still runs",
   reviewTip: "Opens the release; nothing goes out yet.",
+  /** Live at its zerops.app address alone: the way to where the person's own domain is set. */
+  ownDomain: "Use your own domain",
 } as const;
 
 /** What the application offers now, beside what the Mate asked for. */
