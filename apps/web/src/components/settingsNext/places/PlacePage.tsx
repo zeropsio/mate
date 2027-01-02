@@ -5,7 +5,14 @@ import {
   type PlaceRowsRead,
   type PlaceSpendRead,
 } from "@t3tools/client-runtime/data/projections/place";
-import { PlacesHelp } from "~/components/zerops/project/projectHelp";
+import {
+  DeploysHelp,
+  DomainsHelp,
+  PlaceSettingsHelp,
+  PlacesHelp,
+  ReleasesHelp,
+  VaultHelp,
+} from "~/components/zerops/project/projectHelp";
 import { Navigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { KeyRoundIcon, Settings2Icon, SignpostIcon } from "lucide-react";
@@ -223,11 +230,33 @@ function placeDoors(doors: PlaceDoorRows): ReadonlyArray<PageDoor> {
   return [
     ...(doors.domains === undefined
       ? []
-      : [{ id: "domains", icon: <SignpostIcon />, title: "Domains", ...doors.domains }]),
+      : [
+          {
+            id: "domains",
+            icon: <SignpostIcon />,
+            title: "Domains",
+            help: <DomainsHelp />,
+            ...doors.domains,
+          },
+        ]),
     ...(doors.vault === undefined
       ? []
-      : [{ id: "vault", icon: <KeyRoundIcon />, title: "Vault", ...doors.vault }]),
-    { id: "settings", icon: <Settings2Icon />, title: "Settings", link: doors.settings },
+      : [
+          {
+            id: "vault",
+            icon: <KeyRoundIcon />,
+            title: "Vault",
+            help: <VaultHelp />,
+            ...doors.vault,
+          },
+        ]),
+    {
+      id: "settings",
+      icon: <Settings2Icon />,
+      title: "Settings",
+      help: <PlaceSettingsHelp />,
+      link: doors.settings,
+    },
   ];
 }
 
@@ -320,6 +349,7 @@ export function PlacePageView({
       <PageDoors columns={3} data-place-doors="" doors={placeDoors(doors)} />
       {work?.notes}
       <PlaceRuns
+        help={production ? <ReleasesHelp /> : <DeploysHelp />}
         runs={work?.runs}
         title={production ? "Releases" : "Deploys"}
         top={[

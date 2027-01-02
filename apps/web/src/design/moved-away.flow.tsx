@@ -25,7 +25,7 @@ function PlacesView({ removes }: { readonly removes: boolean }) {
   return (
     <Page>
       <PageBody>
-        <Section title="Production and stage">
+        <Section help={null} title="Production and stage">
           <PageRows>
             <MovedPlaceRow
               kind="production"

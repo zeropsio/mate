@@ -5,6 +5,7 @@
  * closing one asking first. Who may connect is checked before
  * anything is sent: an IPv6 port takes only IPv6 ranges, a bare address is that address alone.
  */
+import { DirectHelp } from "../project/projectHelp";
 import type {
   DirectPort,
   PlaceAddresses,
@@ -68,7 +69,7 @@ export function AddressesDirect({
 }) {
   const opening = ctx.canWrite && mode.kind === "open-port";
   return (
-    <AddressesSection part="direct" title="Direct connections">
+    <AddressesSection help={<DirectHelp />} part="direct" title="Direct connections">
       {place.portsState === "reading" ? (
         <Loading count={1} label="Reading open ports" shape="rows" />
       ) : null}

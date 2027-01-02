@@ -12,6 +12,7 @@ it("SNL-RUNSOLDER: A Production's whole list ends with the press for its older r
     renderToStaticMarkup(
       createElement(PlaceRuns, {
         title: "Releases",
+        help: createElement("i"),
         top: [],
         runs: {
           kind: "rows",

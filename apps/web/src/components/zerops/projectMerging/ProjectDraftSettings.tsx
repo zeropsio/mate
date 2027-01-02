@@ -1,4 +1,5 @@
 import { Failure } from "~/components/ui/failure";
+import { DroppedHelp, NewWorkHelp } from "../project/projectHelp";
 import { RadioCard, RadioGroup } from "~/components/ui/radio-group";
 import { Section } from "~/components/ui/section";
 import { Spinner } from "~/components/ui/spinner";
@@ -30,7 +31,7 @@ export function ProjectDraftSettings({ drafts }: { readonly drafts: Drafts }) {
   return (
     <>
       {newWorkStart === undefined ? null : (
-        <Section title={NEW_WORK_TITLE}>
+        <Section help={<NewWorkHelp />} title={NEW_WORK_TITLE}>
           <RadioGroup
             aria-label={NEW_WORK_TITLE}
             className="sm:grid-cols-3"
@@ -64,7 +65,7 @@ export function ProjectDraftSettings({ drafts }: { readonly drafts: Drafts }) {
         </Section>
       )}
       {dropBranch === undefined ? null : (
-        <Section title="When a change is dropped">
+        <Section help={<DroppedHelp />} title="When a change is dropped">
           <PageRows>
             <PageRow
               end={

@@ -78,10 +78,12 @@ const RUN_COLUMNS = "minmax(9.5rem, max-content) minmax(0, 1fr) 4.5rem minmax(5r
 
 export function PlaceRuns({
   title,
+  help,
   top,
   runs,
 }: {
   readonly title: string;
+  readonly help: ReactElement;
   /** What comes next or is wrong, each a row with its press. */
   readonly top: ReadonlyArray<ReactElement>;
   readonly runs: PlaceRunsRead | undefined;
@@ -100,7 +102,7 @@ export function PlaceRuns({
   const more = `${String(earlier)} earlier`;
   const unfold = () => setAll(true);
   return (
-    <Section data-place-runs="" title={title}>
+    <Section data-place-runs="" help={help} title={title}>
       {phone ? (
         <PageRows>
           {top}

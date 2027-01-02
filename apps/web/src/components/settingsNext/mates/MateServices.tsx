@@ -3,6 +3,7 @@
  * and what each cost over the last 30 days, read once (`useMateServices`) for the Mate's page, which
  * lists them as a place does (`PlaceServiceList`), and the Services tab beside its conversation.
  */
+import { MateServicesHelp } from "~/components/zerops/project/projectHelp";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -225,7 +226,13 @@ export function MateServicesSection({
 }: {
   readonly services: Pick<MateServicesView, "rows" | "cents"> | undefined;
 }) {
-  return <PlaceServiceList rows={services?.rows} totalCents={services?.cents} />;
+  return (
+    <PlaceServiceList
+      help={<MateServicesHelp />}
+      rows={services?.rows}
+      totalCents={services?.cents}
+    />
+  );
 }
 
 /**

@@ -45,6 +45,7 @@ export interface AddressesContext {
  */
 export function AddressesSection({
   title,
+  help,
   caption,
   action,
   part,
@@ -52,6 +53,7 @@ export function AddressesSection({
   children,
 }: {
   readonly title: string;
+  readonly help: ReactNode;
   readonly caption?: string;
   readonly action?: ReactNode;
   readonly part: string;
@@ -60,7 +62,14 @@ export function AddressesSection({
   readonly children?: ReactNode;
 }) {
   return (
-    <Section action={action} data-addresses-part={part} level={3} size="panel" title={title}>
+    <Section
+      action={action}
+      data-addresses-part={part}
+      help={help}
+      level={3}
+      size="panel"
+      title={title}
+    >
       {caption === undefined ? null : (
         <Text className="-mt-1.5 max-w-xl" render={<p />} variant="note">
           {caption}

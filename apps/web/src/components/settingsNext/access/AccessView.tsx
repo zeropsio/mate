@@ -1,4 +1,5 @@
 import type { ProjectAccessRead } from "@t3tools/client-runtime/data/projections/project";
+import { RequestsHelp } from "~/components/zerops/project/projectHelp";
 import type {
   AccessCandidate,
   GivenLevel,
@@ -82,7 +83,7 @@ export function AccessView({
   return (
     <PageBody data-part="project-access">
       {access.requestFailure === undefined || requestActions === undefined ? null : (
-        <Section title="Asks for access">
+        <Section help={<RequestsHelp />} title="Asks for access">
           <Failure
             action={
               <Button onClick={requestActions.retry} size="sm" variant="secondary">
@@ -135,7 +136,11 @@ function AccessRequests({
   readonly actions: RequestActions;
 }) {
   return (
-    <Section {...(requests.length > 0 ? { count: requests.length } : {})} title="Asks for access">
+    <Section
+      {...(requests.length > 0 ? { count: requests.length } : {})}
+      help={<RequestsHelp />}
+      title="Asks for access"
+    >
       {/* The row that would say it is gone. */}
       {late.map(({ id, words }) => (
         <Text key={id} render={<p />} role="status" variant="note">

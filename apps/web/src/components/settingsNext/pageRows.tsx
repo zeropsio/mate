@@ -187,7 +187,10 @@ export function DoorRow({
   title,
   what,
   link,
+  help,
 }: {
+  /** What stands behind it (`SectionHelp`). */
+  readonly help?: ReactElement | undefined;
   readonly icon: ReactNode;
   readonly title: string;
   readonly what?: ReactNode;
@@ -203,6 +206,7 @@ export function DoorRow({
               {what}
             </Text>
           )}
+          {help}
           <RowOpens />
         </>
       }
@@ -384,6 +388,8 @@ export function ColumnRowsLoading({
 /** A page of a place's or a Mate's own: its mark, its name, what is in it where that is worth saying. */
 export interface PageDoor {
   readonly id: string;
+  /** What stands behind it (`SectionHelp`). */
+  readonly help: ReactElement;
   readonly icon: ReactNode;
   readonly title: string;
   readonly what?: ReactNode;
@@ -392,25 +398,29 @@ export interface PageDoor {
 }
 
 /** A door as a tile: its mark, its name, and what is in it under the name. */
-function DoorTile({ icon, title, what, link }: PageDoor) {
+function DoorTile({ icon, title, what, link, help }: PageDoor) {
   return (
-    <Card pressable render={link}>
-      <span className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-3.5">
-        <span aria-hidden="true" className="flex text-muted-foreground [&_svg]:size-4.5">
-          {icon}
-        </span>
-        <span className="grid min-w-0">
-          <Text render={<span />} truncate variant="heading">
-            {title}
-          </Text>
-          {what === undefined ? null : (
-            <Text render={<span />} truncate variant="note">
-              {what}
+    <div className="group/section relative">
+      <Card pressable render={link}>
+        <span className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-3.5">
+          <span aria-hidden="true" className="flex text-muted-foreground [&_svg]:size-4.5">
+            {icon}
+          </span>
+          <span className="grid min-w-0">
+            <Text render={<span />} truncate variant="heading">
+              {title}
             </Text>
-          )}
+            {what === undefined ? null : (
+              <Text render={<span />} truncate variant="note">
+                {what}
+              </Text>
+            )}
+          </span>
         </span>
-      </span>
-    </Card>
+      </Card>
+      {/* Beside the card's press, never inside it: a link holds no button. */}
+      <span className="absolute end-0.5 top-0.5 flex">{help}</span>
+    </div>
   );
 }
 
@@ -436,6 +446,7 @@ export function PageDoors({
       <PageRows {...data}>
         {doors.map((door) => (
           <DoorRow
+            help={door.help}
             icon={door.icon}
             key={door.id}
             link={door.link}

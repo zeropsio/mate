@@ -4,6 +4,7 @@
  * it said at the heading. As `FollowRules`, which
  * every choice of a rule is drawn as; its owner's alone.
  */
+import { WhoAsksHelp } from "~/components/zerops/project/projectHelp";
 import type { MateAsks } from "@t3tools/client-runtime/zerops/hq";
 import { useRef } from "react";
 
@@ -34,6 +35,7 @@ export function MateAsksSettingView(props: MateAsksSettingViewProps) {
   const chosen = useRef(false);
   return (
     <Section
+      help={<WhoAsksHelp />}
       action={
         props.saving ? (
           <span className="flex" role="status">

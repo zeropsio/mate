@@ -3,7 +3,14 @@
  * and made of cards of rows (`PageRows`): its own page (`?tab=mates&mate=<key>`) and the line of
  * every page below it. Pure, so the design flow draws them with fixtures.
  */
-import { MatePageHelp } from "~/components/zerops/project/projectHelp";
+import {
+  AgentsHelp,
+  EntriesHelp,
+  MatePageHelp,
+  MateSettingsHelp,
+  PersonaHelp,
+  VaultHelp,
+} from "~/components/zerops/project/projectHelp";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import {
   KeyRoundIcon,
@@ -84,6 +91,15 @@ const DOOR_NAMES = {
   settings: "Settings",
 } as const satisfies Record<MateDoorEntry["id"], string>;
 
+/** What stands behind each, in the words its page says. */
+const DOOR_HELP = {
+  agents: <AgentsHelp />,
+  persona: <PersonaHelp />,
+  vault: <VaultHelp />,
+  entries: <EntriesHelp />,
+  settings: <MateSettingsHelp />,
+} as const satisfies Record<MateDoorEntry["id"], ReactElement>;
+
 export interface MatePageViewProps {
   readonly name: string;
   /** The way back: the project's page. */
@@ -142,6 +158,7 @@ export function MatePageView(props: MatePageViewProps) {
         data-mate-doors=""
         doors={props.doors.map((door) => ({
           id: door.id,
+          help: DOOR_HELP[door.id],
           icon: DOOR_ICONS[door.id],
           link: props.open(door.id),
           title: DOOR_NAMES[door.id],

@@ -44,6 +44,7 @@ import {
   AccessHelp,
   AgentsHelp,
   DomainsHelp,
+  EntriesHelp,
   PersonaHelp,
   PressesHelp,
   VaultHelp,
@@ -133,8 +134,9 @@ const backToMate = (groupId: string, mate: string) => (
   <Link {...mateSettingsLocation(groupId, mate)} />
 );
 
-/** What each page's words mean; *Who came in* says what it is in a line of its own. */
-const SUB_PAGE_HELP: Partial<Record<MateSubPage, ReactElement>> = {
+/** What each page's words mean. */
+const SUB_PAGE_HELP: Readonly<Record<MateSubPage, ReactElement>> = {
+  entries: <EntriesHelp />,
   agents: <AgentsHelp />,
   persona: <PersonaHelp />,
   addresses: <DomainsHelp />,

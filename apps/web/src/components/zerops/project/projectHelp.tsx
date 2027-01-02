@@ -5,7 +5,7 @@
 import { BADGE_WORDS, LEVEL_MEANING } from "@t3tools/client-runtime/zerops/projectPeople";
 
 import { SectionHelp } from "~/components/ui/section-help";
-import { MATE_SAYS } from "~/zerops/helpWords";
+import { AUTOMATED_MATE_SAYS, MATE_SAYS, PERSONA_SAYS } from "~/zerops/helpWords";
 import { PROJECT_DOCS } from "~/zerops/zeropsDocs";
 
 import { MateFace } from "../primitives";
@@ -38,7 +38,7 @@ export const PlacesHelp = () => (
 export const MatesHelp = () => (
   <SectionHelp
     about={MATES_TITLE}
-    more={{ label: "The words Mate uses", href: PROJECT_DOCS.words }}
+    more={{ label: "Subscriptions, keys and models", href: PROJECT_DOCS.models }}
     words={[
       {
         name: "Mate",
@@ -47,7 +47,7 @@ export const MatesHelp = () => (
       },
       {
         name: "Automated Mate",
-        line: "Takes tasks from the Board by itself, even while you’re away.",
+        line: AUTOMATED_MATE_SAYS,
         mark: <MateFace size={32} state="idle" tint="violet" />,
       },
     ]}
@@ -176,21 +176,221 @@ export const PersonaHelp = () => (
     words={[
       {
         name: "Persona",
-        line: "How a Mate works and talks in every chat. Pick one, or write your own.",
+        line: `${PERSONA_SAYS} Pick one, or write your own.`,
       },
     ]}
   />
 );
+
+const ACCEPT = {
+  name: "Accept",
+  line: "Takes a Draft on, to be built with everyone’s latest code.",
+};
+const MERGE = { name: "Merge", line: "Adds the change to main, where your team builds on it." };
+const RELEASE = { name: "Release", line: "Puts the merged code live in Production." };
 
 /** The three presses a project's and a Mate's settings are about. */
 export const PressesHelp = () => (
   <SectionHelp
     about="Accept, Merge and Release"
     more={{ label: "The three decisions", href: PROJECT_DOCS.presses }}
+    words={[ACCEPT, MERGE, RELEASE]}
+  />
+);
+
+const LINES = {
+  name: "The small lines",
+  line: "How much of each it used, hour by hour, over the last day.",
+};
+
+/** What a place runs on. */
+export const ServicesHelp = () => (
+  <SectionHelp
+    about="Services"
+    more={{ label: "Trace a rise in spending", href: PROJECT_DOCS.spend }}
     words={[
-      { name: "Accept", line: "Takes a Draft on, to be built with everyone’s latest code." },
-      { name: "Merge", line: "Adds the change to main, where your team builds on it." },
-      { name: "Release", line: "Puts the merged code live in Production." },
+      { name: "Service", line: "One part your app runs on: its code, a database or storage." },
+      LINES,
+      { name: "Other", line: "Small costs that belong to no single service." },
+    ]}
+  />
+);
+
+/** What a Mate runs on, its rows by the names they wear there. */
+export const MateServicesHelp = () => (
+  <SectionHelp
+    about="Services"
+    more={{ label: "How the Draft pool works", href: PROJECT_DOCS.pool }}
+    words={[
+      { name: "Its computer", line: "Where the Mate works and keeps its files." },
+      {
+        name: "Draft pool",
+        line: "Runs several Drafts side by side, each on its own. More of them cost more.",
+      },
+      { name: "Its app", line: "Its own running copy of the merged code." },
+      LINES,
+      { name: "Other", line: "Small costs that belong to no single service." },
+    ]}
+  />
+);
+
+export const ReleasesHelp = () => (
+  <SectionHelp
+    about="Releases"
+    more={{ label: "Release an update", href: PROJECT_DOCS.release }}
+    words={[
+      { name: "Release", line: "A numbered version of your app. It can carry several changes." },
+      { name: "Live", line: "The version your users have now." },
+      {
+        name: "Roll back",
+        line: "Puts an earlier version live again. Your data stays as it is.",
+      },
+    ]}
+  />
+);
+
+export const DeploysHelp = () => (
+  <SectionHelp
+    about="Deploys"
+    more={{ label: "How Stages work", href: PROJECT_DOCS.stages }}
+    words={[{ name: "Deploy", line: "Each time this Stage was built again, newest first." }]}
+  />
+);
+
+export const EntriesHelp = () => (
+  <SectionHelp
+    about="Who came in"
+    words={[
+      {
+        name: "Who came in",
+        line: "Every time somebody opened this Mate’s computer, or tried to. Only its owner sees it.",
+      },
+    ]}
+  />
+);
+
+/** What a place's Settings holds. */
+export const PlaceSettingsHelp = () => (
+  <SectionHelp
+    about="Settings"
+    words={[
+      { name: "Settings", line: "Who can open it, what a Stage follows, and how to remove it." },
+    ]}
+  />
+);
+
+/** What a Mate's Settings holds. */
+export const MateSettingsHelp = () => (
+  <SectionHelp
+    about="Settings"
+    words={[
+      {
+        name: "Settings",
+        line: "Who can ask this Mate, what follows Accept and Merge, who has access, and deleting it.",
+      },
+    ]}
+  />
+);
+
+export const WhoMergesHelp = () => (
+  <SectionHelp
+    about="who merges and releases"
+    more={{ label: "The three decisions", href: PROJECT_DOCS.presses }}
+    words={[MERGE, RELEASE]}
+  />
+);
+
+export const AfterAcceptHelp = () => (
+  <SectionHelp
+    about="After Accept"
+    more={{ label: "The three decisions", href: PROJECT_DOCS.presses }}
+    words={[ACCEPT, { name: "After it", line: "When the change is built again as main moves on." }]}
+  />
+);
+
+export const AfterMergeHelp = () => (
+  <SectionHelp
+    about="After Merge"
+    more={{ label: "The three decisions", href: PROJECT_DOCS.presses }}
+    words={[MERGE, { name: "After it", line: "When the merged code is built where it runs." }]}
+  />
+);
+
+export const NewWorkHelp = () => (
+  <SectionHelp
+    about="new work while a change waits"
+    words={[
+      {
+        name: "New work",
+        line: "It can begin on top of the change that waits, or from main without it.",
+      },
+    ]}
+  />
+);
+
+export const DroppedHelp = () => (
+  <SectionHelp
+    about="dropped changes"
+    words={[{ name: "Dropped", line: "A change somebody ended without merging it." }]}
+  />
+);
+
+export const WhoAsksHelp = () => (
+  <SectionHelp
+    about="who can ask"
+    more={{ label: "How Mates ask each other", href: PROJECT_DOCS.asks }}
+    words={[
+      {
+        name: "Asking",
+        line: "Another Mate writes to this one and brings its answer back to its own chat.",
+      },
+    ]}
+  />
+);
+
+export const SourceHelp = () => (
+  <SectionHelp
+    about="What it runs"
+    more={{ label: "How Stages work", href: PROJECT_DOCS.stages }}
+    words={[{ name: "Source", line: "The code this Stage builds: main, or a branch you name." }]}
+  />
+);
+
+export const RequestsHelp = () => (
+  <SectionHelp
+    about="Asks for access"
+    words={[{ name: "Ask", line: "Somebody wants to reach this project. Let them in or say no." }]}
+  />
+);
+
+/** One part of the app and the addresses that lead to it. */
+export const PartHelp = ({ name }: { readonly name: string }) => (
+  <SectionHelp
+    about={name}
+    more={{ label: "Choose what a domain opens", href: PROJECT_DOCS.destination }}
+    words={[{ name, line: "A part of your app that answers at the addresses below." }]}
+  />
+);
+
+export const DirectHelp = () => (
+  <SectionHelp
+    about="Direct connections"
+    words={[
+      {
+        name: "Direct connection",
+        line: "An open port: another program reaches the service itself, not a web page.",
+      },
+    ]}
+  />
+);
+
+export const IpHelp = () => (
+  <SectionHelp
+    about="IP addresses"
+    more={{ label: "Add the DNS records", href: PROJECT_DOCS.domains }}
+    words={[
+      { name: "IP address", line: "The number a domain’s DNS records point to." },
+      { name: "Your own IPv4", line: "Needed for direct connections over IPv4. It costs extra." },
     ]}
   />
 );

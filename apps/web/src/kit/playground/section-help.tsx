@@ -21,7 +21,7 @@ export default definePlayground({
   initial: {
     about: "Mates",
     name: "Mate",
-    line: "A coding agent with its own workspace and one chat you come back to.",
+    line: "A coding agent you pilot in chat, on your own subscription.",
     more: "The words Mate uses",
   },
   render: ({ about, name, line, more }) => (

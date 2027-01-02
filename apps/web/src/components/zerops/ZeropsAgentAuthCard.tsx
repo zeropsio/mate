@@ -2,6 +2,7 @@ import {
   AGENT_OWNERSHIP_RECOVERY_LABEL,
   ZEROPS_AGENT_NAMES,
 } from "@t3tools/client-runtime/zerops/agentSignIn";
+import { AccountsHelp, NotSignedInHelp, OpenCodeHelp } from "./AgentHelp";
 import { agentSignInStanding, loginFor } from "@t3tools/client-runtime/zerops/agentLogin";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import { crewRunsLine, type CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -206,7 +207,12 @@ export function ZeropsAgentAuthCard({
       {signed.map(({ id, defaults, extra, status, view, mine }) => {
         const provider = providerOf(accounts.providers, id, defaults?.id);
         return (
-          <Section data-agent-id={id} key={id} title={ZEROPS_AGENT_NAMES[id]}>
+          <Section
+            data-agent-id={id}
+            help={<AccountsHelp agent={ZEROPS_AGENT_NAMES[id]} />}
+            key={id}
+            title={ZEROPS_AGENT_NAMES[id]}
+          >
             <PageRows>
               <PageAccount
                 agentId={id}
@@ -256,12 +262,12 @@ export function ZeropsAgentAuthCard({
         );
       })}
       {openCode?.keyed === true ? (
-        <Section title="OpenCode">
+        <Section help={<OpenCodeHelp />} title="OpenCode">
           <PageRows>{openCode.rows}</PageRows>
         </Section>
       ) : null}
       {unsigned.length === 0 && openCode?.keyed !== false ? null : (
-        <Section title="Not signed in">
+        <Section help={<NotSignedInHelp />} title="Not signed in">
           <PageRows>
             {unsigned.map(({ id, status, view }) => (
               <AgentSettingsRow

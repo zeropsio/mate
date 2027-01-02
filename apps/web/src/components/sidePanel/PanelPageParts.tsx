@@ -177,6 +177,7 @@ export function PanelPageBody({
 export function PanelGroup({
   title,
   count,
+  help,
   action,
   children,
   ...data
@@ -184,13 +185,22 @@ export function PanelGroup({
   readonly title: ReactNode;
   /** How many it holds, or its one fact ("$2.47"), beside the title. */
   readonly count?: ReactNode;
+  /** What its words mean (`SectionHelp`), after the title and the count. */
+  readonly help?: ReactNode;
   /** The group's own small press or state, at the heading's end. */
   readonly action?: ReactNode;
   readonly children: ReactNode;
 } & { readonly [name: `data-${string}`]: string | undefined }) {
   return (
-    <section className="flex min-w-0 flex-col gap-2" data-panel-group="" {...data}>
-      <SectionHeader action={action} count={count} level={3} size="panel" title={title} />
+    <section className="group/section flex min-w-0 flex-col gap-2" data-panel-group="" {...data}>
+      <SectionHeader
+        action={action}
+        count={count}
+        help={help}
+        level={3}
+        size="panel"
+        title={title}
+      />
       {children}
     </section>
   );

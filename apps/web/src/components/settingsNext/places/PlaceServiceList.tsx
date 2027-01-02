@@ -1,4 +1,5 @@
 import { grantedNothing } from "@t3tools/client-runtime/zerops/topology";
+import { ServicesHelp } from "~/components/zerops/project/projectHelp";
 import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { formatCents } from "@t3tools/shared/usageFormat";
@@ -11,7 +12,7 @@ import {
   NetworkIcon,
   ServerIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
 
 import { MateMark } from "~/components/MateMark";
 import { Sparkline } from "~/components/ui/chart";
@@ -387,12 +388,15 @@ function ServiceRow({
  */
 export function PlaceServiceList({
   rows,
+  help = <ServicesHelp />,
   totalCents,
   actionOf,
   children,
 }: {
   /** None while its services are read. */
   readonly rows: ReadonlyArray<BandServiceRow> | undefined;
+  /** What its rows are, where they are not a place's: a Mate's own. */
+  readonly help?: ReactElement | undefined;
   /** The place's last 30 days, in whole cents; none where billing named none. */
   readonly totalCents: number | undefined;
   /** A row's own press: *Delete* on a service HQ stopped that the setup no longer has. */
@@ -418,6 +422,7 @@ export function PlaceServiceList({
         )
       }
       data-place-services=""
+      help={help}
       title="Services"
     >
       {phone ? (

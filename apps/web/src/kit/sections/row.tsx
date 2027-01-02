@@ -36,6 +36,7 @@ function SettingsRows() {
 
   return (
     <Section
+      help={null}
       className="w-full max-w-3xl"
       mark={<StopGlyph label="Stage environment" stop={3} />}
       title="Stage"

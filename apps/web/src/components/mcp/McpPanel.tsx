@@ -14,6 +14,7 @@
  *
  * `McpPanelBody` draws the Tools surface. `McpPanel` supplies the Mate's reads and commands.
  */
+import { ToolsHelp } from "../zerops/AgentHelp";
 import { InlineFold } from "~/components/ui/opens";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -540,7 +541,7 @@ export function McpPanelBody(props: {
     // On a Mate's Agents page: one section, nothing added yet one row with its press.
     const empty = held !== null && state.list !== null;
     return (
-      <Section title={MCP_WORDS.title}>
+      <Section help={<ToolsHelp />} title={MCP_WORDS.title}>
         {empty ? (
           <PageRows>
             <PageRow

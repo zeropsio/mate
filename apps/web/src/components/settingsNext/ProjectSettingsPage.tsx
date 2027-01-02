@@ -1,5 +1,5 @@
 import { pressWhy, type ProjectPress } from "@t3tools/client-runtime/data";
-import { PressesHelp } from "~/components/zerops/project/projectHelp";
+import { PressesHelp, WhoMergesHelp } from "~/components/zerops/project/projectHelp";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -86,7 +86,7 @@ export function ProjectOwnSettings({
       </PageRows>
       {/* Absent outside an account, where nothing is saved. */}
       {merging.save === undefined ? null : (
-        <Section title="Who merges and releases">
+        <Section help={<WhoMergesHelp />} title="Who merges and releases">
           <ProjectMergingLimit merging={merging} open={open} />
         </Section>
       )}

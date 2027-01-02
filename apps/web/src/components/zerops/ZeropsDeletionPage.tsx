@@ -408,13 +408,13 @@ export function ZeropsDeletionPage({
       ) : (
         <>
           {mates.length === 0 ? null : (
-            <Section title="Mates">
+            <Section help={null} title="Mates">
               <Card variant="flat">
                 <List>{mates.map(renderRow)}</List>
               </Card>
             </Section>
           )}
-          <Section title="Project parts">
+          <Section help={null} title="Project parts">
             {parts.length === 0 ? (
               <Text render={<p />} variant="description">
                 {page.nothing}
@@ -426,13 +426,13 @@ export function ZeropsDeletionPage({
             )}
           </Section>
           {code.length === 0 ? null : (
-            <Section title="Code">
+            <Section help={null} title="Code">
               <Card variant="flat">
                 <List>{code.map(renderRow)}</List>
               </Card>
             </Section>
           )}
-          <Section title="Confirm">
+          <Section help={null} title="Confirm">
             <div className="flex flex-col gap-5">
               <Text render={<p />} variant="description">
                 {view.offered ? `${view.summary} ${view.becomes.line}` : view.summary}

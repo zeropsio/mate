@@ -93,7 +93,7 @@ function ColourPage() {
         const roles = THEME_COLOR_ROLES.filter((role) => roleFamily(role) === family);
         if (roles.length === 0) return null;
         return (
-          <Section count={roles.length} key={family} title={family}>
+          <Section help={null} count={roles.length} key={family} title={family}>
             <Card variant="flat">
               <Table>
                 <TableHeader>
@@ -128,7 +128,7 @@ function ColourPage() {
           </Section>
         );
       })}
-      <Section count={Object.keys(SERVICE_STATUS_TONES).length} title="Status tones">
+      <Section help={null} count={Object.keys(SERVICE_STATUS_TONES).length} title="Status tones">
         <Card variant="flat">
           <Table>
             <TableHeader>
@@ -166,7 +166,7 @@ function ColourPage() {
           </Table>
         </Card>
       </Section>
-      <Section title="Identity">
+      <Section help={null} title="Identity">
         <Card variant="flat">
           <Table>
             <TableHeader>
@@ -394,14 +394,14 @@ function MotionPage() {
       line="Only what the person did animates: three durations, one strong ease-out for what arrives, one ease-in-out for a paired enter and leave. Reduced motion places instead."
       title="Motion"
     >
-      <Section title="Durations">
+      <Section help={null} title="Durations">
         <Card variant="flat">
           {(Object.keys(MOTION.duration) as Array<keyof typeof MOTION.duration>).map((step) => (
             <MotionRow key={step} step={step} />
           ))}
         </Card>
       </Section>
-      <Section title="Curves">
+      <Section help={null} title="Curves">
         <div className="flex flex-wrap gap-8">
           {(
             [

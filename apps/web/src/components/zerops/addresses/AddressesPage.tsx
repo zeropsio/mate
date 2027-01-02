@@ -2,6 +2,7 @@
  * One place's addresses: its domains, per-service Zerops links, direct connections and IPs.
  * Its container (`PlaceAddressesPage`) supplies the place's evidence and owns its writes.
  */
+import { IpHelp } from "../project/projectHelp";
 import { dayWords } from "@t3tools/shared/dateWords";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import {
@@ -351,7 +352,7 @@ function IpSection({
       : "For direct connections over IPv4";
   const confirming = canBuy && asking && ips.ownV4 === undefined && !assigning && !maybe;
   return (
-    <AddressesSection part="ip" title="IP addresses">
+    <AddressesSection help={<IpHelp />} part="ip" title="IP addresses">
       {[
         { title: "IPv6", value: ips.v6 },
         { title: "Your own IPv4", value: ips.ownV4 },

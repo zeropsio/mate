@@ -373,7 +373,7 @@ function UsageTab({ playground }: { readonly playground: KitPlayground }) {
   const usage = playground.usage;
   if (usage === undefined) return null;
   const column = (title: string, lines: readonly string[], good: boolean) => (
-    <Section count={lines.length} title={title}>
+    <Section help={null} count={lines.length} title={title}>
       <Card variant="flat">
         <div className="flex flex-col p-1">
           {lines.map((line) => (

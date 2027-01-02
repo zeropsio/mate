@@ -11,6 +11,7 @@
  *
  * `FollowSettings` is the two rules on a settings page: the organization's, a project's, a Mate's.
  */
+import { AfterAcceptHelp, AfterMergeHelp } from "./project/projectHelp";
 import { CheckIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -34,6 +35,8 @@ import { useFollowSettings } from "~/zerops/useFollowSettings";
 import { SettingsGroup, SettingsRow } from "../settings/settingsLayout";
 import { RadioMark } from "../settings/settingsParts";
 import { searchableSetting } from "../settings/settingsSearch";
+
+const FOLLOW_HELP = { afterAccept: <AfterAcceptHelp />, afterMerge: <AfterMergeHelp /> } as const;
 
 /** One stop of a track: whose it is and its word; `null` where nothing happens at that place. */
 export type TrackStop = readonly ["yours" | "theirs" | "done", string] | null;
@@ -133,6 +136,7 @@ export function FollowRules({
             id={idOf(setting)}
             key={setting}
             level={heading}
+            help={FOLLOW_HELP[setting]}
             title={FOLLOW_TITLES[setting]}
           >
             {rows.kind === "reading" ? (
@@ -244,6 +248,7 @@ function FollowRule({
         </span>
       }
       bare
+      help={FOLLOW_HELP[row.setting]}
       id={id}
       level={heading}
       line={said === null ? (phone ? row.source : undefined) : said}

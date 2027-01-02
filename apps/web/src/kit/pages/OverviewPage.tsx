@@ -188,7 +188,7 @@ export function OverviewPage({
         )}
       </dl>
 
-      <Section line={<StartHereLine />} title="Start here">
+      <Section help={null} line={<StartHereLine />} title="Start here">
         <Card variant="flat">
           <div className="grid grid-cols-1 p-1 lg:grid-cols-2">
             {quickLinks.map(([page, title, line, Icon]) => {
@@ -210,6 +210,7 @@ export function OverviewPage({
       </Section>
 
       <Section
+        help={null}
         count={toFix === 0 ? undefined : `${toFix} to fix`}
         line="Every guard the build runs over the app, and where the app still steps outside it until its migration's day."
         title="Guard health"
@@ -245,7 +246,7 @@ export function OverviewPage({
         </div>
       </Section>
 
-      <Section count={PRINCIPLES.length} line={<PrinciplesSource />} title="Principles">
+      <Section help={null} count={PRINCIPLES.length} line={<PrinciplesSource />} title="Principles">
         <ol className="m-0 grid list-none grid-cols-1 gap-x-12 gap-y-5 p-0 lg:grid-cols-2">
           {PRINCIPLES.map(([title, line], index) => (
             <li className="flex gap-3" key={title}>
@@ -262,6 +263,7 @@ export function OverviewPage({
       </Section>
 
       <Section
+        help={null}
         count={KIT_OMISSIONS.length}
         line="Exports with no look of their own."
         title="Not shown"

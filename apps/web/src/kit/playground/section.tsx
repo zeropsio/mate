@@ -52,6 +52,7 @@ export default definePlayground({
   render: ({ title, mark, count, action, actionWraps, line, level, size }) => (
     <div className="w-[28rem]">
       <Section
+        help={null}
         action={
           action === "" ? undefined : (
             <Button size="sm" variant="ghost">

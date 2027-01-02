@@ -1,7 +1,8 @@
 /**
  * The bar over every page behind the capsule: the way between the organization's pages and the
  * person's own, drawn as the app bar's between a project and its Mate; the way between that room's
- * pages; and at its end the page's own presses (`SettingsBarEnd`). The page's name stands here
+ * pages, with what the open one is about after their names (`SettingsHelp`); and at its end the
+ * page's own presses (`SettingsBarEnd`). The page's name stands here
  * alone, so no page repeats it as a heading. Going among these pages, the raised place slides to
  * where the person pressed and the page fades under it (`pageTransitions.ts`, `settings`).
  */
@@ -29,6 +30,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { OrganizationMark } from "../zerops/OrganizationMark";
 import { PersonAvatar } from "../zerops/primitives";
+import { SettingsHelp } from "./SettingsHelp";
 import {
   settingsPlaceOf,
   NO_KEYS_HERE,
@@ -204,6 +206,7 @@ export function SettingsBarView({
             </PlaceSwitch>
           </div>
         </ScrollArea>
+        {current === null ? null : <SettingsHelp page={current} />}
         <span className="ms-auto flex flex-none items-center gap-1.5">
           {end}
           {viewOnly ? <Badge>View only</Badge> : null}

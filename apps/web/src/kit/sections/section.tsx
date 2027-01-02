@@ -57,7 +57,7 @@ export default defineKitSection({
           </Specimen>
           <Specimen label="<Section open>" note="The section's one door: Open › to its tab or page">
             <div className="w-full max-w-[36rem]">
-              <Section open={<a href="/design-project-places.html" />} title="Places">
+              <Section help={null} open={<a href="/design-project-places.html" />} title="Places">
                 <Card size="rows">
                   <Row size="sm" title="Production" />
                 </Card>
@@ -178,6 +178,7 @@ export default defineKitSection({
           >
             <div className="w-full max-w-[28rem]">
               <Section
+                help={null}
                 action={
                   <Button size="sm" variant="ghost">
                     Add access

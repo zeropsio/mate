@@ -9,6 +9,7 @@
  * does; `PersonaPanel` feeds it from the Mate's settings and HQ and writes through the Mate's one
  * persona writer (`useWriteMatePersona`), so what it shows is always what the Mate shows.
  */
+import { PersonaGroupHelp } from "./PersonaGroupHelp";
 import { InlineFold } from "~/components/ui/opens";
 import type { EnvironmentId, MatePersona } from "@t3tools/contracts";
 import { MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH } from "@t3tools/contracts";
@@ -163,12 +164,14 @@ const OnPage = createContext(false);
 /** A group of the page: the side panel's, or on a page, one of its sections. */
 function Group({
   title,
+  help,
   action,
   bare = false,
   children,
   ...data
 }: {
   readonly title: ReactNode;
+  readonly help: ReactNode;
   readonly action?: ReactNode;
   /** On a page it stands first, under no heading: the persona in use. */
   readonly bare?: boolean;
@@ -177,11 +180,11 @@ function Group({
   const page = use(OnPage);
   if (page && bare) return children;
   return page ? (
-    <Section action={action} title={title}>
+    <Section action={action} help={help} title={title}>
       {children}
     </Section>
   ) : (
-    <PanelGroup action={action} title={title} {...data}>
+    <PanelGroup action={action} help={help} title={title} {...data}>
       {children}
     </PanelGroup>
   );
@@ -413,7 +416,7 @@ export function PersonaPanelBody(
         {props.top?.(press)}
         {page}
         {props.voice === undefined ? null : (
-          <Section title={PERSONA_PAGE_WORDS.voice}>
+          <Section help={<PersonaGroupHelp group="voice" />} title={PERSONA_PAGE_WORDS.voice}>
             <PageRows>
               <PageRow
                 end={props.voice}
@@ -531,6 +534,7 @@ export function PersonaPanelBody(
           action={onPage ? undefined : writeOwn}
           bare
           data-persona-group="current"
+          help={<PersonaGroupHelp group="current" />}
           title={PERSONA_PAGE_WORDS.inUse}
         >
           {model.persona === null || persona === null ? (
@@ -552,7 +556,11 @@ export function PersonaPanelBody(
           )}
         </Group>
         {model.kept === null ? null : (
-          <Group data-persona-group="written" title={PERSONA_WORDS.writtenFor(mate)}>
+          <Group
+            data-persona-group="written"
+            help={<PersonaGroupHelp group="written" />}
+            title={PERSONA_WORDS.writtenFor(mate)}
+          >
             <Rows>
               <Row
                 aria-disabled={pending !== null || undefined}
@@ -580,6 +588,7 @@ export function PersonaPanelBody(
               ) : null
             }
             data-persona-group={group.key}
+            help={<PersonaGroupHelp group={group.key} />}
             key={group.key}
             title={group.title}
           >
@@ -674,7 +683,12 @@ function ReadPersona(props: {
 }) {
   const { mate, persona, summary } = props;
   return (
-    <Group bare data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
+    <Group
+      bare
+      data-persona-group="current"
+      help={<PersonaGroupHelp group="current" />}
+      title={PERSONA_PAGE_WORDS.inUse}
+    >
       {summary === null || persona === null ? (
         <NoPersona mate={mate} />
       ) : (

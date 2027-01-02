@@ -36,13 +36,13 @@ export function PageSample({ title }: { readonly title: string }) {
   return (
     <>
       <PageHeader actions={<Button size="sm">Invite people</Button>} count={3} title={title} />
-      <Section count={2} title="People">
+      <Section help={null} count={2} title="People">
         <Card variant="flat">
           <Row line="Owner" title="Petra Malá" />
           <Row line="Developer" title="Jan Svoboda" />
         </Card>
       </Section>
-      <Section title="Invitations">
+      <Section help={null} title="Invitations">
         <Card variant="flat">
           <Row line="Sent yesterday" title="chen@example.com" />
         </Card>

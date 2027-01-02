@@ -50,7 +50,7 @@ export function MacInstallPage() {
     <div className="h-full overflow-y-auto">
       <Page render={<main />} width="column">
         <PageHeader line="For macOS 13 or newer." title="Zerops Mate for Mac" />
-        <Section title="Install">
+        <Section help={null} title="Install">
           <ol className="grid gap-8">
             <ConnectStep
               help="Press Command and Space, type Terminal and press Return."
@@ -81,6 +81,7 @@ export function MacInstallPage() {
           </ol>
         </Section>
         <Section
+          help={null}
           line="More steps, because macOS stops apps that Apple hasn't checked."
           title="Or download the file"
         >
@@ -146,7 +147,7 @@ export function MacInstallPage() {
             </ConnectStep>
           </ol>
         </Section>
-        <Section title="Good to know">
+        <Section help={null} title="Good to know">
           <Text render={<p />} variant="description">
             New versions download by themselves. Restart the app to use them.
           </Text>

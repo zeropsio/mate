@@ -6,6 +6,7 @@
  * certificate Zerops gets next; and going live. More than three domains wait behind *N more*.
  * Removing a domain or turning a Zerops address off asks first. The add form stands over the parts.
  */
+import { PartHelp } from "../project/projectHelp";
 import type {
   AddressDomain,
   PlaceAddresses,
@@ -301,7 +302,7 @@ function AddressPartSection({
     focus !== undefined && part.domains.some(({ domainName }) => domainName === focus);
   const shown = all || more === 0 || focused ? part.domains : part.domains.slice(0, DOMAINS_SHOWN);
   return (
-    <Section data-addresses-part={part.name} title={part.name}>
+    <Section data-addresses-part={part.name} help={<PartHelp name={part.name} />} title={part.name}>
       <PageRows>
         {shown.map((entry) => (
           <DomainRow

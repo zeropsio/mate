@@ -3,6 +3,7 @@
  * holds them. A rule saves as it is picked; what it runs is saved by its own press, a branch's
  * name being typed first. Who may not write them reads them, the cards held.
  */
+import { AfterMergeHelp, SourceHelp } from "../project/projectHelp";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -75,6 +76,7 @@ export function StageBuildSettings({
           ) : undefined
         }
         data-stage-settings=""
+        help={<AfterMergeHelp />}
         title="After Merge"
       >
         <RadioGroup
@@ -130,7 +132,7 @@ function StageSourceSetting({
   const problem = source === "branch" ? branchProblem(branch) : undefined;
   const may = stage.follow.may.includes("set");
   return (
-    <Section title="What it runs">
+    <Section help={<SourceHelp />} title="What it runs">
       <RadioGroup
         aria-label="What it runs"
         disabled={!may || writes.saving !== null}

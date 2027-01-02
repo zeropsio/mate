@@ -11,6 +11,7 @@
  * (`VaultPanelContainer.tsx`) feeds it from the account's `vault` projection and operations; the
  * harness (`/design-vault.html`) draws it over the fixture.
  */
+import { VaultPartHelp } from "./vaultHelp";
 import { vaultRemoval } from "@t3tools/client-runtime/data";
 import type {
   Underway,
@@ -215,17 +216,19 @@ function PageGroup({
   title,
   // A page's heading says who reads its values, not how many.
   count: _count,
+  help,
   action,
   children,
   ...data
 }: {
   readonly title: ReactNode;
   readonly count?: ReactNode;
+  readonly help: ReactNode;
   readonly action?: ReactNode;
   readonly children: ReactNode;
 } & { readonly [name: `data-${string}`]: string | undefined }) {
   return (
-    <Section action={action} title={title} {...data}>
+    <Section action={action} help={help} title={title} {...data}>
       {children}
     </Section>
   );
@@ -836,7 +839,10 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         : undefined;
     if (mode.kind === "text" && editScope !== undefined) {
       return (
-        <Group title={`${vaultName(editScope, mateName)} as text`}>
+        <Group
+          help={<VaultPartHelp part="text" />}
+          title={`${vaultName(editScope, mateName)} as text`}
+        >
           <VaultTextEditor
             onCancel={() => setMode({ kind: "list" })}
             onChange={(text) => setMode({ ...mode, text })}
@@ -862,7 +868,11 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       review.writes.length > 0
     ) {
       return (
-        <Group count={vaultName(editScope, mateName)} title="Review changes">
+        <Group
+          count={vaultName(editScope, mateName)}
+          help={<VaultPartHelp part="review" />}
+          title="Review changes"
+        >
           <VaultReview
             applying={applying}
             impactOf={(change) => props.impactOf(editScope.ref, change)}
@@ -931,6 +941,17 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         }
         count={section.words}
         data-vault-part={section.scope.id}
+        help={
+          <VaultPartHelp
+            part={
+              section.scope.kind === "mate"
+                ? "mate"
+                : section.scope.hostname === null
+                  ? "shared"
+                  : "app"
+            }
+          />
+        }
         key={section.scope.id}
         title={
           page ? (
@@ -1008,6 +1029,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           <Group
             count={made.length}
             data-vault-made=""
+            help={<VaultPartHelp part="made" />}
             title={page ? "Set by your services" : "Services Zerops runs"}
           >
             <Rows>

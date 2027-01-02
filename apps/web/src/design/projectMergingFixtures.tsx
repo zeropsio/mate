@@ -219,7 +219,7 @@ const isMergingState = (name: string): name is MergingStateName =>
 /** The dialog's body, framed for the harness: its title, then what the dialog holds. */
 function MergingSection({ children }: { readonly children: ReactNode }) {
   return (
-    <Section aria-label={MERGING_TITLE} size="panel" title={MERGING_TITLE}>
+    <Section help={null} aria-label={MERGING_TITLE} size="panel" title={MERGING_TITLE}>
       <Card>
         <div className="p-3">{children}</div>
       </Card>

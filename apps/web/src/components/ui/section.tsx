@@ -248,7 +248,12 @@ interface SectionProps extends Omit<useRender.ComponentProps<"section">, "title"
   readonly mark?: SectionHeaderProps["mark"];
   readonly title: ReactNode;
   readonly count?: ReactNode;
-  readonly help?: SectionHeaderProps["help"];
+  /**
+   * Every section says what its words mean (`SectionHelp`), so a person who found it on one looks
+   * for it on the next. `null` only where the title is a date, where the bar over the page explains
+   * it, or where the page is itself the steps of one act (installing, deleting).
+   */
+  readonly help: ReactNode;
   readonly action?: ReactNode;
   readonly actionWraps?: boolean | undefined;
   readonly line?: ReactNode;

@@ -168,7 +168,8 @@ export function GitRepoHeading({
     <PageHeader
       actions={actions}
       back={back}
-      help={<CodeHelp />}
+      // Under the settings bar the bar explains it (`SettingsHelp`).
+      help={back === undefined ? undefined : <CodeHelp />}
       title={name}
       trail={
         back === undefined ? (

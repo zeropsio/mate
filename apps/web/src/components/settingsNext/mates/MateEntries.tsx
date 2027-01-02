@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { EntriesHelp } from "~/components/zerops/project/projectHelp";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { ArrowUpRightIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
@@ -148,7 +149,11 @@ export function MateEntriesView({
     ) : null;
   return (
     <PageBody data-mate-page="entries">
-      <PageTop back={<Link {...mateSettingsLocation(groupId, mate)} />} name={title} />
+      <PageTop
+        back={<Link {...mateSettingsLocation(groupId, mate)} />}
+        help={<EntriesHelp />}
+        name={title}
+      />
       {about.length ? <Text variant="description">{about}</Text> : null}
       {feed.state === "failed" ? (
         status
@@ -162,7 +167,7 @@ export function MateEntriesView({
             </Card>
           ) : null}
           {activityDays(feed.lines, (line) => line.at).map((day) => (
-            <Section key={day.key} title={formatDayHeading(day.at, now)}>
+            <Section help={null} key={day.key} title={formatDayHeading(day.at, now)}>
               <Card size="rows">
                 <List>{day.items.map(entry)}</List>
               </Card>

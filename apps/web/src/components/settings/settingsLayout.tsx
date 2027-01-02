@@ -164,6 +164,8 @@ export function SettingsLines({ children }: { readonly children: ReactNode }) {
 export function SettingsGroup({
   id,
   bare = false,
+  // The bar over the settings explains the page (`SettingsHelp`).
+  help = null,
   children,
   ...section
 }: Pick<
@@ -172,11 +174,19 @@ export function SettingsGroup({
 > & {
   readonly id?: string | undefined;
   readonly bare?: boolean | undefined;
+  /** Where the group stands on a page with no settings bar: a project's, a Mate's. */
+  readonly help?: ReactNode;
   readonly children: ReactNode;
 }) {
   const targetRef = useSettingsSearchTarget<HTMLElement>(id);
   return (
-    <Section {...section} id={id} ref={targetRef} tabIndex={id === undefined ? undefined : -1}>
+    <Section
+      {...section}
+      help={help}
+      id={id}
+      ref={targetRef}
+      tabIndex={id === undefined ? undefined : -1}
+    >
       {bare ? children : <SettingsLines>{children}</SettingsLines>}
     </Section>
   );

@@ -18,5 +18,11 @@ export const PROJECT_DOCS = {
   vault: `${ZEROPS_DOCS_URL}/mate/secrets#scope`,
   domains: `${ZEROPS_DOCS_URL}/mate/domains#dns`,
   copies: `${ZEROPS_DOCS_URL}/mate/which-address#main-preview`,
+  destination: `${ZEROPS_DOCS_URL}/mate/domains#destination`,
+  pool: `${ZEROPS_DOCS_URL}/mate/under-the-hood#draft-pool`,
+  release: `${ZEROPS_DOCS_URL}/mate/release#next`,
+  stages: `${ZEROPS_DOCS_URL}/mate/stages`,
+  asks: `${ZEROPS_DOCS_URL}/mate/across-projects`,
+  models: `${ZEROPS_DOCS_URL}/mate/agents`,
   agents: `${ZEROPS_DOCS_URL}/mate/agents#connect`,
 } as const;

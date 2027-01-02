@@ -67,7 +67,7 @@ export function MateFlowView({
       <Page>
         <PageBody>
           <PageTop back={back} name={`${name}’s persona`} />
-          <Section title="Voice">
+          <Section help={null} title="Voice">
             <PageRows>
               <PageRow end={voice} title="How it sounds" />
             </PageRows>
