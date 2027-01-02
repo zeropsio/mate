@@ -88,6 +88,14 @@ export const appTasksWaitingAtom = Atom.family((appId: string) =>
   ).pipe(Atom.withLabel(`zerops:tasks-waiting:${appId}`)),
 );
 
+/** Whether an application takes tasks from GitHub issues, as HQ's navigation says it. */
+export const appTakesIssuesAtom = Atom.family((appId: string) =>
+  Atom.make(
+    (get): boolean =>
+      get(hqNavigationAtom).structure?.apps.find((app) => app.id === appId)?.intake != null,
+  ).pipe(Atom.withLabel(`zerops:takes-issues:${appId}`)),
+);
+
 const HQ_STANDING_UNKNOWN: HqStanding = { kind: "unknown" };
 
 /**

@@ -14,7 +14,7 @@ import { sourceRows, webhookDisplay } from "../projectAutomation/projectAutomati
 import { automationStanding } from "./automationStanding";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { slackRefusal } from "../../settings/taskSourcesSettings.logic";
-import { appTasksWaitingAtom } from "~/state/zerops";
+import { appTakesIssuesAtom, appTasksWaitingAtom } from "~/state/zerops";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
@@ -99,16 +99,17 @@ const WITHHELD = { state: "withheld" } as const;
  * Where a project's tasks come from, read for who looks: every source for an Owner or Admin, the
  * GitHub one for anyone else, whom HQ refuses the rest.
  */
-export function useProjectSources(groupId: string) {
+export function useProjectSources(groupId: string, shown = true) {
   const admin = useOrgRight("structure");
   const intake = useAppIntake(groupId);
-  const app = admin ? groupId : null;
+  const reads = admin && shown;
+  const app = reads ? groupId : null;
   const slack = useAppTaskSource("hqAppSlack", app);
   const discord = useAppTaskSource("hqAppDiscord", app);
   const webhooks = useAppTaskSource("hqAppWebhooks", app);
   const schedules = useAppTaskSource("hqAppSchedules", app);
-  const orgSlack = useOrgTaskSource("hqSlack", admin);
-  const orgDiscord = useOrgTaskSource("hqDiscord", admin);
+  const orgSlack = useOrgTaskSource("hqSlack", reads);
+  const orgDiscord = useOrgTaskSource("hqDiscord", reads);
   const connectedOf = (setting: (typeof orgSlack | typeof orgDiscord)["read"]["setting"]) =>
     setting.state === "known" ? setting.held.connected : undefined;
   const connected = {
@@ -140,18 +141,28 @@ export function useProjectSources(groupId: string) {
 
 export type ProjectSourcesRead = ReturnType<typeof useProjectSources>;
 
-export function useProjectAutomation(groupId: string) {
+/**
+ * `whole`: its own page, which reads every source whatever HQ's navigation says. Elsewhere the
+ * navigation decides: only where it names an automated Mate or a GitHub source are the rest read,
+ * so a project without Automation asks nothing for it.
+ */
+export function useProjectAutomation(
+  groupId: string,
+  { whole = false }: { readonly whole?: boolean } = {},
+) {
   const orgId = useAccountOrgId();
   const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
   const { pool, key } = usePool(groupId);
-  const sources = useProjectSources(groupId);
-  const limits = useOrgTaskSource("hqTaskLimits");
+  const automated = members?.filter((member) => member.automated) ?? [];
+  const named = useAtomValue(appTakesIssuesAtom(groupId));
+  const shown = whole || named || automated.length > 0;
+  const sources = useProjectSources(groupId, shown);
+  const limits = useOrgTaskSource("hqTaskLimits", shown);
   const waiting = useAtomValue(appTasksWaitingAtom(groupId));
   const addMates = useAddAutomatedMates();
   const mayPut = useBoardOffers(groupId)?.put;
   const month = limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null;
   const fed = sources.rows.filter((row) => row.kind !== "failed");
-  const automated = members?.filter((member) => member.automated) ?? [];
   const standing = automationStanding({
     mates: automated.length,
     coming: automated.some((member) => member.projectId === null || member.birth !== null),

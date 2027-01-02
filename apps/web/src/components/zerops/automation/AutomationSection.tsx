@@ -5,7 +5,7 @@
  * dialog does. With nothing set up it is a dashed row, as tall, that offers to.
  */
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { Suspense, useState, type ReactNode } from "react";
 
 import { PageRow, PageRows, RowOpens } from "~/components/settingsNext/pageRows";
@@ -79,9 +79,8 @@ function NothingSetUp({ groupId, admin }: { readonly groupId: string; readonly a
         }
         title={
           <span className="flex min-w-0 items-center gap-4">
-            <span className="flex flex-none items-center gap-2 text-muted-foreground/60 max-sm:hidden">
-              <EmptySources />
-              <ArrowRightIcon aria-hidden="true" className="size-3.5" />
+            <span className="flex flex-none items-center gap-2 max-sm:hidden">
+              <EmptySources leads />
               <EmptyFaces />
             </span>
             <Text className="min-w-0" variant="description">
