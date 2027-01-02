@@ -1784,12 +1784,12 @@ function SheetSeat({
       />
       {why === undefined ? null : <HeldNote why={why} />}
       {takeBack === undefined ? null : (
-        <span className="-ms-2.5 flex phone:-ms-3.5">
+        <span className="flex">
           <Button
             disabled={pressing}
             onClick={() => list.press(takeBack)}
             size="sm"
-            variant="ghost-muted"
+            variant="secondary"
           >
             {takeBack.label}
           </Button>
