@@ -51,6 +51,8 @@ export const RETURN: Record<ComputerSystem, string> = {
 export interface Others {
   /** Their names; `undefined` while they are read. */
   readonly names: ReadonlyArray<string> | "unreadable" | undefined;
+  /** Somebody else is on the project and can't work in it: a VPN key from when they could still opens its servers. */
+  readonly kept?: boolean | undefined;
   readonly access: ReactNode;
 }
 
@@ -58,7 +60,7 @@ export interface Others {
 export const READ_ONLY_KEEPS_OUT =
   "Read only on the project keeps people out, but not Owners, Admins or anybody whose older VPN key is still in Zerops.";
 
-/** Whoever else can work in the project can enter the Mate's server through Zerops; nobody, no row. */
+/** Whoever else can work in the project, or could before, can enter the Mate's server through Zerops; nobody, no row. */
 export function OthersRow({
   mateName,
   others,
@@ -69,9 +71,9 @@ export function OthersRow({
   /** Nothing runs on the computer: only the files exchanged with it can be reached. */
   readonly filesOnly?: boolean;
 }) {
-  const { names, access } = others;
-  if (names === undefined || names.length === 0) return null;
-  const known = names !== "unreadable";
+  const { names, kept = false, access } = others;
+  if (names === undefined || (names.length === 0 && !kept)) return null;
+  const reached = filesOnly ? "the files you exchange" : "your computer";
   return (
     <Row
       control={access}
@@ -81,12 +83,18 @@ export function OthersRow({
           <UsersIcon />
         </LogoTile>
       }
-      line={`Only you give ${mateName} work, but they can get into its server through Zerops and could reach ${filesOnly ? "the files you exchange" : "your computer"} from there. ${READ_ONLY_KEEPS_OUT}`}
+      line={
+        names.length === 0
+          ? `But a VPN key somebody got while they could still opens ${mateName}'s server, and they could reach ${reached} from there, until you delete that key in Zerops.`
+          : `Only you give ${mateName} work, but they can get into its server through Zerops and could reach ${reached} from there. ${READ_ONLY_KEEPS_OUT}`
+      }
       lineWraps
       title={
-        known
-          ? `${listSome(names)} can work in this project`
-          : "Others may be able to work in this project"
+        names === "unreadable"
+          ? "Others may be able to work in this project"
+          : names.length === 0
+            ? "Nobody else can work in this project"
+            : `${listSome(names)} can work in this project`
       }
       titleWraps
     />

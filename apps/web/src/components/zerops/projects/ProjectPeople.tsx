@@ -636,12 +636,10 @@ export function ProjectAccess({
 const NO_PROJECTS: AccessProjects = [];
 
 /**
- * Who else can work in a Mate's project, by name: they are not its owner, so they give it no work,
+ * Who else can work in a Mate's project: they are not its owner, so they give it no work,
  * but Zerops opens its server to them. `undefined` while that is read.
  */
-export function useOthersAtWork(
-  projectId: string | undefined,
-): ReadonlyArray<string> | "unreadable" | undefined {
+export function useOthersAtWork(projectId: string | undefined): ReturnType<typeof othersAtWork> {
   const projects = useMemo(
     () =>
       projectId === undefined ? NO_PROJECTS : [{ projectId, kind: "mate" as const, mate: true }],

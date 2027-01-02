@@ -157,7 +157,9 @@ function Alert({
           <div
             className={cn(
               "flex min-w-0 flex-1 flex-col",
-              layout === "wrap" && "basis-48",
+              // Words with a description get a readable width, or the whole one over the action.
+              layout === "wrap" &&
+                "basis-48 has-data-[slot=alert-description]:basis-[min(18rem,calc(100%-1.75rem))]",
               surface === "tint" ? "gap-1" : "gap-0.5",
             )}
           >

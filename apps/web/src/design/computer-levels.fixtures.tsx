@@ -146,6 +146,7 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
       levels(one("box", { ...renderBox, confined: false, ...programs }, { runs: [TRAINING] })),
     ),
     shared: page(levels(mac(programs)), { others: shared(["Petra N."]) }),
+    kept: page(levels(mac(programs)), { others: shared([]) }),
     "mac-files": page(levels(mac(files)), changing),
     "files-raising": page(levels(mac(files)), { opened: { may: { raising: "apps" } } }),
     "files-ran": page(levels(mac({ ...files, ran: true })), changing),

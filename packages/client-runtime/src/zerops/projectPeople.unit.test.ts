@@ -99,7 +99,9 @@ it("ZV-OTHERSATWORK: Whoever can work in a Mate's project is named, an organizat
     },
     "mate",
   );
-  expect(others?.toString().split(",").toSorted()).toEqual(["Adam A.", "Beth B.", "Olga O."]);
+  expect(others).toEqual({ names: expect.any(Array), kept: true });
+  const { names } = others as { names: ReadonlyArray<string> };
+  expect(names.toSorted()).toEqual(["Adam A.", "Beth B.", "Olga O."]);
 });
 
 // witness: packages/client-runtime/src/zerops/projectPeople.ts | input.owned.includes(projectId) → input.owned.includes(projectId) || was === "OWNER"

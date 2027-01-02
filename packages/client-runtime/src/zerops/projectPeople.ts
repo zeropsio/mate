@@ -509,13 +509,14 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
 }
 
 /**
- * Who else can work in the project `projectId`, by name; `undefined` while that is read. An organization
- * owner or admin always counts, because Read only on the project does not keep them out.
+ * Who else can work in the project `projectId`, by name, and whether anybody else is on it without that;
+ * `undefined` while that is read. An organization owner or admin always counts as one who works, because Read
+ * only on the project does not keep them out.
  */
 export function othersAtWork(
   input: ProjectPeopleInput,
   projectId: string,
-): ReadonlyArray<string> | "unreadable" | undefined {
+): { readonly names: ReadonlyArray<string>; readonly kept: boolean } | "unreadable" | undefined {
   const view = projectPeople(input);
   if (view.kind === "reading") return undefined;
   // Without this project's own grants the list could leave out who has only those.
@@ -526,12 +527,11 @@ export function othersAtWork(
   const admins = new Set(
     input.members.list.flatMap(({ id, roleCode }) => (roleAtLeast(roleCode, "ADMIN") ? [id] : [])),
   );
-  return view.people
-    .filter(
-      ({ key, you, pending, level }) =>
-        !you && !pending && (level === "full" || level === "basic" || admins.has(key)),
-    )
-    .map(({ short }) => short);
+  const others = view.people.filter(({ you, pending }) => !you && !pending);
+  const working = others.filter(
+    ({ key, level }) => level === "full" || level === "basic" || admins.has(key),
+  );
+  return { names: working.map(({ short }) => short), kept: working.length < others.length };
 }
 
 /** What someone reaching only Mates here may do on them: "Full access on Fen · read only on Juno". */

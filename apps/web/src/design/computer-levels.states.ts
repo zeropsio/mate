@@ -32,6 +32,7 @@ export default {
     { id: "windows", label: "A Windows PC: AutoCAD runs", group: "Connected" },
     { id: "linux", label: "A Linux machine: the graphics card works", group: "Connected" },
     { id: "shared", label: "Another can work in the project", group: "Connected" },
+    { id: "kept", label: "Another only looks at the project", group: "Connected" },
     { id: "two", label: "Two, the other one busy", group: "Connected" },
     { id: "mac-files", label: "Only files", group: "Only files" },
     { id: "files-raising", label: "Apps ticked, to allow there", group: "Only files" },

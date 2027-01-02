@@ -134,7 +134,7 @@ function MatesComputers({
   const view = usePersonComputers(environmentId);
   const actCommand = useAtomCommand(zeropsCommands.computerAct, "zerops computer act");
   const pictureCommand = useAtomCommand(zeropsCommands.computerPicture, "zerops computer picture");
-  const { names, access, projectId, projectName } = useOthersNearComputers(environmentId);
+  const { names, kept, access, projectId, projectName } = useOthersNearComputers(environmentId);
   const [firstSystem] = useState(() => browserSystem(navigator.platform));
   const { letIn: onLetIn, mateAddress } = useComputerEntry(environmentId, projectId);
   const door = useComputerDoor(projectId);
@@ -178,6 +178,7 @@ function MatesComputers({
       }}
       others={{
         names,
+        kept,
         access: access === undefined ? null : <ProjectAccessButton {...access} />,
       }}
       settingsLink={<MateSettingsLink environmentId={environmentId} />}

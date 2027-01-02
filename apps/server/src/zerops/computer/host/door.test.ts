@@ -1011,6 +1011,83 @@ it("DOOR-DEVICEGOESON: A running visit of his other computer closes nothing with
   expect(t.door.why()?.state).toBe("closed");
 });
 
+// witness: apps/server/src/zerops/computer/host/door.ts | known ? start + DEVICE_SAID_MS : 0 → 0
+it("DOOR-DEVICECOMES: While a visit can still be his other computer's, only new work waits, for a minute at most; breaks: a copy on its way is cut each time his laptop comes, or a stranger's entry cuts nothing while HQ is silent.", async () => {
+  const t = computer();
+  await t.answer();
+  const comes = (visit: string) =>
+    t.door.closing({ ...closing, kind: "ssh", way: "ssh", address: theirs.address, visit });
+  await comes("z:1");
+  expect(t.door.cuts()).toBe(true);
+  await t.answer({ number: 2, reasons: [{ ...entry, visits: [{ ...theirs, id: "z:1:100" }] }] });
+  t.door.yes({ ...t.here(), device: true });
+  await comes("z:2");
+  const waits = () => [t.door.open(), t.door.cuts(), t.door.why()?.state];
+  expect(waits()).toEqual([false, false, "judging"]);
+  t.door.question();
+  t.door.failed("zerops_unavailable");
+  expect(waits()).toEqual([false, false, "judging"]);
+  t.time.now += 1000;
+  await t.answer({
+    number: 3,
+    reasons: [{ ...entry, number: 3, visits: [{ ...theirs, id: "z:2:100" }] }],
+  });
+  expect(t.door.open()).toBe(true);
+  await comes("z:3");
+  await t.answer({
+    number: 4,
+    reasons: [{ ...entry, number: 4, visits: [{ ...theirs, id: "z:3:100", key: "stranger" }] }],
+  });
+  expect(t.door.why()?.state).toBe("closed");
+  expect(t.door.cuts()).toBe(true);
+  t.door.yes(t.here());
+  await comes("z:4");
+  t.time.now += 59_999;
+  expect(t.door.cuts()).toBe(false);
+  t.time.now += 1;
+  expect(t.door.cuts()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | latest !== unsaid → false
+it("DOOR-DEVICEUNSAID: A visit HQ has not named yet is asked about again, and one it can't name closes; breaks: his laptop that connects twice in a row closes the computer, or a deleted key's visit never does.", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask([{ ...entry, visits: [theirs] }]);
+  t.door.yes({ ...t.here(), device: true });
+  const comes = (visit: string) =>
+    t.door.closing({ ...closing, kind: "ssh", way: "ssh", address: theirs.address, visit });
+  const said = (
+    number: number,
+    id: string,
+    newest: number,
+    key: string | null,
+    more: object[] = [],
+  ) =>
+    t.answer({
+      number: number + 1,
+      reasons: [{ ...entry, number, visits: [{ ...theirs, id, newest, key }] }, ...more],
+    });
+  await comes("z:2");
+  for (const newest of [7, 8]) {
+    await said(3, "z:2:100", newest, null);
+    expect(t.door.why()?.state).toBe("judging");
+    expect(t.door.wants()).toBe(false);
+    t.time.now += 2000;
+  }
+  await said(3, "z:2:100", 8, theirs.key);
+  expect(t.door.open()).toBe(true);
+  await comes("z:5");
+  await said(5, "z:5:100", 9, null, [{ ...change, number: 6 }]);
+  expect(t.door.why()?.state).toBe("closed");
+  t.door.yes(t.here());
+  await comes("z:7");
+  await said(7, "z:7:100", 10, null);
+  expect(t.door.cuts()).toBe(false);
+  t.time.now += 2000;
+  await said(7, "z:7:100", 10, null);
+  expect(t.door.why()?.state).toBe("closed");
+});
+
 // witness: apps/server/src/zerops/computer/host/door.ts | if (!device) next.visits = → next.visits =
 it("DOOR-DEVICEASKAGAIN: Asking about his other computers again leaves a colleague's visit he let in; breaks: taking back his laptop closes the computer for a visit he already answered.", async () => {
   const t = computer();

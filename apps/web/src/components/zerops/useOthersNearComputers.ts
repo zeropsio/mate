@@ -10,6 +10,8 @@ import { useOthersAtWork } from "./projects/ProjectPeople";
  */
 export function useOthersNearComputers(environmentId: EnvironmentId): {
   readonly names: ReadonlyArray<string> | "unreadable" | undefined;
+  /** Somebody else is on the project without working in it. */
+  readonly kept: boolean;
   readonly access: { readonly groupId: string } | undefined;
   /** The Mate's own project and the name of the one it belongs to, as HQ has them. */
   readonly projectId: string | undefined;
@@ -17,9 +19,11 @@ export function useOthersNearComputers(environmentId: EnvironmentId): {
 } {
   const at = useZeropsMate(environmentId);
   const { groupId, projectId, project } = at.kind === "mate" ? at.mate : {};
-  const names = useOthersAtWork(projectId);
+  const others = useOthersAtWork(projectId);
+  const read = typeof others === "object" ? others : undefined;
   return {
-    names,
+    names: read?.names ?? (others === "unreadable" ? others : undefined),
+    kept: read?.kept === true,
     projectId,
     projectName: project,
     access: groupId === undefined || projectId === undefined ? undefined : { groupId },

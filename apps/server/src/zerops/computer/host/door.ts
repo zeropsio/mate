@@ -260,6 +260,9 @@ const NOT_CHECKED_LOOK_MS = 60_000;
 const GUARD_COMES_MS = 5_000;
 /** As long as a begin waits to hear who came in. */
 const UNGUARDED_MS = 20_000;
+/** As long as what runs waits for HQ to say whether a visit is his other computer's. */
+const DEVICE_SAID_MS = 60_000;
+const DEVICE_LOOK_MS = 2_000;
 const readFile = (file: string) => {
   try {
     return process.getBuiltinModule("node:fs").readFileSync(file, "utf8");
@@ -396,6 +399,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   };
   /** Visits of his other computers, told from those he let in: *Ask again* takes back only these. */
   const ofDevices = new Set<string>();
+  /** The visits HQ could not name in its last word: one it can't name twice is a stranger's. */
+  let unsaid: string | undefined;
   const active = new Map<string, number>();
   let keptHeld = 0;
   const keepHeld = () => {
@@ -477,6 +482,13 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     (reason.way === "ssh" && (record.visits.includes(visit.id) || isMine(visit))) ||
     ofDevice(reason, visit) ||
     own(canonical(visit.address ?? ""), Date.parse(visit.began), Date.parse(visit.seen), live);
+  /** HQ names no device of a visit that connected again while it looked. */
+  const unnamed = ({ kind, way, visits, visitsMore }: Reason) =>
+    kind === "mate_entered" &&
+    way === "ssh" &&
+    !visitsMore &&
+    !!visits?.length &&
+    visits.every(({ key }) => key == null);
   const liveOnes = async (reasons: Reason[]) => {
     const asked = new Map<string, number>();
     for (const reason of reasons)
@@ -555,7 +567,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         return notify();
       }
     }
-    requireWord(event.computer ? start + 12000 : 0);
+    const known = event.way === "ssh" && record.inForce && record.devices.length > 0;
+    requireWord(Math.max(event.computer ? start + 12000 : 0, known ? start + DEVICE_SAID_MS : 0));
   };
   /** Whoever hands the closings on, from now until it is ended. Coming and going are closings too. */
   const guarded = () => {
@@ -592,7 +605,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     }
     pending = undefined;
     // What the computer itself found wrong with the word says more.
-    if (record.inForce && needed && (unanswered || !problem))
+    if (record.inForce && needed && !judging() && (unanswered || !problem))
       problem =
         code === "change_running" ? "A change at Zerops is still running. Trying again." : away;
     notify();
@@ -678,6 +691,16 @@ export const makeDoor = (root: string, options: DoorOptions) => {
             }
           : reason,
       );
+    const latest =
+      judging() && record.devices.length > 0 && reasons.length > 0 && reasons.every(unnamed)
+        ? fixed(reasons.flatMap(({ visits }) => visits!.map(({ id, newest }) => [id, newest])))
+        : undefined;
+    if (latest !== undefined && latest !== unsaid) {
+      unsaid = latest;
+      retry = now() + DEVICE_LOOK_MS;
+      return notify();
+    }
+    unsaid = undefined;
     // Like a visit he said yes to: what more it connects is no closing.
     for (const reason of body.reasons)
       for (const visit of reason.visits ?? []) if (ofDevice(reason, visit)) ofDevices.add(visit.id);

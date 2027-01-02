@@ -185,6 +185,7 @@ const readPicture: ComputersPageProps["readPicture"] = (_computer, path) =>
 /** Other people who can work in the Mate's project, by name. */
 export const shared = (names: ReadonlyArray<string>): ComputersPageProps["others"] => ({
   names,
+  kept: names.length === 0,
   access: (
     <Button size="sm" variant="secondary">
       Manage access
