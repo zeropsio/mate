@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ActivitySettings } from "../components/settings/ActivitySettings";
-import { activitySearch } from "../components/settings/activitySettings.logic";
+import { activitySearch } from "../components/settings/activitySearch";
 
 function ActivityRouteView() {
   const { show = "people" } = Route.useSearch();
