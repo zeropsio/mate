@@ -100,3 +100,36 @@ it.effect(
       }).pipe(Effect.provide(automationLayer.pipe(Layer.provideMerge(serverSettingsLayer))));
     }).pipe(Effect.provide(mateFiles)),
 );
+
+// witness: apps/server/src/zerops/ZeropsAutomation.ts | read._tag === "Success" && changesTo(read.success, keys).length === 0 → read._tag !== "Success" || changesTo(read.success, keys).length === 0
+it.effect(
+  "AW-BROKENUNREAD: A key HQ takes back while neither the settings file parses nor the saved key can be read is let go; breaks: one failed read keeps an automated Mate spending a key its organization removed",
+  () =>
+    Effect.gen(function* () {
+      const { settingsPath, secretsDir } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* Effect.gen(function* () {
+        const automation = yield* ZeropsAutomation;
+        yield* automation.heard({ automated: true } as LinkedMate);
+        yield* automation.keysHeard([
+          { env: OPENCODE_KEY_PROVIDERS[0]!.variable, value: "fixture" },
+        ]);
+        const written = yield* fs.readFileString(settingsPath);
+        yield* fs.writeFileString(settingsPath, written.trimEnd().slice(0, -1));
+        const secrets = (yield* fs.readDirectory(secretsDir)).map(
+          (name) => `${secretsDir}/${name}`,
+        );
+        // A directory where the saved key was: the read fails, as a passing fault of the disk.
+        for (const path of secrets) {
+          yield* fs.rename(path, `${path}.aside`);
+          yield* fs.makeDirectory(path);
+        }
+        yield* automation.keysHeard([]);
+        for (const path of secrets) {
+          yield* fs.remove(path, { recursive: true });
+          yield* fs.rename(`${path}.aside`, path);
+        }
+        expect([secrets.length > 0, yield* automation.keySet]).toEqual([true, false]);
+      }).pipe(Effect.provide(automationLayer.pipe(Layer.provideMerge(serverSettingsLayer))));
+    }).pipe(Effect.provide(mateFiles)),
+);

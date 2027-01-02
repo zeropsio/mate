@@ -162,8 +162,12 @@ export const make = Effect.gen(function* () {
    */
   const letGoOfOtherKeys = (keys: ProviderKeys) =>
     settings.getSettings.pipe(
-      Effect.flatMap((current) =>
-        changesTo(current, keys).length === 0 ? Effect.void : settings.forgetUnparsed,
+      Effect.result,
+      // Settings that can't be read may hold such a key too.
+      Effect.flatMap((read) =>
+        read._tag === "Success" && changesTo(read.success, keys).length === 0
+          ? Effect.void
+          : settings.forgetUnparsed,
       ),
       Effect.catchTags({
         ServerSettingsError: ({ operation }) =>
