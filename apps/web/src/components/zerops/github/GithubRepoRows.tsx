@@ -2,12 +2,13 @@
 import { CodeHelp } from "./CodeHelp";
 import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
-import { GitBranchIcon } from "lucide-react";
+import { RECIPE_REPO, SETUP_FILES } from "@t3tools/shared/recipeRepo";
+import { ChevronRightIcon, GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
 import { PageRow, PageRows, RowOpens, RowSeat } from "~/components/settingsNext/pageRows";
 import { RepositoryPageLink } from "~/components/settingsNext/SettingsSubPage";
+import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Section } from "~/components/ui/section";
@@ -35,8 +36,9 @@ type RepoEntry = NonNullable<ZeropsProjectFlow["repos"]>[number];
  * The project page's Code: a row per repository, its mark (GitHub where it is kept there), its
  * name, and what is wrong with its GitHub link on its line, with its first connection's or its
  * reconnection's press; every other fix is on the repository's page, which the row opens (on its
- * open changes, where the Mates have some there). While
- * unread its rows' room is held; with no code yet there is no section.
+ * open changes, where the Mates have some there). The setup files are no code of the project's: they
+ * open from the section's head, never from a row. While unread its rows' room is held; with no code
+ * yet there is no section.
  */
 export function ProjectCode({
   groupId,
@@ -74,7 +76,24 @@ export function ProjectCode({
     orgName: session?.activeOrganization?.name,
   };
   return (
-    <Section data-zerops-surface="project-repositories" help={<CodeHelp />} title="Code">
+    <Section
+      action={
+        repos?.some((entry) => entry.name === RECIPE_REPO) === true ? (
+          <Button
+            className="-me-2.5"
+            render={<RepositoryPageLink groupId={groupId} repo={RECIPE_REPO} />}
+            size="sm"
+            variant="ghost-muted"
+          >
+            {SETUP_FILES}
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
+        ) : undefined
+      }
+      data-zerops-surface="project-repositories"
+      help={<CodeHelp />}
+      title="Code"
+    >
       <PageRows data-zerops-surface="git-remotes">
         {listed === undefined ? (
           <div aria-busy="true">

@@ -8,6 +8,7 @@ import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/da
 import type { GitHome, GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import type { ReactElement, ReactNode } from "react";
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { RECIPE_REPO, SETUP_FILES } from "@t3tools/shared/recipeRepo";
 import {
   ArrowUpRightIcon,
   Code2Icon,
@@ -21,7 +22,6 @@ import {
   WorkspaceBreadcrumbItem,
   WorkspaceBreadcrumbSeparator,
 } from "~/components/WorkspaceBreadcrumb";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
@@ -135,7 +135,9 @@ function ClonePopover({
             </Text>
             <ZeropsGitCredentials appId={appId} repo={repo} />
           </section>
-          {repo === "group" ? null : <GitTokenGuide key={`${appId}:${repo}`} project={project} />}
+          {repo === RECIPE_REPO ? null : (
+            <GitTokenGuide key={`${appId}:${repo}`} project={project} />
+          )}
           {sha === null ? null : <GitArchiveButton archive={archive} />}
         </div>
       </PopoverPopup>
@@ -161,13 +163,13 @@ export function GitRepoHeading({
   /** The page above it, as a link element, where the page stands under a project. */
   readonly back?: ReactElement | undefined;
 }) {
+  const name = repo === RECIPE_REPO ? SETUP_FILES : repo;
   return (
     <PageHeader
       actions={actions}
       back={back}
       help={<CodeHelp />}
-      tag={repo === "group" ? <Badge>Setup</Badge> : undefined}
-      title={repo}
+      title={name}
       trail={
         back === undefined ? (
           <InPhoneBar>
@@ -185,7 +187,7 @@ export function GitRepoHeading({
               </WorkspaceBreadcrumbItem>
               <WorkspaceBreadcrumbSeparator />
               <WorkspaceBreadcrumbItem className="min-w-0 shrink" current>
-                <span className="min-w-0 truncate">{repo}</span>
+                <span className="min-w-0 truncate">{name}</span>
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
           </InPhoneBar>

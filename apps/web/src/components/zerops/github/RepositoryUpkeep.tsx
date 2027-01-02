@@ -659,6 +659,7 @@ export function StateWords({
 }) {
   if (state.connection)
     return <StatusMark state={{ ...state.connection, word: words ?? state.connection.line }} />;
+  if (state.tone === "quiet") return state.line;
   return (
     <span
       className={
@@ -670,19 +671,17 @@ export function StateWords({
       }
       role={state.tone === "busy" ? "status" : undefined}
     >
-      {state.tone === "quiet" ? null : (
-        <span className="me-1.5 inline-flex align-middle">
-          {state.tone === "busy" ? (
-            <Spinner aria-hidden="true" size="xs" />
-          ) : (
-            <Badge
-              aria-label={DOT_WORDS[state.tone]}
-              dot
-              tone={state.tone === "ok" ? "success" : state.tone === "warn" ? "warning" : "danger"}
-            />
-          )}
-        </span>
-      )}
+      <span className="me-1.5 inline-flex align-middle">
+        {state.tone === "busy" ? (
+          <Spinner aria-hidden="true" size="xs" />
+        ) : (
+          <Badge
+            aria-label={DOT_WORDS[state.tone]}
+            dot
+            tone={state.tone === "ok" ? "success" : state.tone === "warn" ? "warning" : "danger"}
+          />
+        )}
+      </span>
       {state.line}
     </span>
   );

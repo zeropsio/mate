@@ -116,6 +116,24 @@ it("SNP6: A Mate's page stands under the project's pill, and its pages below it 
   });
 });
 
+// witness: apps/web/src/components/settingsNext/code/SettingsRepositoryPage.tsx | const { all: repos } = useProjection( → const { shown: repos } = useProjection(
+it("SNP-SETUP-FILES: The head of the project page's Code leads to the project's setup files, which open under the project as its code does; breaks: their page says they were deleted or the person's access was removed.", async () => {
+  const links = await drawn("overview-kettle", (page) =>
+    [...page.querySelectorAll('[data-zerops-surface="project-repositories"] a')]
+      .map((link) => link.getAttribute("href"))
+      .filter((href) => href?.endsWith("repo=group")),
+  );
+  expect(links).toEqual([
+    expect.stringMatching(/^\/group\/[^/]+\/settings\?tab=code&repo=group$/u),
+  ]);
+  const clonable = (page: HTMLElement) =>
+    [...page.querySelectorAll('[data-zerops-surface="repository-browser"] button')].some(
+      (press) => press.textContent === "Clone",
+    );
+  for (const state of ["code-kettle", "setup-kettle"])
+    expect([state, await drawn(state, clonable)]).toEqual([state, true]);
+});
+
 // witness: apps/web/src/components/settingsNext/ProjectSettingsPage.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
 it("SNP8: The project settings page's Delete… opens the project's delete page.", async () => {
   const href = await drawn("settings-kettle", (page) =>

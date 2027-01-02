@@ -9,6 +9,9 @@
 /** An application's recipe repository, beside its services': the name is reserved for it. */
 export const RECIPE_REPO = "group";
 
+/** What people call the recipe repository; its own name is never shown to them. */
+export const SETUP_FILES = "Setup files";
+
 /**
  * The repositories a change holds code in. A Draft whose code reads a new variable, or that adds a
  * service, takes the recipe's own entries along at its handover: those are no second code of it. A

@@ -481,7 +481,7 @@ function ProjectCode({
             <SettingsGroup title="Repositories" count={group.repositoryCount}>
               {group.repositories.length === 0 ? (
                 <EmptyState size="list">
-                  {name} has no code repository. Its setup files are under Setup.
+                  {name} has no code repository, only its setup files.
                 </EmptyState>
               ) : (
                 <GitRepositoryRows

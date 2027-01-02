@@ -15,8 +15,9 @@ import { repositoryLocation, type RepositoryQuery } from "../settingsNext.logic"
 
 /**
  * A repository's page in our Git, under the project (`?tab=code&repo=`): its way back is the
- * project, which lists its repositories, and its pages keep the project's address. It reads the
- * project's repositories and the Mates' changes open on this one, as our Git's own page lists them.
+ * project, which lists its repositories, and its pages keep the project's address. It reads every
+ * repository HQ holds for the project, its setup files among them, and the Mates' changes open on
+ * this one, as our Git's own page lists them.
  */
 export function SettingsRepositoryPage({
   application,
@@ -35,7 +36,7 @@ export function SettingsRepositoryPage({
   const router = useRouter();
   const offersOf = useChangeOffers();
   const orgId = useAccountOrgId();
-  const { shown: repos } = useProjection(
+  const { all: repos } = useProjection(
     projectRepositories,
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,

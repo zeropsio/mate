@@ -58,6 +58,7 @@ export default {
     { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's agents" },
     { id: "access-kettle", label: "Kettle · Access", shows: "access" },
     { id: "code-kettle", label: "Kettle · its repository weather", shows: "code" },
+    { id: "setup-kettle", label: "Kettle · its setup files", shows: "code" },
     { id: "links-kettle", label: "Kettle · Public links", shows: "links" },
     { id: "settings-kettle", label: "Kettle · Project settings", shows: "settings" },
   ],

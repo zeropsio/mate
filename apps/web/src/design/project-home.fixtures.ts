@@ -1761,6 +1761,7 @@ export const projectHomeFixtures = {
   "place-kettle-settings": kettle({ tab: "places", place: production, sub: "settings" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code", repo: "weather" }),
+  "setup-kettle": kettle({ tab: "code", repo: "group" }),
   "links-kettle": kettle({ tab: "links" }),
   "settings-kettle": kettle({ tab: "settings" }),
 };

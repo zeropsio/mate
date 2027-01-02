@@ -1,9 +1,10 @@
 /**
- * Code's project and repository rows: a project is a group headed by its Mate's face with Setup at
- * its end, its repositories the rows on its card. The overview and a project's own page both draw
- * their repositories with these rows.
+ * Code's project and repository rows: a project is a group headed by its Mate's face with its
+ * setup files at its end, its repositories the rows on its card. The overview and a project's own
+ * page both draw their repositories with these rows.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { RECIPE_REPO, SETUP_FILES } from "@t3tools/shared/recipeRepo";
 import { ChevronRightIcon, FolderGit2Icon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import {
@@ -106,7 +107,7 @@ export function GitSetup({
 }: GitLinks & { readonly group: GitGroup }) {
   if (group.setup === undefined) return null;
   const open = group.setup.changes.length;
-  const href = repositoryHref?.(group.appId, "group");
+  const href = repositoryHref?.(group.appId, RECIPE_REPO);
   return (
     <Button
       variant="ghost-muted"
@@ -115,11 +116,14 @@ export function GitSetup({
       onClick={(event) =>
         intercept(
           event,
-          onOpenRepository === undefined ? undefined : () => onOpenRepository(group.appId, "group"),
+          onOpenRepository === undefined
+            ? undefined
+            : () => onOpenRepository(group.appId, RECIPE_REPO),
         )
       }
     >
-      Setup{open === 0 ? "" : ` · ${String(open)} open`}
+      {SETUP_FILES}
+      {open === 0 ? "" : ` · ${String(open)} open`}
       <ChevronRightIcon />
     </Button>
   );

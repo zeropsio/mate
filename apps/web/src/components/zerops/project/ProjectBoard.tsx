@@ -9,6 +9,7 @@ import { workWay, type WorkWayRead } from "@t3tools/client-runtime/data/projecti
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { Link } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
+import { ChevronRightIcon } from "lucide-react";
 
 import { PageRow, PageRows, RowOpens } from "~/components/settingsNext/pageRows";
 import { Card } from "~/components/ui/card";
@@ -69,9 +70,10 @@ export function ProjectBoard({
                 shown={WAY_AT_REST}
               />
             )}
-            <span className="absolute inset-y-0 end-5 flex items-center max-sm:hidden">
-              <RowOpens />
-            </span>
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="absolute inset-y-0 end-5 my-auto size-4 text-muted-foreground max-sm:hidden"
+            />
           </div>
         </Card>
       )}
