@@ -14,7 +14,7 @@ const shop = {
   pages: shopPages,
 } as const satisfies ServicePages;
 
-const service = (over: Partial<PlacedService> & Pick<PlacedService, "key" | "part">) =>
+const service = (over: Partial<PlacedService> & Pick<PlacedService, "key" | "part" | "name">) =>
   ({
     changed: true,
     http: true,
@@ -25,22 +25,24 @@ const read = (services: ReadonlyArray<PlacedService>) =>
   linkOffers(services).map(({ name, kind, changed, url }) => [name, kind, changed, url]);
 
 // witness: packages/client-runtime/src/zerops/linkOffers.ts |         : `${name} · ${page.label}`, →         : name,
-it("ZV-OFFERNAME: A service's press reads its name on its usual page, its name and the page's label for each page where it has no usual one, and its part's name where its file names none or it has no entry; a service that opens nowhere is its state under its name, a tool-only service beside the change is not offered, and a path that would leave its origin opens nothing; breaks: two pages of a service read the same, a Draft's tile reads its long host, or a page opens another origin", () => {
+it("ZV-OFFERNAME: A service's press reads its name on its usual page, and its name and the page's label for each page where it has no usual one; a service that opens nowhere is its state under its name, a tool-only service beside the change is not offered, and a path that would leave its origin opens nothing; breaks: two pages of a service read the same, or a page opens another origin", () => {
   const equal: ServicePages = { state: "described", name: "Obchod", pages: shopPages };
   const unnamed: ServicePages = { state: "described", pages: shopPages };
   expect(
     read([
-      service({ key: "medusapool-1", part: "medusastage", pages: shop }),
-      service({ key: "medusapool-2", part: "medusastage", pages: equal }),
-      service({ key: "shoppool-3", part: "shopstage", pages: unnamed }),
-      service({ key: "webpool-4", part: "webstage", pages: { state: "undescribed" } }),
+      service({ key: "medusapool-1", name: "Obchod", part: "medusastage", pages: shop }),
+      service({ key: "medusapool-2", name: "Obchod", part: "medusastage", pages: equal }),
+      service({ key: "shoppool-3", name: "shop", part: "shopstage", pages: unnamed }),
+      service({ key: "webpool-4", name: "web", part: "webstage", pages: { state: "undescribed" } }),
       service({
         key: "apipool-5",
+        name: "Sklad",
         part: "apistage",
         pages: { ...shop, name: "Sklad", usual: null },
       }),
       service({
         key: "mailpit",
+        name: "Mailpit",
         part: "mailpit",
         changed: false,
         pages: {
@@ -51,6 +53,7 @@ it("ZV-OFFERNAME: A service's press reads its name on its usual page, its name a
       }),
       service({
         key: "docspool-6",
+        name: "docs",
         part: "docsstage",
         pages: {
           state: "described",
@@ -70,21 +73,32 @@ it("ZV-OFFERNAME: A service's press reads its name on its usual page, its name a
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/linkOffers.ts |     if (!service.http) return service.beside === true ? [] : [state(part)]; →     if (!service.http) return [state(part)];
+// witness: packages/client-runtime/src/zerops/linkOffers.ts |     if (!service.http) return service.beside === true ? [] : [state(name)]; →     if (!service.http) return [state(name)];
 it("ZV-OFFERFIRST: A change's offers stand in the order given, a run of its copy with no public listener as its state and a main's preview beside it with none as nothing; two services that would read the same take their part's name; breaks: a worker beside a Draft takes a tile it can never open, or two tiles read the same", () => {
   expect(
     read([
       service({
         key: "workerstage",
+        name: "worker",
         part: "workerstage",
         changed: false,
         beside: true,
         http: false,
       }),
-      service({ key: "workerpool-1", part: "workerstage", http: false }),
-      service({ key: "apipool-1", part: "apistage", pages: { ...shop, usual: "store" } }),
-      service({ key: "webpool-1", part: "webstage", pages: { ...shop, usual: "store" } }),
-      service({ key: "webstage", part: "webstage", changed: false, beside: true }),
+      service({ key: "workerpool-1", name: "worker", part: "workerstage", http: false }),
+      service({
+        key: "apipool-1",
+        name: "Obchod",
+        part: "apistage",
+        pages: { ...shop, usual: "store" },
+      }),
+      service({
+        key: "webpool-1",
+        name: "Obchod",
+        part: "webstage",
+        pages: { ...shop, usual: "store" },
+      }),
+      service({ key: "webstage", name: "web", part: "webstage", changed: false, beside: true }),
     ]),
   ).toEqual([
     ["worker", "state", true, undefined],
@@ -99,6 +113,7 @@ it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each o
   const services = [
     service({
       key: "medusapool-1",
+      name: "Obchod",
       part: "medusastage",
       setup: "medusa",
       repo: "medusa",
@@ -108,13 +123,14 @@ it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each o
     }),
     service({
       key: "webpool-2",
+      name: "web",
       part: "webstage",
       setup: "web",
       repo: "web",
       origin: "https://webpool-a001-4002.prg1.zerops.app",
       pages: { state: "undescribed" },
     }),
-    service({ key: "docspool-3", part: "docs", repo: "docs", changed: false }),
+    service({ key: "docspool-3", name: "docs", part: "docs", repo: "docs", changed: false }),
   ];
   expect(
     linkOffers(services, [
@@ -146,6 +162,7 @@ it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each o
 it("ZV-OFFERSTATE: A service with no page of its own to open, opened by the revision's Try, is that one press under its name, never its bare state beside it; one no Try opens keeps its state; breaks: an API's card shows it twice, the second under its container's host", () => {
   const api = service({
     key: "apipool-5",
+    name: "Link shortener",
     part: "apistage",
     setup: "api",
     repo: "api",

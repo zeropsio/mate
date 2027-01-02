@@ -29,6 +29,7 @@ import type { Answers } from "./placeAddresses.ts";
 import { linkOffers, type LinkOffer } from "./linkOffers.ts";
 import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
+import { distinctNames, placeServiceName, serviceName } from "./serviceName.ts";
 import { changeCheck } from "./work/checkWords.ts";
 import { changeOutcome } from "./work/workStep.ts";
 
@@ -52,7 +53,7 @@ export interface PartBuild {
 /** One part a change runs on: its name, how it stands and where. */
 export interface ChangePart {
   readonly key: string;
-  /** The part as people read it (`partName`): what its line reads. */
+  /** What people call it (`serviceName`), else the part (`partName`): what its line reads. */
   readonly name: string;
   readonly mark: ChangePartMark;
   /** How it stands, in words beside its mark; none where nothing reports it. */
@@ -346,6 +347,8 @@ export function mainPreviewBuilds(runs: ReadonlyArray<HqRun> | undefined): boole
  */
 function runPart(
   run: HqRun,
+  /** What its line reads (`serviceName`). */
+  name: string,
   standing: RunStanding,
   place: PartPlace,
   awaitsAddress: AwaitsAddress,
@@ -358,7 +361,7 @@ function runPart(
       : standing.words;
   return {
     key: run.host,
-    name: partName(run.part),
+    name,
     mark,
     ...(words === undefined ? {} : { words }),
     ...(run.address === undefined || host === undefined || !serves
@@ -652,10 +655,6 @@ function buildTiles(
   });
 }
 
-/** What a run's own pages call its service. */
-const reportedName = (run: HqRun): string | undefined =>
-  run.pages !== undefined && "pages" in run.pages ? run.pages.name : undefined;
-
 /** A run a change's card lists as a part: whether the change changed it, or it stands beside its copy. */
 interface CardService {
   readonly run: HqRun;
@@ -677,17 +676,6 @@ function offerSeats(
   runs: ReadonlyArray<HqRun> | undefined,
 ): ReadonlyArray<Seat> {
   const place = { groupId: appId, mateProjectId };
-  // A dev copy of the change says its newest name, main's preview the one that is merged.
-  const named = (run: HqRun): string | undefined => {
-    const alike = (runs ?? []).filter(
-      (each) =>
-        each.repo === run.repo && each.part === run.part && reportedName(each) !== undefined,
-    );
-    const said =
-      alike.find((each) => each.slot === "dev" && each.change === number) ??
-      alike.find((each) => each.slot === "main");
-    return said === undefined ? undefined : reportedName(said);
-  };
   const byKey = new Map(services.map((service) => [service.run.host, service]));
   const offers = linkOffers(
     services.map(({ run, changed, beside }) => ({
@@ -699,7 +687,8 @@ function offerSeats(
       changed,
       beside,
       pages: run.pages,
-      known: named(run),
+      // A dev copy of the change says its newest name, main's preview the one that is merged.
+      name: serviceName(run, runs, number),
       http: run.address !== undefined || (run.listeners?.length ?? 0) > 0,
       origin: run.address,
     })),
@@ -709,13 +698,12 @@ function offerSeats(
     const service = byKey.get(offer.service);
     if (service === undefined) return [];
     const { run, changed } = service;
-    const { address, ...bare } = runPart(run, standingOf(run), place, awaitsAddress);
+    const { address, ...bare } = runPart(run, offer.name, standingOf(run), place, awaitsAddress);
     return [
       {
         tile: {
           ...bare,
           key: offer.key,
-          name: offer.name,
           ...(address === undefined || offer.url === undefined
             ? {}
             : { address: { ...address, url: offer.url } }),
@@ -990,9 +978,9 @@ export function copyFollow(input: {
 /**
  * A Mate's main preview's parts: one per part, each judged against main's head as a change's part
  * is against its copy, so it opens only while it runs main, the entry part before the parts it
- * calls (`calledParts`), as a place's doors stand. Its Drafts' dev copies, its crewmates' copies
- * and its changes' previews are work in progress, each its change's card's to open. None where its
- * runs report names no main's preview.
+ * calls (`calledParts`), as a place's doors stand, each by what its service is called
+ * (`serviceName`). Its Drafts' dev copies, its crewmates' copies and its changes' previews are work
+ * in progress, each its change's card's to open. None where its runs report names no main's preview.
  */
 export function mateMainSites(
   runs: ReadonlyArray<HqRun> | undefined,
@@ -1005,14 +993,14 @@ export function mateMainSites(
   stage?: StageHold | undefined,
   services?: "needs" | "creating",
 ): ChangeSites | undefined {
-  const parts: Array<ChangePart> = [];
   const heads = services ? new Map<string, string>() : stageHeads(mainHeads, stage);
   const behind = services ? [] : stageBehindRepos(stage);
-  for (const run of runs ?? []) {
-    if (run.slot !== "main") continue;
+  const shown = (runs ?? []).flatMap((run) => {
+    if (run.slot !== "main") return [];
     const standing = services === "needs" ? servedStanding(run) : mainRunStanding(run, heads);
     const part = runPart(
       run,
+      serviceName(run, runs),
       standing.mark === "running" && behind.includes(run.repo)
         ? { ...standing, words: CHANGE_SITES_WORDS.behindMain }
         : standing,
@@ -1023,10 +1011,18 @@ export function mateMainSites(
     // main or updating keeps its part to say so.
     const held =
       part.words === CHANGE_SITES_WORDS.behindMain || part.words === CHANGE_SITES_WORDS.updating;
-    if (part.address !== undefined || part.mark !== "running" || held) parts.push(part);
-  }
-  if (parts.length === 0) return undefined;
-  return { place: "main", changed: callersFirst(parts, called, ({ name }) => name), unchanged: [] };
+    return part.address !== undefined || part.mark !== "running" || held ? [{ run, part }] : [];
+  });
+  if (shown.length === 0) return undefined;
+  const names = distinctNames(
+    shown.map(({ run, part }) => ({ name: part.name, part: run.part, key: run.host })),
+  );
+  const parts = callersFirst(
+    shown.map(({ run, part }, at) => ({ run, part: { ...part, name: names[at]! } })),
+    called,
+    ({ run }) => run.part,
+  );
+  return { place: "main", changed: parts.map(({ part }) => part), unchanged: [] };
 }
 
 /**
@@ -1081,7 +1077,8 @@ export function withBuilds(
  * (`placeDoors` of its open addresses), opened beside the conversation of the Mate it is shown
  * for, where there is one. Each stands as the platform answers for its service: running where it
  * serves, quiet where the platform cannot tell (a service starting, one running a process of its
- * own). Each part carries every address its service answers at (`every`), its door's first.
+ * own). Each part carries every address its service answers at (`every`), its door's first, and
+ * is called as the application's Mates' runs of its part call it (`placeServiceName`).
  */
 export function placeSites(
   place: "stage" | "production",
@@ -1097,24 +1094,35 @@ export function placeSites(
    * Every address the place answers at (`placePage`'s open ones), and its project: each part
    * carries its own (`ChangePart.addresses`).
    */
-  every?: {
-    readonly projectId: string;
-    readonly addresses: ReadonlyArray<{
-      readonly serviceId: string;
-      readonly url: string;
-      readonly host: string;
-    }>;
-  },
+  every:
+    | {
+        readonly projectId: string;
+        readonly addresses: ReadonlyArray<{
+          readonly serviceId: string;
+          readonly url: string;
+          readonly host: string;
+        }>;
+      }
+    | undefined,
+  /** The runs of the application's Mates, each Mate's in one order: what names each service. */
+  runs: ReadonlyArray<HqRun>,
 ): ChangeSites | undefined {
   if (doors.length === 0) return undefined;
-  const parts = doors.map(({ serviceId, service, url, host, answers }): ChangePart => {
+  const names = distinctNames(
+    doors.map(({ serviceId, service }) => ({
+      name: placeServiceName(service, runs),
+      part: service,
+      key: serviceId,
+    })),
+  );
+  const parts = doors.map(({ serviceId, url, host, answers }, index): ChangePart => {
     // Only what a browser opens: a door's address first, then its service's others.
     const others = (every?.addresses ?? []).filter(
       (other) => other.serviceId === serviceId && other.url !== url && opensInBrowser(other.url),
     );
     return {
       key: serviceId,
-      name: service,
+      name: names[index]!,
       ...(answers === "serves" ? MARK.running : MARK.unknown),
       address: { url, host, ...at },
       ...(every === undefined
@@ -1191,7 +1199,7 @@ export function turnParts(
     return [
       {
         key: service.hostname,
-        name: run === undefined ? service.hostname : partName(run.part),
+        name: run === undefined ? service.hostname : serviceName(run, runs),
         mark: now.mark,
         // One zcp cannot tell of stands quiet: what the turn saw of it may be long past.
         ...(now.mark === "unknown"

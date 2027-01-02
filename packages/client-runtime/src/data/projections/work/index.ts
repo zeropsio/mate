@@ -711,6 +711,7 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
             placeDoors(open),
             { groupId: appId, mateProjectId: undefined },
             projectId === undefined ? undefined : { projectId, addresses: open },
+            appMateRuns(read, orgId, appId),
           ),
         },
       };
@@ -926,6 +927,7 @@ export const productionSitesOf: Projection<
       placeDoors(place.open),
       { groupId: appId, mateProjectId: undefined },
       { projectId: production.target.projectId, addresses: place.open },
+      appMateRuns(read, orgId, appId),
     );
   },
   equals: sameValue,
@@ -976,6 +978,7 @@ export const placeSitesOf: Projection<PlaceSitesKey, ChangeSites | undefined> = 
       placeDoors(open),
       { groupId: key.appId, mateProjectId: undefined },
       { projectId: at.projectId, addresses: open },
+      appMateRuns(read, key.orgId, key.appId),
     );
   },
   equals: sameValue,
@@ -1596,6 +1599,23 @@ export const noticeQuote: Projection<NoticeKey, string> = {
   },
   equals: sameValue,
 };
+
+/**
+ * What runs for each Mate of an application, as far as a surface holds its runs report, the Mates
+ * by project, so a shared environment's services are named alike on every read
+ * (`placeServiceName`). Nothing is asked for it: the project page, a place's page and the release
+ * sheet hold every Mate's report already (`useHqAppDetailHold`); the overview holds none, and its
+ * places' apps are called by their services.
+ */
+function appMateRuns(read: ProjectionReads, orgId: string, appId: string): ReadonlyArray<HqRun> {
+  return (read.derived(projectMates, { orgId, groupId: appId }) ?? [])
+    .flatMap(({ projectId }) => (projectId === null ? [] : [projectId]))
+    .toSorted()
+    .flatMap((projectId) => {
+      const report = mateRunsRead(read, projectId, { orgId, appId });
+      return report.known ? (report.runs?.runs ?? []) : [];
+    });
+}
 
 /** The `mate-detail` demands of each Mate placed in an application: what runs for them is read there. */
 function appMateDetailDemands(read: ProjectionReads, orgId: string, appId: string) {

@@ -7,10 +7,9 @@
  * address under its part's name. Every service a person opens is offered, changed or not, in the
  * order given (the change's card orders them, `changeCardLinks`). A service with no
  * public listener is a tile with its state and no press where the copy runs it, and nothing where
- * a main's preview runs it only beside. A press reads the service's name; a page other than its usual one,
- * "name · label"; a run whose pages nobody reports (a Preview's) is called as its service's other
- * runs call it (`PlacedService.known`); with no name, the part's logical name (`partName`). Two offers that would read
- * the same gain the smallest distinction: the path, else the part, else the run.
+ * a main's preview runs it only beside. A press reads the service's name (`serviceName`); a page
+ * other than its usual one, "name · label". Two offers that would read the same gain the smallest
+ * distinction (`distinctNames`).
  *
  * The opened revision's Try (design §5) leads: each item a page of its service, or a literal path
  * on it, read "name · caption" (else the page's label, else the name), before every service's own
@@ -18,14 +17,16 @@
  */
 import { type HqTryItem, isPagePath, type ServicePages } from "@t3tools/shared/hqChanges";
 
-import { partName } from "./recipeTier.ts";
+import { distinctNames } from "./serviceName.ts";
 
 /** One service as a change's copy runs it. */
 export interface PlacedService {
   /** The run it is, unique among the services given. */
   readonly key: string;
-  /** Its part, by its setup's hostname (`medusastage`): the fallback name is `partName` of it. */
+  /** Its part, by its setup's hostname (`medusastage`): two offers of one name are told apart by it. */
   readonly part: string;
+  /** What people call it (`serviceName`). */
+  readonly name: string;
   /** Its repository: a Try item names its service by repository and setup. */
   readonly repo?: string | undefined;
   /** Its part's `zeropsSetup`, where the runs report says it. */
@@ -38,8 +39,6 @@ export interface PlacedService {
   readonly beside?: boolean | undefined;
   /** Its entry in the file at the tree it serves; none: not reported. */
   readonly pages?: ServicePages | undefined;
-  /** The name another run of the same service reports, for a run whose own pages are not. */
-  readonly known?: string | undefined;
   /** It has a public HTTP listener: only then is an undescribed service offered a press. */
   readonly http: boolean;
   /** The origin its listener is reached at now; none: nothing reaches it yet. */
@@ -79,7 +78,7 @@ type Candidate = Omit<LinkOffer, "url"> & { readonly origin?: string | undefined
 
 /** A service's own offers: its usual page, else each page a person opens, else its state. */
 function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
-  const part = service.known ?? partName(service.part);
+  const { name } = service;
   const base = { service: service.key, changed: service.changed, origin: service.origin };
   const state = (name: string): Candidate => ({
     ...base,
@@ -89,10 +88,9 @@ function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
   });
   const pages = service.pages;
   if (pages === undefined || !("pages" in pages)) {
-    if (!service.http) return service.beside === true ? [] : [state(part)];
-    return [{ ...base, key: service.key, name: part, kind: "undescribed", path: "/" }];
+    if (!service.http) return service.beside === true ? [] : [state(name)];
+    return [{ ...base, key: service.key, name, kind: "undescribed", path: "/" }];
   }
-  const name = pages.name ?? part;
   // Two rival choices are no choice: the pages stand equal (design I8).
   const usual = pages.state === "conflict" ? undefined : pages.usual;
   if (usual === null) return [state(name)];
@@ -113,12 +111,6 @@ function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
     path: page.path,
   }));
 }
-
-/** What a service is called: its file's name, else its part's. */
-const serviceName = (service: PlacedService): string =>
-  service.pages !== undefined && "pages" in service.pages && service.pages.name !== undefined
-    ? service.pages.name
-    : (service.known ?? partName(service.part));
 
 /** The opened revision's Try, in its order: each item on the service it names, where that runs. */
 function tryOffers(
@@ -145,7 +137,7 @@ function tryOffers(
       (page === undefined || page.key === (pages?.state === "described" ? pages.usual : undefined)
         ? undefined
         : page.label);
-    const name = serviceName(service);
+    const { name } = service;
     return [
       {
         service: service.key,
@@ -160,25 +152,20 @@ function tryOffers(
   });
 }
 
-/** Names that would read the same gain the smallest distinction: the path, the part, the run. */
+/** Names that would read the same gain the smallest distinction (`distinctNames`). */
 function distinguished(
   candidates: ReadonlyArray<Candidate>,
   services: ReadonlyMap<string, PlacedService>,
 ): ReadonlyArray<Candidate> {
-  const byName = new Map<string, Array<Candidate>>();
-  for (const candidate of candidates)
-    byName.set(candidate.name, [...(byName.get(candidate.name) ?? []), candidate]);
-  return candidates.map((candidate) => {
-    const alike = byName.get(candidate.name)!;
-    if (alike.length < 2) return candidate;
-    const partOf = (each: Candidate) => services.get(each.service)?.part ?? each.service;
-    const paths = new Set(alike.map(({ path }) => path));
-    const parts = new Set(alike.map(partOf));
-    if (paths.size === alike.length && candidate.path !== undefined)
-      return { ...candidate, name: `${candidate.name} ${candidate.path}` };
-    const by = parts.size === alike.length ? partName(partOf(candidate)) : candidate.service;
-    return { ...candidate, name: `${candidate.name} · ${by}` };
-  });
+  const names = distinctNames(
+    candidates.map(({ name, service, path }) => ({
+      name,
+      part: services.get(service)?.part ?? service,
+      key: service,
+      path,
+    })),
+  );
+  return candidates.map((candidate, at) => ({ ...candidate, name: names[at]! }));
 }
 
 /**

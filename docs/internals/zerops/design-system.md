@@ -174,9 +174,9 @@ One word for each thing:
   and one face, the globe before it. It always opens the list of the apps that run there, for one app as for twelve, and
   never opens one by itself: no default, no better guess, since which app is wanted changes with what the person is doing.
   The list is headed by whose copy it is (**Production**, **Juno's app**, **Draft #12** with how long its addresses last),
-  then every app by name with every address, one a line, its own domain first, each with its copy and its new tab,
-  searched by name from nine apps up: never a row of links, never a **+N**, and an address breaks to a second line before
-  it is cut. A line opens beside the chat, or in a new tab where it cannot be framed there. Only what a person opens is
+  then every app by the name its repository gives it (`zeropsio/zcp:docs/spec-mate.md` §2.8g), else by its service's,
+  with every address, one a line, its own domain first, each with its copy and its new tab, searched by name from nine
+  apps up: never a row of links, never a **+N**, and an address breaks to a second line before it is cut. A line opens beside the chat, or in a new tab where it cannot be framed there. Only what a person opens is
   listed, with what will open once it is up (**Building**, **Asleep**, **Stopped** with **Start**) and what **didn't
   build**: never a worker or a database that only runs. A change's list says what it **Changed here**, then what **Runs
   beside it**; a reply's is **From this reply**, then its Mate's app under that app's name. How an app stands is said on

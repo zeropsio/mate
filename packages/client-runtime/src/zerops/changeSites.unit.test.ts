@@ -14,6 +14,7 @@ import {
   mateMainSites,
   mergedCardLinks,
   partBuilds,
+  placeSites,
   turnParts,
   withBuilds,
   type ChangePart,
@@ -582,8 +583,8 @@ it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, e
     new Set(),
   );
   expect(parts.map((part) => [part.name, part.mark, part.words, part.address?.host])).toEqual([
-    ["web", "running", "Dev server running", "webpool-a001-4003.prg1.zerops.app"],
-    ["web", "asleep", "Asleep", "webpool-a001-4004.prg1.zerops.app"],
+    ["Shop", "running", "Dev server running", "webpool-a001-4003.prg1.zerops.app"],
+    ["Shop", "asleep", "Asleep", "webpool-a001-4004.prg1.zerops.app"],
     ["appdev", "running", "Deployed · 4b7e21a", undefined],
   ]);
 });
@@ -883,7 +884,7 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
 const mate = { groupId: "shop", mateProjectId: "mate" };
 const NONE_CALLED: ReadonlySet<string> = new Set();
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | if (run.slot !== "main") continue; → if (run.slot === "preview") continue;
+// witness: packages/client-runtime/src/zerops/changeSites.ts | if (run.slot !== "main") return []; → if (run.slot === "preview") return [];
 it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never its Drafts' dev copies or its changes' previews, which are each its change's card's to open; breaks: a Mate's stable links offer work in progress", () => {
   const sites = mateMainSites(runs, new Map(), mate, NONE_CALLED);
   expect([
@@ -893,7 +894,7 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
     "main",
     [
       ["api", "running", "apistage-a001-3000.prg1.zerops.app"],
-      ["web", "unknown", undefined],
+      ["Shop", "unknown", undefined],
     ],
   ]);
   expect(
@@ -906,13 +907,13 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   return { place: "main", changed: callersFirst(parts, called, ({ name }) => name), unchanged: [] }; →   return { place: "main", changed: parts, unchanged: [] };
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     ({ run }) => run.part, →     () => "",
 it("ZV-MAINENTRY: A Mate's main's previews stand with the entry part before the parts it calls, as a place's doors do; breaks: a Mate's main preview lists the API before the page people open", () => {
   const names = (called: ReadonlySet<string>) =>
     mateMainSites(runs, new Map(), mate, called)?.changed.map(({ name }) => name);
   expect([names(NONE_CALLED), names(new Set(["api"]))]).toEqual([
-    ["api", "web"],
-    ["web", "api"],
+    ["api", "Shop"],
+    ["Shop", "api"],
   ]);
 });
 
@@ -1101,7 +1102,7 @@ it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its o
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |     if (part.address !== undefined || part.mark !== "running" || held) parts.push(part); →     if (part.address !== undefined || part.mark !== "running") parts.push(part);
+// witness: packages/client-runtime/src/zerops/changeSites.ts | part.address !== undefined || part.mark !== "running" || held ? → part.address !== undefined || part.mark !== "running" ?
 it("ZV-STAGEHELDTILE: A Mate's main's preview held behind main keeps its tile saying Behind main where its part has no public address, while one running main's head with none still opens nothing; breaks: a held stage without an address leaves its Mate's main preview with no tile", () => {
   const { address: _none, ...quiet } = mainRun(older, "running");
   const stage = { follows: false, repos: [{ repo: "app", target: null, behind: true }] };
@@ -1166,7 +1167,7 @@ it("ZV-TRYBYREVISION: A change's card opens first, of a part, the Try of the rev
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | known: named(run) → known: undefined
+// witness: packages/client-runtime/src/zerops/changeSites.ts | name: serviceName(run, runs, number), → name: serviceName(run, runs),
 it("ZV-ONENAME: A change's Preview calls a service as its Draft's copy called it, and once that copy is gone as its Mate's main does; breaks: the page a person tried as Shop is app the moment they accept it", () => {
   const pagesOf = (name: string) =>
     ({
@@ -1306,4 +1307,43 @@ it("ZV-BUILDOPENS: While a Draft's Accept builds its Preview, each part whose Dr
     ],
   ]);
   expect(followed(accepting, "webstage")).toBe("webpool-a001-4003.prg1.zerops.app");
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       name: placeServiceName(service, runs), →       name: service,
+it("ZV-DOORNAME: A Stage's or Production's app is called as the runs of its part by the application's Mates call it, main's before a Draft's copy's whatever order the Mates and their reports come in, else by its service's name, and two that would read the same are told apart by their service; breaks: a Stage lists its shop as web, or two apps both read Shop with nothing to tell them apart", () => {
+  const door = (service: string) => ({
+    serviceId: `id-${service}`,
+    service,
+    url: `https://${service}-a001.prg1.zerops.app`,
+    host: `${service}-a001.prg1.zerops.app`,
+    answers: "serves" as const,
+  });
+  const run = (slot: HqRun["slot"], part: string, host: string, name: string) =>
+    Schema.decodeUnknownSync(HqRun)({
+      slot,
+      repo: "app",
+      part,
+      host,
+      commit: null,
+      state: "running",
+      pages: { state: "described", name, pages: [{ key: "home", purpose: "app", path: "/" }] },
+      pagesAt: { commit: "a".repeat(40) },
+    });
+  const mates = [
+    run("dev", "webstage", "webpool-3", "Storefront"),
+    run("main", "webstage", "webstage", "Shop"),
+    run("main", "adminstage", "adminstage", "Shop"),
+  ];
+  const names = (runs: ReadonlyArray<HqRun>) =>
+    placeSites(
+      "stage",
+      [door("api"), door("web"), door("admin")],
+      { groupId: "shop", mateProjectId: undefined },
+      undefined,
+      runs,
+    )?.changed.map(({ name }) => name);
+  expect([names(mates), names(mates.toReversed())]).toEqual([
+    ["api", "Shop · web", "Shop · admin"],
+    ["api", "Shop · web", "Shop · admin"],
+  ]);
 });
