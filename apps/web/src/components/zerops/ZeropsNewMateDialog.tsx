@@ -337,7 +337,7 @@ function AutomatedMatesDialog({
   ...form
 }: Omit<
   AddAutomatedMatesFormProps,
-  "firstName" | "tier" | "tierLoading" | "sources" | "keyState" | "admin" | "limits" | "boardLink"
+  "firstName" | "tier" | "tierLoading" | "sources" | "keyState" | "admin" | "limits" | "sourcesLink"
 > & {
   readonly groupId: string;
   readonly again: NewMateAgain;
@@ -361,15 +361,16 @@ function AutomatedMatesDialog({
       }}
       open
     >
-      <DialogPopup className="max-w-lg" placement="center">
+      <DialogPopup className="max-w-md" placement="center" size="sm">
         <AddAutomatedMatesForm
           {...form}
           admin={setsKey}
-          boardLink={
+          sourcesLink={
             <InlineButton
               render={
                 <Link
                   params={{ groupId }}
+                  search={{ sub: "sources" }}
                   to="/group/$groupId/board"
                   onClick={(event) => {
                     if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey)
@@ -378,7 +379,7 @@ function AutomatedMatesDialog({
                 />
               }
             >
-              Board
+              Add a source
             </InlineButton>
           }
           firstName={again.botName}

@@ -1,47 +1,42 @@
 /**
- * *Add automated Mates to <project>*: its own dialog, not New Mate with a switch. Automated Mates
- * belong to the organization — whoever sees the project sees them — so it asks nobody's access;
- * it asks how many (1–3), proposes each one's name and face (each re-rollable, each name
- * editable), says in one paragraph what they do — where their tasks come from, what they run on,
- * what a task may take — and what happens once they are added (`addAutomatedMates.logic.ts`).
+ * *Adding automated Mates to <project>*: the New Mate dialog's sibling (`ZeropsNewMateForm`) — who
+ * they are, their faces big and their names under them, then one press. Automated Mates belong to
+ * the organization — whoever sees the project sees them — so it asks nobody's access; it asks how
+ * many (1–3), proposes each one's name and face (each re-rollable, each name editable), and says as
+ * facts what a person decides by: where their tasks come from, the model, what they may spend
+ * (`addAutomatedMates.logic.ts`); under Add, when they start and that they cost. A fact that is not
+ * set yet carries the press that sets it.
  *
- * The faces row always holds three places, so choosing how many moves nothing below it; a Mate
- * added to the row fades in, the one change here a person made.
+ * The faces' room is one height however many there are, so choosing how many moves nothing below
+ * it; a Mate added to the row fades in, the one change here a person made.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { TaskLimits } from "@t3tools/client-runtime/data";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { BotIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import type { CreationReadsTrouble } from "~/zerops/creationReads";
-import { TAB_MAY_CLOSE_LINE } from "~/zerops/mateArrival";
 import { newMateKeyNote, type AutomatedKeyState } from "~/zerops/automatedMate.logic";
 
 import { Button, InlineButton } from "../ui/button";
-import {
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogTitle,
-} from "../ui/dialog";
-import { Label } from "../ui/label";
+import { DialogHeader, DialogTitle } from "../ui/dialog";
+import { Fact, Facts } from "../ui/facts";
+import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
   AUTOMATED_COUNTS,
   addAutomatedButton,
   addAutomatedTitle,
-  automatedCost,
   automatedFaces,
+  automatedModelSaid,
   automatedNames,
   automatedNext,
-  automatedSourcesSentence,
+  automatedSourcesSaid,
   automatedSubmit,
-  automatedWhatTheyDo,
+  automatedSpend,
   type AutomatedSources,
 } from "./addAutomatedMates.logic";
 import { MateNameInput } from "./MateNameInput";
@@ -52,8 +47,6 @@ import {
   READING_RECIPE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
 import { ZEROPS_PRICING_URL } from "./whatHappensNext.logic";
-import { Card } from "~/components/ui/card";
-import { Text } from "~/components/ui/text";
 
 /** One automated Mate the form hands over: its name and its face. */
 interface AutomatedMateChoice {
@@ -82,7 +75,8 @@ export interface AddAutomatedMatesFormProps {
   readonly tierLoading: boolean;
   /** Where the project's tasks come from, as read (`automatedSourcesWords`). */
   readonly sources: AutomatedSources;
-  readonly boardLink: ReactNode;
+  /** The press to the project's Task sources page, said where nothing feeds the Board yet. */
+  readonly sourcesLink: ReactNode;
   /** Whether the organization holds the key they run on, and whether the viewer may set it. */
   readonly keyState: AutomatedKeyState;
   readonly admin: boolean;
@@ -95,9 +89,6 @@ export interface AddAutomatedMatesFormProps {
   readonly onCancel: () => void;
   readonly onCreate: (choice: AutomatedMatesChoice) => void;
 }
-
-/** While the sources are read, the paragraph holds the room of a line-long sources sentence. */
-const HELD_SOURCES: AutomatedSources = { kind: "withheld" };
 
 export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   const { groupName, propose, takenBotNames, tier, tierLoading } = props;
@@ -114,8 +105,6 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   const faces = automatedFaces(names, props.tintFor);
   const recipe = newMateRecipe({ tier, tierLoading });
   const submit = automatedSubmit({ names, appName: groupName, takenBotNames, tier, tierLoading });
-  // Whether a key note may still land is decided by the first frame (the cardinal sin).
-  const [holdsKeyNote] = useState(() => key === "unknown");
 
   const refused = pressed && submit.kind === "refuse" ? submit : undefined;
   // A press never waits in silence on a read that is not coming: it says why, and lets go.
@@ -161,39 +150,8 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
     setNames((current) => current.map((one, at) => (at === index ? name : one)));
     setWaitingPress(false);
   };
-  const whatTheyDo = (keyState: AutomatedKeyState, sources: AutomatedSources = props.sources) => {
-    const note = newMateKeyNote(keyState, props.admin);
-    const source = automatedSourcesSentence(count, sources);
-    return (
-      <>
-        {source === null ? null : (
-          <>
-            {source.text}
-            {source.board ? <> {props.boardLink}.</> : null}{" "}
-          </>
-        )}
-        {automatedWhatTheyDo({
-          count,
-          key: keyState,
-          limits: props.limits,
-        }).join(" ")}
-        {note?.kind !== "missing" ? null : note.canSet ? (
-          props.onOpenKeySettings === undefined ? (
-            " Set it in Settings › Automation."
-          ) : (
-            <>
-              {" "}
-              <InlineButton onClick={props.onOpenKeySettings} type="button">
-                Set it in Settings › Automation
-              </InlineButton>
-            </>
-          )
-        ) : (
-          " An Owner or Admin of your organization sets it."
-        )}
-      </>
-    );
-  };
+  const keyNote = newMateKeyNote(key, props.admin);
+  const { limits } = props;
 
   return (
     <form
@@ -205,17 +163,51 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
       }}
     >
       <DialogHeader>
-        <DialogTitle>{addAutomatedTitle(groupName)}</DialogTitle>
-        <DialogDescription>
-          They belong to the organization: whoever sees this project sees them.
-        </DialogDescription>
+        <DialogTitle lead>{addAutomatedTitle(groupName)}</DialogTitle>
       </DialogHeader>
-      <DialogPanel>
-        <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between gap-4">
-            <Label id={`${id}-count`}>How many</Label>
+      <div className="scrollbar-none flex max-h-full flex-col gap-6 overflow-y-auto overscroll-contain px-6 pt-2 pb-5">
+        <ul className="flex h-44 items-end justify-center gap-3" data-zerops-automated-mates="">
+          {names.map((name, index) => {
+            const face = faces[index]!;
+            return (
+              <li
+                className={cn(
+                  "flex min-w-0 flex-col items-center gap-3",
+                  count === 1 ? "w-48" : "flex-1",
+                  index > 0 && "animate-zerops-appear motion-reduce:animate-none",
+                )}
+                data-zerops-automated-mate={index}
+                key={AUTOMATED_COUNTS[index]}
+              >
+                <MateFace
+                  className={count === 1 ? undefined : "size-20"}
+                  shape={face.shape}
+                  size={124}
+                  state="idle"
+                  tint={face.tint}
+                />
+                <MateNameInput
+                  describedBy={`${id}-line`}
+                  id={`${id}-name-${String(index)}`}
+                  invalid={refused?.index === index}
+                  label={oneOrMany(count, "Name", `Name ${String(index + 1)}`)}
+                  onAnother={() => {
+                    rename(index, propose(names.filter((_one, at) => at !== index).concat(name)));
+                  }}
+                  onValueChange={(typed) => {
+                    rename(index, typed);
+                  }}
+                  value={name}
+                />
+              </li>
+            );
+          })}
+        </ul>
+        <Facts data-zerops-automated-what="" size="body">
+          <Fact label="How many">
             <ToggleGroup
-              aria-labelledby={`${id}-count`}
+              aria-label="How many"
+              className="-my-1"
               onValueChange={(next) => {
                 const chosen = Number(next[0]);
                 if (!AUTOMATED_COUNTS.some((one) => one === chosen)) return;
@@ -234,131 +226,63 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
                 </Toggle>
               ))}
             </ToggleGroup>
-          </div>
-          {/* Three places always: how many changes which are filled, never the height. */}
-          <ul className="grid grid-cols-3 gap-3" data-zerops-automated-mates="">
-            {AUTOMATED_COUNTS.map((place, index) => {
-              const name = names[index];
-              const face = faces[index];
-              if (name === undefined || face === undefined)
-                return <li aria-hidden className="invisible" key={place} />;
-              return (
-                <li
-                  className={cn(
-                    "flex min-w-0 flex-col items-center gap-2.5",
-                    index > 0 && "animate-zerops-appear motion-reduce:animate-none",
-                  )}
-                  data-zerops-automated-mate={index}
-                  key={place}
-                >
-                  <MateFace
-                    className="size-14"
-                    shape={face.shape}
-                    size={64}
-                    state="idle"
-                    tint={face.tint}
-                  />
-                  <MateNameInput
-                    describedBy={`${id}-line`}
-                    id={`${id}-name-${String(index)}`}
-                    invalid={refused?.index === index}
-                    label={oneOrMany(count, "Name", `Name ${String(index + 1)}`)}
-                    onAnother={() => {
-                      rename(index, propose(names.filter((_one, at) => at !== index).concat(name)));
-                    }}
-                    onValueChange={(typed) => {
-                      rename(index, typed);
-                    }}
-                    value={name}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <section className="flex flex-col gap-1" aria-labelledby={`${id}-what`}>
-            <Text
-              className="flex items-center gap-1.5"
-              render={<h3 />}
-              variant="label"
-              id={`${id}-what`}
-            >
-              <BotIcon aria-hidden className="size-3.5" />
-              What they do
-            </Text>
-            {/* A key note learned after the first frame lands in room held for it, and the
-                sources in a line's height held for them: nothing under it moves. */}
-            <div className="grid min-h-10 text-body text-pretty">
-              {holdsKeyNote ? (
-                <p
-                  aria-hidden
-                  className="invisible col-start-1 row-start-1"
-                  data-zerops-automated-key-note="held"
-                >
-                  {whatTheyDo(
-                    "missing",
-                    props.sources.kind === "reading" ? HELD_SOURCES : props.sources,
-                  )}
-                </p>
-              ) : null}
-              {props.sources.kind === "reading" ? (
-                <p
-                  aria-hidden
-                  className="invisible col-start-1 row-start-1"
-                  data-zerops-automated-sources="held"
-                >
-                  {whatTheyDo(key, HELD_SOURCES)}
-                </p>
-              ) : null}
-              <p className="col-start-1 row-start-1" data-zerops-automated-what="">
-                {whatTheyDo(key)}
-              </p>
-            </div>
-          </section>
-          <Card
-            aria-labelledby={`${id}-next`}
-            data-zerops-surface="what-happens-next"
-            render={<section />}
-            variant="inset"
+          </Fact>
+          <Fact label="Tasks from">
+            {automatedSourcesSaid(props.sources)}
+            {props.sources.kind === "none" ? <>. {props.sourcesLink}</> : null}
+          </Fact>
+          <Fact label="Model">
+            {keyNote?.kind !== "missing" ? (
+              automatedModelSaid(limits?.model)
+            ) : (
+              <>
+                No key yet.{" "}
+                {!keyNote.canSet ? (
+                  "An Owner or Admin sets it."
+                ) : props.onOpenKeySettings === undefined ? null : (
+                  <InlineButton onClick={props.onOpenKeySettings} type="button">
+                    Set the key
+                  </InlineButton>
+                )}
+              </>
+            )}
+          </Fact>
+          {limits === undefined ? null : <Fact label="May spend">{automatedSpend(limits)}</Fact>}
+        </Facts>
+        {props.forecast}
+        <div className="flex flex-col gap-2.5">
+          <Button
+            aria-busy={waits || undefined}
+            className="w-full"
+            disabled={waits || ended || limited}
+            size="lg"
+            type="submit"
           >
-            <div className="flex flex-col gap-1 px-3.5 pt-2.5 pb-3">
-              <Text render={<h3 />} variant="label" id={`${id}-next`}>
-                What happens next
-              </Text>
-              <p className="text-line leading-5" data-zerops-automated-next="">
-                {automatedNext(count, recipe === "none" ? "none" : "recipe")}
-              </p>
-              <Text render={<p />} variant="remark">
-                {TAB_MAY_CLOSE_LINE}
-              </Text>
-            </div>
-          </Card>
-          {props.forecast}
-          <Text render={<p />} variant="description" data-zerops-mate-cost="">
-            {automatedCost(names)}{" "}
+            {addAutomatedButton(names, groupName)}
+          </Button>
+          <p
+            aria-live="polite"
+            className={cn(
+              "m-0 text-center text-line empty:-mt-2.5",
+              failed || ended ? "text-status-failed-text" : "text-muted-foreground",
+            )}
+            id={`${id}-line`}
+          >
+            {line}
+          </p>
+          <Text
+            className="text-center text-pretty"
+            data-zerops-mate-cost=""
+            render={<p />}
+            variant="remark"
+          >
+            {automatedNext(count, recipe)}{" "}
             <InlineButton render={<a href={ZEROPS_PRICING_URL} rel="noreferrer" target="_blank" />}>
-              Zerops pricing
+              Prices
             </InlineButton>
           </Text>
         </div>
-      </DialogPanel>
-      <DialogFooter>
-        <p
-          aria-live="polite"
-          className={cn(
-            "me-auto min-h-4 self-center text-line leading-4",
-            failed || ended ? "text-status-failed-text" : "text-muted-foreground",
-          )}
-          id={`${id}-line`}
-        >
-          {line}
-        </p>
-        <Button onClick={props.onCancel} type="button" variant="ghost">
-          Cancel
-        </Button>
-        <Button aria-busy={waits || undefined} disabled={waits || ended || limited} type="submit">
-          {addAutomatedButton(count)}
-        </Button>
-      </DialogFooter>
+      </div>
     </form>
   );
 }

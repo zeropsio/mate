@@ -12,7 +12,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
-import { BotIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentSlotRow, FirstDeploy } from "@t3tools/client-runtime/zerops";
@@ -29,7 +29,6 @@ import { Button } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { productionRowsOf } from "~/zerops/putLive.logic";
 import { Dot } from "../../ui/dot";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Skeleton } from "../../ui/skeleton";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -52,6 +51,7 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView } from "../system";
 import { MovedPlaceRow, ProjectPlaceRow } from "./ProjectPlaceRow";
+import { AutomatedMatesRow } from "./AutomatedMatesRow";
 import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
@@ -158,7 +158,7 @@ interface ProjectPageBodyProps<T> {
   /** The person only reads here: *Add a Mate* is not theirs to want, and is not drawn. */
   readonly addMateHidden?: boolean;
   readonly onAddMate: () => void;
-  /** Adds an automated Mate: *Add a Mate* asks which kind. */
+  /** Adds automated Mates, from their row. */
   readonly onAddAutomated: () => void;
   /** Settings › Automation, as the link it renders as, for who may open it. */
   readonly automation?: ReactElement | undefined;
@@ -729,8 +729,9 @@ const FOLDED_FACES = 5;
  * The project's Mates, one row each (`ProjectMateRow`), read as the menu reads them; then Mates
  * being made and the set-up verbs HQ offers, rows too. Past seven, the reader's own and those that
  * need something of them first, and every colleague's quiet one behind one row, "N more" with
- * their faces, which unfolds. The heading says how many, then *Automation* (Settings ›
- * Automation, for who may open it) and the page's one *Add a Mate*, which asks which kind.
+ * their faces, which unfolds. The heading says how many people work with and adds one more
+ * (*Add a Mate*). The automated ones are another kind: a card of their own under it, headed by what
+ * they do and what is theirs alone (`AutomatedMatesRow`).
  */
 function ProjectMates<T>({
   entry,
@@ -750,10 +751,13 @@ function ProjectMates<T>({
   readonly onAddAutomated: () => void;
   readonly automation: ReactElement | undefined;
 }) {
-  const mates = matesOf(entry);
   const setUps = props.setUpMate?.(entry) ?? [];
   const orgId = useAccountOrgId();
   const rows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
+  const all = matesOf(entry);
+  const isAutomated = ({ mate }: FlowMateEntry<T>) => rows[mate.projectId]?.automated === true;
+  const automated = all.filter(isAutomated);
+  const mates = all.filter((mate) => !isAutomated(mate));
   const [unfolded, setUnfolded] = useState(false);
   // A colleague's or nobody's Mate that waits on nobody here.
   const quiet = (mate: FlowMateEntry<T>) =>
@@ -777,19 +781,7 @@ function ProjectMates<T>({
     );
   return (
     <Section
-      action={
-        <span className="flex items-center gap-1">
-          {automation === undefined ? null : (
-            <Button render={automation} size="sm" variant="ghost">
-              <BotIcon aria-hidden="true" />
-              Automation
-            </Button>
-          )}
-          {addMateHidden ? null : (
-            <AddMate onAdd={onAddMate} onAddAutomated={onAddAutomated} why={addMateWhy} />
-          )}
-        </span>
-      }
+      action={addMateHidden ? undefined : <AddMate onAdd={onAddMate} why={addMateWhy} />}
       count={mates.length > 1 ? mates.length : undefined}
       data-zerops-step="mates"
       help={<MatesHelp />}
@@ -848,6 +840,18 @@ function ProjectMates<T>({
           <PageRow lead={<RowSeat />} line={ADD_MATE_GIVES} title="No Mate yet" />
         ) : null}
       </PageRows>
+      {automated.length === 0 && addMateHidden ? null : (
+        <PageRows aria-label="Automated Mates" data-zerops-surface="automated-mates">
+          <AutomatedMatesRow
+            groupId={entry.group.groupId}
+            held={addMateWhy !== null}
+            onAdd={addMateHidden ? undefined : onAddAutomated}
+            settings={automation}
+            some={automated.length > 0}
+          />
+          {automated.map(draw)}
+        </PageRows>
+      )}
     </Section>
   );
 }
@@ -857,52 +861,26 @@ const NOT_SET_UP = "Not set up yet";
 /** What a project with no Mate says in their row's place. */
 const ADD_MATE_GIVES = "Each Mate has its own workspace and preview";
 
-/**
- * The page's one *Add a Mate*: it asks which kind, a menu from the first frame, so no press lands
- * on a swap. Held, it says why in its tooltip.
- */
-function AddMate({
-  onAdd,
-  onAddAutomated,
-  why,
-}: {
-  readonly onAdd: () => void;
-  readonly onAddAutomated: () => void;
-  readonly why: string | null;
-}) {
+/** *Add a Mate*: one to work with, its dialog at once. Held, it says why in its tooltip. */
+function AddMate({ onAdd, why }: { readonly onAdd: () => void; readonly why: string | null }) {
   const press = (
-    <Button data-zerops-surface="add-mate" disabled={why !== null} size="sm" variant="secondary">
+    <Button
+      data-zerops-surface="add-mate"
+      disabled={why !== null}
+      onClick={onAdd}
+      size="sm"
+      variant="secondary"
+    >
       <PlusIcon aria-hidden="true" />
       Add a Mate
     </Button>
   );
-  if (why !== null)
-    return (
-      <Tooltip>
-        <TooltipTrigger render={<span className="flex" />}>{press}</TooltipTrigger>
-        <TooltipPopup>{why}</TooltipPopup>
-      </Tooltip>
-    );
+  if (why === null) return press;
   return (
-    <Menu>
-      <MenuTrigger render={press} />
-      <MenuPopup align="end" width="fit">
-        <MenuItem data-zerops-surface="add-mate-kind" onClick={onAdd}>
-          <span className="grid">
-            <span>A Mate</span>
-            <span className="text-muted-foreground">
-              Its own workspace and preview, for you to work with
-            </span>
-          </span>
-        </MenuItem>
-        <MenuItem data-zerops-surface="add-automated-mate" onClick={onAddAutomated}>
-          <span className="grid">
-            <span>An automated Mate</span>
-            <span className="text-muted-foreground">Takes tasks from the Board by itself</span>
-          </span>
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
+    <Tooltip>
+      <TooltipTrigger render={<span className="flex" />}>{press}</TooltipTrigger>
+      <TooltipPopup>{why}</TooltipPopup>
+    </Tooltip>
   );
 }
 

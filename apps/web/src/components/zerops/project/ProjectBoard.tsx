@@ -1,8 +1,7 @@
 /**
  * The project's Task Board on its page: the drawing that heads the Board, everyone's work counted
  * at each step of its way from the Backlog to what production runs (`workWay`), as one card whose
- * press opens the Board. Its steps say what they mean under the pointer and open nothing of their
- * own: the whole card is the one press. Where HQ cannot say the work, a row in its words leads
+ * press opens the Board. The drawing is a picture there: the whole card is the one press. Where HQ cannot say the work, a row in its words leads
  * there.
  */
 import { workWay, type WorkWayRead } from "@t3tools/client-runtime/data/projections/work";

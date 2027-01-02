@@ -293,13 +293,6 @@ export function pressStopped(press: ReadonlyArray<ArrivalSubstep> | undefined): 
   return press?.some((step) => step.state === "failed" && step.why !== undefined) === true;
 }
 
-/**
- * How a dialog that presses a birth ends (`whatHappensNext`): HQ runs the birth from the press on,
- * so nothing waits on the tab that pressed it: every birth comes up with that tab closed a second
- * after the press.
- */
-export const TAB_MAY_CLOSE_LINE = "You can close this tab. The setup goes on without it.";
-
 /** Why a Mate's setup can't be read: the setup step's reason, read whole under the steps. */
 export const SETUP_FAILURE_WORDS: Readonly<Record<MateSetupFailure, string>> = {
   refused: "Its container turned the read of its setup away.",

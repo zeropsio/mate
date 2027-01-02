@@ -156,7 +156,6 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  // *Add a Mate* asks which kind: one door for both, read from the first frame.
   const addAutomatedMates = useAddAutomatedMates();
   // Settings › Automation, for an Owner or Admin: what automated Mates may spend, their model.
   const automation = useOrgRight("structure");

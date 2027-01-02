@@ -142,7 +142,7 @@ it("MN-ADD-ENDS-AUTOMATED: Automated Mates' Add on names that are not coming is 
         tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
         tierLoading: false,
         sources: { kind: "reading" },
-        boardLink: null,
+        sourcesLink: null,
         keyState: "unknown",
         admin: true,
         limits: undefined,

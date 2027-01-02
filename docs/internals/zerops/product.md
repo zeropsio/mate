@@ -147,7 +147,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
 - **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens
-  its detail), its Board as the one drawing that heads it, which opens it, its designs with the way to
+  its detail) and, in a card of their own, its automated ones with what is theirs alone (where their tasks
+  come from, their model and budget, adding one), its Board as the one drawing that heads it, which opens it, its designs with the way to
   a new one, one card of what is set up once (access, merging, spend, code), then the project's
   quiet verbs. The work itself (what waits on the person, changes, the next release) is the Board's.
 - **Places**: Each place with its services, resources and cost. For Stage and Production: add, put

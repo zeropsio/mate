@@ -1,6 +1,6 @@
 /**
- * *Add automated Mates*, in words and choices: how many, who they are, what they do and what
- * happens next. Automated Mates belong to the organization — whoever sees the project sees them —
+ * *Add automated Mates*, in words and choices: how many, who they are, and the facts of what they
+ * take, run on, may spend and how soon they start. Automated Mates belong to the organization — whoever sees the project sees them —
  * so the dialog asks nobody's access, and their names and faces are picked for the person.
  *
  * Pure: no React, no store, no clock.
@@ -22,21 +22,26 @@ import {
   OPENCODE_KEY_PROVIDERS,
 } from "@t3tools/shared/openCodeKeyProviders";
 
-import { AUTOMATED_KEY_PROVIDER, type AutomatedKeyState } from "~/zerops/automatedMate.logic";
+import { AUTOMATED_KEY_PROVIDER } from "~/zerops/automatedMate.logic";
 
 import { newMateSubmit } from "./ZeropsEnvironmentCreationDialog.logic";
 import type { NewMateRecipe } from "@t3tools/client-runtime/zerops/newMateDoor";
-import { newMateCost } from "./whatHappensNext.logic";
 
 /** How many automated Mates one Add makes: the segmented choice. */
 export const AUTOMATED_COUNTS = [1, 2, 3] as const;
 
 export function addAutomatedTitle(groupName: string): string {
-  return `Add automated Mates to ${groupName}`;
+  return `Adding automated Mates to ${groupName}`;
 }
 
-export function addAutomatedButton(count: number): string {
-  return oneOrMany(count, "Add 1 automated Mate", `Add ${String(count)} automated Mates`);
+/** Add's words: the one by its name, as New Mate's button says it, or how many. */
+export function addAutomatedButton(names: ReadonlyArray<string>, groupName: string): string {
+  const [name = ""] = names;
+  return oneOrMany(
+    names.length,
+    `Add ${name.trim() === "" ? "the Mate" : name.trim()} to ${groupName}`,
+    `Add ${String(names.length)} automated Mates`,
+  );
 }
 
 /**
@@ -148,11 +153,10 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
     return { kind: "withheld" };
   const held = <T>(setting: SettingValue<T>) =>
     setting.state === "known" ? setting.held : undefined;
-  const parts: Array<string> = [];
-  if (reads.intake !== null)
-    parts.push(`GitHub issues labelled “${reads.intake.label}” in ${reads.intake.repo}`);
+  const parts: Array<string> = ["The Board"];
+  if (reads.intake !== null) parts.push("GitHub issues");
   const slack = held(reads.slack)?.channel;
-  if (slack != null) parts.push(`#${slack.channel} on Slack`);
+  if (slack != null) parts.push(`#${slack.channel}`);
   const discord = held(reads.discord)?.channel;
   if (discord != null) parts.push(`#${discord.channel} on Discord`);
   const webhooks = held(reads.webhooks)?.length ?? 0;
@@ -160,7 +164,7 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
   const schedules = held(reads.schedules)?.length ?? 0;
   if (schedules > 0)
     parts.push(oneOrMany(schedules, "a schedule", `${String(schedules)} schedules`));
-  if (parts.length === 0) return { kind: "none" };
+  if (parts.length === 1) return { kind: "none" };
   return {
     kind: "named",
     words: listWords(parts),
@@ -168,83 +172,55 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
 }
 
 /**
- * The paragraph's first sentence: where their tasks come from. While the sources are read, the
- * sentence the dialog holds room for (`withheld`'s, a line long), so the paragraph never grows.
+ * Where their tasks come from: the Board always, as anybody puts one there by hand, and what feeds
+ * it by itself once that is read.
  */
-export function automatedSourcesSentence(count: number, sources: AutomatedSources) {
-  const they = oneOrMany(count, "It", "They");
-  const takes = oneOrMany(count, "takes", "take");
+export function automatedSourcesSaid(sources: AutomatedSources): string {
   switch (sources.kind) {
-    case "none":
-      return { text: "No sources of tasks yet. Add one on the", board: true };
     case "named":
-      return { text: `${they} ${takes} tasks from ${sources.words}.`, board: false };
+      return sources.words;
     case "withheld":
-      return { text: `${they} ${takes} tasks from the sources set on the`, board: true };
+      return "The Board and what feeds it";
+    case "none":
     case "reading":
-      return null;
+      return "The Board";
   }
 }
 
 const dollars = (amount: number) =>
   Number.isInteger(amount) ? `$${String(amount)}` : `$${amount.toFixed(2)}`;
 
-/**
- * The provider and model automated Mates run on, as a person names them: "Nebius · GLM-5.3" — the
- * organization's pick (`TaskLimits.model`), else the default.
- */
-function automatedModelWords(picked?: string): string {
+/** The model automated Mates run on, and whose: "GLM-5.3 on Nebius", the organization's pick, else the default. */
+export function automatedModelSaid(picked?: string): string {
   const provider = OPENCODE_KEY_PROVIDERS.find((one) => one.id === AUTOMATED_KEY_PROVIDER);
-  if (provider === undefined) return "the organization's key";
+  if (provider === undefined) return "The organization's key";
   const model =
     automatedModelOffer(automatedModelOf(picked))?.name ??
     provider.automatedModel.split("/").pop() ??
     provider.automatedModel;
-  return `${provider.name.split(" ")[0] ?? provider.name} · ${model}`;
+  return `${model} on ${provider.name.split(" ")[0] ?? provider.name}`;
 }
 
 /**
- * What they run on, what one task may take, and the month's budget where one is set.
+ * What they may spend: what stops one task, and the organization's month where it set one. A month
+ * already spent says so: nothing starts until the next.
  */
-export function automatedWhatTheyDo(input: {
-  readonly count: number;
-  readonly key: AutomatedKeyState;
-  readonly limits: TaskLimits | undefined;
-}): ReadonlyArray<string> {
-  const they = oneOrMany(input.count, "It", "They");
-  const runs = oneOrMany(input.count, "runs", "run");
-  const sentences: Array<string> = [];
-  const model = automatedModelWords(input.limits?.model);
-  const limits = input.limits;
-  const perTask =
-    limits === undefined
-      ? ""
-      : !("costUsd" in limits) || limits.costUsd === null
-        ? `, at most ${String(limits.minutes)} minutes per task`
-        : `, at most ${dollars(limits.costUsd)} and ${String(limits.minutes)} minutes per task`;
-  sentences.push(
-    input.key === "missing"
-      ? `${they} ${runs} on the organization's key (${model}), which isn't set yet${perTask}.`
-      : `${they} ${runs} on the organization's key (${model})${perTask}.`,
-  );
-  const month = limits === undefined ? undefined : monthSpend(limits);
-  if (month?.spent === null && month.reached) sentences.push(MONTHLY_BUDGET_STOP);
-  if (month?.budget != null) sentences.push(`${month.spent} of ${month.budget} spent this month.`);
-  return sentences;
+export function automatedSpend(limits: TaskLimits): string {
+  const minutes = `${String(limits.minutes)} minutes`;
+  const task =
+    !("costUsd" in limits) || limits.costUsd === null
+      ? minutes
+      : `${dollars(limits.costUsd)} or ${minutes}`;
+  const month = monthSpend(limits);
+  const budget = month.budget === null ? "" : `, ${month.budget} a month`;
+  return `${task} a task${budget}${month.reached ? `. ${MONTHLY_BUDGET_STOP}` : ""}`;
 }
 
-/** What happens once they are added: up in minutes, then the first task waiting. */
+/**
+ * What comes of Add: how long until they take their first task (their computers, and the project's
+ * setup where it has one), and that each one's computer is billed.
+ */
 export function automatedNext(count: number, recipe: NewMateRecipe): string {
-  const they = oneOrMany(count, "It comes", "They come");
-  const take = oneOrMany(count, "takes", "take");
-  return recipe === "recipe"
-    ? `${they} up in about 2–4 minutes, set${oneOrMany(count, "s", "")} up development in up to 15 more, then ${take} the first task waiting.`
-    : `${they} up in about 2–4 minutes and ${take} the first task waiting.`;
-}
-
-/** What they cost: each its own computer, billed by use (`newMateCost`). */
-export function automatedCost(names: ReadonlyArray<string>): string {
-  return names.length === 1
-    ? newMateCost(names[0] ?? "")
-    : "Each runs on its own computer, which Zerops bills by use while it runs.";
+  const ready = recipe === "recipe" ? "in up to 20 minutes" : "in about 4 minutes";
+  return `Ready ${ready}. ${oneOrMany(count, "Its computer is", "Their computers are")} billed by use.`;
 }

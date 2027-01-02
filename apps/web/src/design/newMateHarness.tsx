@@ -56,7 +56,7 @@ const AUTOMATION =
 const SOURCES_SHOWN = params.get("sources");
 const NAMED: AutomatedSources = {
   kind: "named",
-  words: "GitHub issues labelled “mate” in acme/tea-shop and #support on Slack",
+  words: "The Board, GitHub issues and #support",
 };
 /** `&sources=late` reads them for a second, then names them: nothing under the line moves. */
 const SOURCES: AutomatedSources =
@@ -177,10 +177,14 @@ function Harness() {
     return (
       <div className="min-h-screen bg-background text-foreground">
         <Dialog onOpenChange={setOpen} open={open}>
-          <DialogPopup className="max-w-lg">
+          <DialogPopup className="max-w-md" size="sm">
             <AddAutomatedMatesForm
               admin={AUTOMATION.admin}
-              boardLink={<InlineButton render={<a href="/group/acme/board" />}>Board</InlineButton>}
+              sourcesLink={
+                <InlineButton render={<a href="/group/acme/board?sub=sources" />}>
+                  Add a source
+                </InlineButton>
+              }
               groupName="Acme Docs"
               keyState={AUTOMATION.key}
               limits={{
