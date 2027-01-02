@@ -1057,8 +1057,7 @@ const GITHUB_SEND_WORDS: Readonly<Record<string, string>> = {
     "GitHub refused it: a rule of that repository, or a permission Mate's GitHub app lacks there. Check the repository's settings on GitHub, then send again.",
   already_connected:
     "This code is connected to that GitHub repository already, so nothing was sent: accepting the change opens its pull request there.",
-  changed:
-    "The change moved on since this was shown, so nothing was sent. Your Mate asks again with the new version.",
+  changed: "The change moved on just then, so nothing was sent. Send it again as it stands now.",
   bad_branch:
     "GitHub doesn't take that branch name. Use letters, digits, dashes, dots and slashes, then send again.",
   bad_name: "That isn't a GitHub repository's name. Choose one from the list.",
@@ -1067,6 +1066,12 @@ const GITHUB_SEND_WORDS: Readonly<Record<string, string>> = {
   app_ambiguous:
     "More than one of the organization's GitHub apps reaches that repository. Choose it again under one account, then send again.",
   github_unavailable: "GitHub didn't answer just now, so nothing was sent. Try again in a moment.",
+  repository_changed:
+    "That GitHub repository isn't the one picked any more: it was renamed or replaced. Choose it again, then send.",
+  superseded: "This code repository was deleted from Mate meanwhile, so nothing was sent.",
+  not_finished:
+    "GitHub kept failing, so Mate stopped trying and nothing was finished. Try again in a while.",
+  change_not_found: "This change doesn't touch that code repository any more, so nothing was sent.",
   not_structure_writer: "Only an Owner or Admin can send code to GitHub.",
 };
 
