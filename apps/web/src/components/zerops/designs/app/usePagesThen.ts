@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { heldPast, useDesignHistory, useReadPast } from "../panel/designData";
 import type { DesignSource } from "../source";
-import { pagesThen, type SavedSitting } from "./pagesThen.logic";
+import { pagesThen, replyPages, type SavedSitting } from "./pagesThen.logic";
 
 /** A design's saved history as a flow gives it, where it is not read from the Mate (a harness). */
 export interface GivenHistory {
@@ -54,7 +54,7 @@ export function usePagesThen(input: {
   readonly savedAt: string | null | undefined;
   readonly given: GivenHistory | undefined;
 }): {
-  readonly pages: PagesAsThen;
+  readonly pages: ReturnType<typeof replyPages>;
   /** What the turn's files were called as last saved, by file: a name for one that is gone. */
   readonly names: ReadonlyMap<string, string>;
 } {
@@ -140,23 +140,9 @@ export function usePagesThen(input: {
   if (held === null && endedAt !== undefined && answer.kind === "now" && input.stand.size > 0)
     setHeld(input.stand);
   const { files: drawn, stand } = input;
-  const pages = useMemo((): PagesAsThen => {
-    if (answer.kind === "then") {
-      // What its work drew after the state of then (a subagent's page, on after its turn ended) is
-      // no page that is gone: it stands as it is now.
-      const later = drawn.filter((file) => !answer.files.has(file) && stand.has(file));
-      if (later.length === 0) return answer;
-      const files = new Map(answer.files);
-      for (const file of later) files.set(file, stand.get(file)!);
-      return { ...answer, files };
-    }
-    if (held === null || answer.kind === "lost") return answer;
-    const files = new Map(stand);
-    for (const file of drawn) {
-      const then = held.get(file);
-      if (then !== undefined) files.set(file, then);
-    }
-    return { kind: "then", files, assets: null };
-  }, [answer, drawn, held, stand]);
+  const pages = useMemo(
+    () => replyPages({ answer, held, stand, drawn }),
+    [answer, drawn, held, stand],
+  );
   return { pages, names };
 }

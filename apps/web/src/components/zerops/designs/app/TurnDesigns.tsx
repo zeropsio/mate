@@ -221,12 +221,7 @@ function DesignRow({
       given === null && source?.lastSave === undefined ? undefined : (source?.lastSave?.at ?? null),
     given: given?.history?.[design.path],
   });
-  const showing =
-    files.size === 0 || pages.kind === "reading"
-      ? NO_FILES
-      : pages.kind === "then"
-        ? pages.files
-        : files;
+  const showing = files.size === 0 ? NO_FILES : pages.kind === "then" ? pages.files : files;
   const sheets = useMemo(() => sheetsOf(design, showing), [design, showing]);
   // A version of then that is the page today was kept: keeping one makes it the page.
   const kept = useMemo(() => {

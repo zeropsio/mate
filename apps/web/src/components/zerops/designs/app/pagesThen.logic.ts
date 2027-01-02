@@ -3,6 +3,9 @@
  * design's saved history still holds them, never today's page under the words of then. A design's
  * files are its only record of a page, and its history its only record of how one stood.
  */
+import type { DesignText } from "@t3tools/shared/design/model";
+
+import type { PagesAsThen } from "./usePagesThen";
 
 /** A saved sitting of a design's history, as far as a reply reads it (`DesignHistory.sittings`). */
 export interface SavedSitting {
@@ -52,6 +55,40 @@ export function pagesThen(input: {
     return { kind: "now" };
   const then = input.sittings.find((sitting) => !later(sitting));
   return then === undefined ? { kind: "lost" } : { kind: "state", id: then.id };
+}
+
+/**
+ * The pages a reply shows, from where its turn's pages stand (`answer`). The state of then, with
+ * what its work drew after it as it is now; otherwise the pages as they stand, with the turn's own
+ * as the reply first showed them once it ended (`held`) laid over them. While the state of then is
+ * still being read the pages as they stand show too, swapped for it when it comes: a reply's
+ * picture never stands empty while others draw and save.
+ */
+export function replyPages(input: {
+  readonly answer: PagesAsThen;
+  readonly held: ReadonlyMap<string, DesignText> | null;
+  /** The design's files as they stand. */
+  readonly stand: ReadonlyMap<string, DesignText>;
+  /** The files the turn drew. */
+  readonly drawn: ReadonlyArray<string>;
+}): Exclude<PagesAsThen, { readonly kind: "reading" }> {
+  const { answer, held, stand, drawn } = input;
+  if (answer.kind === "then") {
+    // What its work drew after the state of then (a subagent's page, on after its turn ended) is
+    // no page that is gone: it stands as it is now.
+    const later = drawn.filter((file) => !answer.files.has(file) && stand.has(file));
+    if (later.length === 0) return answer;
+    const files = new Map(answer.files);
+    for (const file of later) files.set(file, stand.get(file)!);
+    return { ...answer, files };
+  }
+  if (answer.kind === "lost" || (held === null && answer.kind === "now")) return answer;
+  const files = new Map(stand);
+  for (const file of drawn) {
+    const then = held?.get(file);
+    if (then !== undefined) files.set(file, then);
+  }
+  return { kind: "then", files, assets: null };
 }
 
 /** A page's text with its title taken out: what a kept version and the page it became share. */
