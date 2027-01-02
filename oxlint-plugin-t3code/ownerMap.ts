@@ -129,6 +129,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "useProjectAutomation",
       "useProjectSources",
+      "ProjectAutomationRead",
+      "ProjectSourcesRead",
       "usePool",
       "PoolMate",
       "automationStanding",

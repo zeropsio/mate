@@ -12,7 +12,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { AddValue } from "~/components/settingsNext/places/AddValue";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { Fragment, useState, type ReactElement, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { PlusIcon } from "lucide-react";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
@@ -52,7 +52,7 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView } from "../system";
 import { MovedPlaceRow, ProjectPlaceRow } from "./ProjectPlaceRow";
-import { AutomatedMates } from "./AutomatedMates";
+import { AutomationSection } from "../automation/AutomationSection";
 import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
@@ -159,8 +159,6 @@ interface ProjectPageBodyProps<T> {
   /** The person only reads here: *Add a Mate* is not theirs to want, and is not drawn. */
   readonly addMateHidden?: boolean;
   readonly onAddMate: () => void;
-  /** Settings › Automation, as the link it renders as, for who may open it. */
-  readonly automation?: ReactElement | undefined;
   readonly facts: ProjectPageFacts;
   /** The sections after Designs: Spend, Code, Who has access, Project settings. */
   readonly after: ReactNode;
@@ -172,7 +170,6 @@ export function ProjectPageBody<T>({
   addMateWhy,
   addMateHidden = false,
   onAddMate,
-  automation,
   facts,
   after,
 }: ProjectPageBodyProps<T>) {
@@ -190,7 +187,6 @@ export function ProjectPageBody<T>({
       <ProjectMates
         addMateHidden={addMateHidden}
         addMateWhy={addMateWhy}
-        automation={automation}
         entry={entry}
         onAddMate={onAddMate}
         props={props}
@@ -729,8 +725,8 @@ const FOLDED_FACES = 5;
  * being made and the set-up verbs HQ offers, rows too. Past seven, the reader's own and those that
  * need something of them first, and every colleague's quiet one behind one row, "N more" with
  * their faces, which unfolds. The heading says how many people work with and adds one more
- * (*Add a Mate*). The automated ones are another kind: a section of their own under it, once there
- * is one (`AutomatedMates`).
+ * (*Add a Mate*). The automated ones are another kind, under what feeds them and what they may
+ * spend (`AutomationSection`).
  */
 function ProjectMates<T>({
   entry,
@@ -738,7 +734,6 @@ function ProjectMates<T>({
   addMateWhy,
   addMateHidden,
   onAddMate,
-  automation,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -746,7 +741,6 @@ function ProjectMates<T>({
   readonly addMateWhy: string | null;
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
-  readonly automation: ReactElement | undefined;
 }) {
   const setUps = props.setUpMate?.(entry) ?? [];
   const orgId = useAccountOrgId();
@@ -847,15 +841,7 @@ function ProjectMates<T>({
           ) : null}
         </PageRows>
       </Section>
-      {automated.length === 0 ? null : (
-        <AutomatedMates
-          count={automated.length}
-          groupId={entry.group.groupId}
-          settings={automation}
-        >
-          {automated.map(draw)}
-        </AutomatedMates>
-      )}
+      <AutomationSection groupId={entry.group.groupId}>{automated.map(draw)}</AutomationSection>
     </>
   );
 }

@@ -4,6 +4,7 @@ import { automationStanding, type AutomationFacts } from "./automationStanding";
 
 const RUNNING: AutomationFacts = {
   mates: 2,
+  coming: false,
   worked: true,
   sources: 3,
   disconnected: [],

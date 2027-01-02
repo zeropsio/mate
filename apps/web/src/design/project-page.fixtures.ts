@@ -480,8 +480,8 @@ const productionRunning = running(productionVersion);
 /** What a Mate's report says of its one conversation: that it is its own, and its row. */
 export function mateTalk(talk: {
   readonly projectId: string;
-  readonly asked: string;
-  readonly said: string;
+  readonly asked: string | null;
+  readonly said: string | null;
   readonly at: string;
   readonly does?: "working" | "question" | "plan" | undefined;
 }) {

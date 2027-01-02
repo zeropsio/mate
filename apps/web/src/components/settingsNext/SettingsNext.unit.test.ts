@@ -116,31 +116,41 @@ it("SNP6: A Mate's page stands under the project's pill, and its pages below it 
   });
 });
 
-// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | {automated.length === 0 ? null : ( → {automated.length === 0 && addMateHidden ? null : (
-it("SNP-AUTOMATED-NONE: Automated Mates have a section on the project page only once the project has one, and the page adds a Mate of either kind by one press; breaks: a project without any looks as if they already work there.", async () => {
-  const automated = (page: HTMLElement) => ({
-    section: page.querySelectorAll('[data-zerops-surface="automated-mates"]').length,
-    adds: [...page.querySelectorAll("button")].filter(({ textContent }) =>
-      /^Add (?:a|an automated|another) ?(?:Mate)?$/u.test(textContent ?? ""),
-    ).length,
+// witness: apps/web/src/components/zerops/automation/AutomationSection.tsx | {automation.standing.kind === "none" ? ( → {automation.standing.kind === "none" ? null : automation.standing.kind === "none" ? (
+it("SNP-AUTOMATION: Every project's page has its Automation: set up, it names what feeds it, and without any it offers who may to set it up; breaks: nothing on the page says that the project can take tasks by itself.", async () => {
+  const automation = (page: HTMLElement) => {
+    const section = page.querySelector('[data-zerops-surface="project-automation-section"]');
+    return {
+      feeds: ["The Board", "weather-requests"].filter((name) =>
+        section?.textContent?.includes(name),
+      ),
+      setUp: [...(section?.querySelectorAll("a") ?? [])]
+        .filter(({ textContent }) => textContent === "Set up")
+        .map((press) => press.getAttribute("href")),
+    };
+  };
+  const setUp = ["/group/kettle/settings?tab=automation"];
+  expect(await drawn("overview-none", automation)).toEqual({ feeds: [], setUp });
+  expect(await drawn("overview-member-none", automation)).toEqual({ feeds: [], setUp: [] });
+  expect(await drawn("overview-running", automation)).toEqual({
+    feeds: ["The Board", "weather-requests"],
+    setUp: [],
   });
-  expect(await drawn("overview-kettle", automated)).toEqual({ section: 0, adds: 1 });
-  expect(await drawn("overview-harbor", automated)).toEqual({ section: 1, adds: 1 });
 });
 
 // witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | (member.automated ? [member.projectId ?? member.key] : [])), → (rows[member.projectId ?? member.key]?.automated ? [member.projectId ?? member.key] : [])),
 it("SNP-AUTOMATED-COMING: An automated Mate still being made stands among the automated ones from its first row; breaks: it shows among the people's Mates and jumps to another section once HQ has placed it.", async () => {
   const where = (page: HTMLElement) => {
     const names = (rows: Element | null | undefined) =>
-      ["Amos", "Taj", "Ivy"].filter((name) => rows?.textContent?.includes(name));
+      ["Amos", "Kit", "Nova"].filter((name) => rows?.textContent?.includes(name));
     return {
       people: names(page.querySelector('[data-zerops-step="mates"]')),
-      automated: names(page.querySelector('[data-zerops-surface="automated-mates"]')),
+      automated: names(page.querySelector('[data-zerops-surface="project-automation-section"]')),
     };
   };
-  expect(await drawn("overview-automated-coming", where)).toEqual({
+  expect(await drawn("overview-partly", where)).toEqual({
     people: ["Amos"],
-    automated: ["Taj", "Ivy"],
+    automated: ["Kit", "Nova"],
   });
 });
 

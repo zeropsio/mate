@@ -49,17 +49,25 @@ export const MatesHelp = () => (
   />
 );
 
-export const AUTOMATED_MATES_TITLE = "Automated Mates";
+export const AUTOMATION_TITLE = "Automation";
 
-export const AutomatedMatesHelp = () => (
+export const AutomationHelp = () => (
   <SectionHelp
-    about={AUTOMATED_MATES_TITLE}
+    about={AUTOMATION_TITLE}
     more={{ label: "Subscriptions, keys and models", href: PROJECT_DOCS.models }}
     words={[
       {
         name: "Automated Mate",
         line: AUTOMATED_MATE_SAYS,
         mark: <MateFace size={32} state="idle" tint="violet" />,
+      },
+      {
+        name: "Tasks from",
+        line: "Where their tasks come from. The Board is always one.",
+      },
+      {
+        name: "Left",
+        line: "What is left of your organization’s budget for them this month.",
       },
     ]}
   />

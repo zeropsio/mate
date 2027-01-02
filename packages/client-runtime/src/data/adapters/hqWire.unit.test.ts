@@ -811,6 +811,7 @@ it("AD-LIMIT: Only a forbidden limits read gives the model, minutes and budget s
       spent: null,
       budget: null,
       share: undefined,
+      left: null,
       reached: budgetReached,
     });
     await expect(api.setTaskLimits({ minutes: 25 })).rejects.toMatchObject({ code: "forbidden" });

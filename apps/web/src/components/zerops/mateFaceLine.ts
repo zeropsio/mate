@@ -104,6 +104,7 @@ export function useMateFaceLine<T extends CandidateRow>({
   change,
   signInAsked,
   draftWords = false,
+  saysTask = false,
 }: {
   readonly candidate: T;
   readonly activity: ZeropsAgentActivity | undefined;
@@ -119,6 +120,8 @@ export function useMateFaceLine<T extends CandidateRow>({
   readonly signInAsked?: boolean | undefined;
   /** The surface says its unsent draft's words itself (the card); the row draws them on its own. */
   readonly draftWords?: boolean;
+  /** Where an automated Mate's tasks are listed: its line is its task (`mateRowSecond`). */
+  readonly saysTask?: boolean;
 }) {
   // Its row (`mateRow`): its name, where its computer stands in a stop and a start, whether it is
   // on its way off Zerops, and when it last did something.
@@ -268,6 +271,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     asks,
     change: standing?.word === "updating" || standing?.word === "paused" ? undefined : change,
     automated,
+    saysTask,
     // Its crews' words once its own are read, as its face takes its crews (`mateWithCrews`): never
     // first and its own after, nor its own first and theirs once its sign-in is read.
     crewSaid: known ? crew?.said : undefined,

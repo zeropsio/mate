@@ -11,6 +11,8 @@ import type { AutomatedKeyState } from "~/zerops/automatedMate.logic";
 export interface AutomationFacts {
   /** Its automated Mates, one still being made included. */
   readonly mates: number;
+  /** Whether one of them is still being made. */
+  readonly coming: boolean;
   /** Whether any of them ever had a task. */
   readonly worked: boolean;
   /** The sources that feed it by themselves, those the reader may see; the Board is always one. */
@@ -36,7 +38,7 @@ export type AutomationStanding =
   | {
       readonly kind: "set";
       readonly trouble: AutomationTrouble | null;
-      /** All is there and no task ever came: what it wants is its first one. */
+      /** Its Mates are up and no task ever came: what it wants is its first one. */
       readonly unused: boolean;
     };
 
@@ -46,7 +48,7 @@ export function automationStanding(facts: AutomationFacts): AutomationStanding {
   return {
     kind: "set",
     trouble,
-    unused: trouble === null && !facts.worked && facts.waiting === 0,
+    unused: trouble === null && !facts.coming && !facts.worked && facts.waiting === 0,
   };
 }
 

@@ -173,10 +173,10 @@ it("PJ226: The month's automated spend is said against its budget with the share
     cents: monthSpend({ spentThisMonthUsd: 1.25, monthlyBudgetUsd: 2.5 }),
     none: monthSpend({ spentThisMonthUsd: 0.4, monthlyBudgetUsd: null }),
   }).toEqual({
-    under: { spent: "$12.50", budget: "$50", share: 0.25, reached: false },
-    met: { spent: "$50.00", budget: "$50", share: 1, reached: true },
-    cents: { spent: "$1.25", budget: "$2.50", share: 0.5, reached: false },
-    none: { spent: "$0.40", budget: null, share: undefined, reached: false },
+    under: { spent: "$12.50", budget: "$50", share: 0.25, left: "$37.50", reached: false },
+    met: { spent: "$50.00", budget: "$50", share: 1, left: "$0.00", reached: true },
+    cents: { spent: "$1.25", budget: "$2.50", share: 0.5, left: "$1.25", reached: false },
+    none: { spent: "$0.40", budget: null, share: undefined, left: null, reached: false },
   });
 });
 

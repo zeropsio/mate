@@ -17,7 +17,6 @@ import { useMemo, useState, type ComponentProps } from "react";
 import { Settings2Icon } from "lucide-react";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useProjection } from "~/zerops/accountData";
-import { useOrgRight } from "~/zerops/useHqOffers";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAddMate } from "~/zerops/newMate";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -156,8 +155,6 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  // Settings › Automation, for an Owner or Admin: what automated Mates may spend, their model.
-  const automation = useOrgRight("structure");
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const { rows } = useAtomValue(placeRowsAtom(groupId, NO_ASKER));
@@ -225,7 +222,6 @@ function ProjectPage<T>({
           </PageRows>
         </>
       }
-      automation={automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
       entry={entry}
       facts={facts}
       onAddMate={onAddMate}
@@ -233,9 +229,6 @@ function ProjectPage<T>({
     />
   );
 }
-
-/** Where the organization's automated Mates are set up: what they may spend, their model, its key. */
-const AUTOMATION_SETTINGS = "/settings/automation" as const;
 
 /**
  * What the page reads of the project beyond the overview's group: its environments as places, a

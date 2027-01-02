@@ -4,9 +4,108 @@ export default {
   states: [
     { id: "overview-kettle", label: "Kettle · Overview", shows: "overview" },
     {
-      id: "overview-automated-coming",
-      label: "Kettle · its first two automated Mates being made",
+      id: "overview-fresh",
+      label: "Kettle · Overview, a new organization, nothing set",
       shows: "overview",
+    },
+    { id: "overview-none", label: "Kettle · Overview, no Automation yet", shows: "overview" },
+    {
+      id: "overview-partly",
+      label: "Kettle · Overview, its first two automated Mates being made",
+      shows: "overview",
+    },
+    { id: "overview-running", label: "Kettle · Overview, Automation at work", shows: "overview" },
+    { id: "overview-idle", label: "Kettle · Overview, Automation at rest", shows: "overview" },
+    {
+      id: "overview-nokey",
+      label: "Kettle · Overview, no key for its automated Mates",
+      shows: "overview",
+    },
+    {
+      id: "overview-budget",
+      label: "Kettle · Overview, the month's budget spent",
+      shows: "overview",
+    },
+    {
+      id: "overview-lost",
+      label: "Kettle · Overview, Slack no longer connected",
+      shows: "overview",
+    },
+    {
+      id: "overview-nomates",
+      label: "Kettle · Overview, sources and no automated Mate",
+      shows: "overview",
+    },
+    { id: "overview-nowork", label: "Kettle · Overview, no task ever came", shows: "overview" },
+    {
+      id: "overview-member",
+      label: "Kettle · Overview, Automation, to a member",
+      shows: "overview",
+    },
+    {
+      id: "overview-member-none",
+      label: "Kettle · Overview, no Automation yet, to a member",
+      shows: "overview",
+    },
+    {
+      id: "automation-fresh",
+      label: "Kettle · Automation page, a new organization, nothing set",
+      shows: "automation",
+    },
+    {
+      id: "automation-none",
+      label: "Kettle · Automation page, no Automation yet",
+      shows: "automation",
+    },
+    {
+      id: "automation-partly",
+      label: "Kettle · Automation page, its first two automated Mates being made",
+      shows: "automation",
+    },
+    {
+      id: "automation-running",
+      label: "Kettle · Automation page, Automation at work",
+      shows: "automation",
+    },
+    {
+      id: "automation-idle",
+      label: "Kettle · Automation page, Automation at rest",
+      shows: "automation",
+    },
+    {
+      id: "automation-nokey",
+      label: "Kettle · Automation page, no key for its automated Mates",
+      shows: "automation",
+    },
+    {
+      id: "automation-budget",
+      label: "Kettle · Automation page, the month's budget spent",
+      shows: "automation",
+    },
+    {
+      id: "automation-lost",
+      label: "Kettle · Automation page, Slack no longer connected",
+      shows: "automation",
+    },
+    {
+      id: "automation-nomates",
+      label: "Kettle · Automation page, sources and no automated Mate",
+      shows: "automation",
+    },
+    {
+      id: "automation-nowork",
+      label: "Kettle · Automation page, no task ever came",
+      shows: "automation",
+    },
+    {
+      id: "automation-member",
+      label: "Kettle · Automation page, Automation, to a member",
+      shows: "automation",
+    },
+    {
+      id: "automation-member-none",
+      label: "Kettle · Automation page, no Automation yet, to a member",
+      shows: "automation",
     },
     {
       id: "overview-board",
@@ -61,7 +160,6 @@ export default {
     { id: "mate-harbor", shows: "mates", label: "Harbor shop · Finch's page" },
     { id: "mate-harbor-settings", shows: "mates", label: "Harbor shop · Finch's settings" },
     { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's agents" },
-    { id: "automation-kettle", label: "Kettle · Automation", shows: "automation" },
     { id: "access-kettle", label: "Kettle · Access", shows: "access" },
     { id: "code-kettle", label: "Kettle · its repository weather", shows: "code" },
     { id: "setup-kettle", label: "Kettle · its setup files", shows: "code" },

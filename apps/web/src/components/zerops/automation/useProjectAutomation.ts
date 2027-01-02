@@ -20,6 +20,8 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { AutomatedKeyState } from "~/zerops/automatedMate.logic";
 import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { useAddAutomatedMates } from "~/zerops/newMate";
+import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useOrgRight } from "~/zerops/useHqOffers";
 import { useAppTaskSource, useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -145,10 +147,14 @@ export function useProjectAutomation(groupId: string) {
   const sources = useProjectSources(groupId);
   const limits = useOrgTaskSource("hqTaskLimits");
   const waiting = useAtomValue(appTasksWaitingAtom(groupId));
+  const addMates = useAddAutomatedMates();
+  const mayPut = useBoardOffers(groupId)?.put;
   const month = limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null;
   const fed = sources.rows.filter((row) => row.kind !== "failed");
+  const automated = members?.filter((member) => member.automated) ?? [];
   const standing = automationStanding({
-    mates: members?.filter((member) => member.automated).length ?? 0,
+    mates: automated.length,
+    coming: automated.some((member) => member.projectId === null || member.birth !== null),
     worked: pool.some(
       ({ automation }) => automation.task !== null || automation.last !== undefined,
     ),
@@ -169,6 +175,10 @@ export function useProjectAutomation(groupId: string) {
     waiting,
     month,
     limits,
+    /** Asks for automated Mates here: their dialog, at the key first where there is none. */
+    addMates: () => addMates(groupId),
+    /** HQ says the reader may put a task on the Board; `undefined` while that is read. */
+    mayPut,
   };
 }
 

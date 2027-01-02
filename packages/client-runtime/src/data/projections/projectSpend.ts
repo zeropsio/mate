@@ -607,6 +607,8 @@ export interface MonthSpend {
   readonly budget: string | null;
   /** The share of the budget spent, past 1 once over it; `undefined` where none is set. */
   readonly share: number | undefined;
+  /** What is left of the budget, never below nothing: "$40.88"; `null` where none is set. */
+  readonly left: string | null;
   /** The budget is spent: HQ starts no automated task until next month or a higher budget. */
   readonly reached: boolean;
 }
@@ -631,15 +633,23 @@ export function monthSpend(
   limits: TaskLimits | Pick<HqTaskLimitsView, "spentThisMonthUsd" | "monthlyBudgetUsd">,
 ): MonthSpend {
   if ("budgetReached" in limits)
-    return { spent: null, budget: null, share: undefined, reached: limits.budgetReached };
+    return {
+      spent: null,
+      budget: null,
+      share: undefined,
+      left: null,
+      reached: limits.budgetReached,
+    };
   const spentUsd = limits.spentThisMonthUsd;
   const budgetUsd = limits.monthlyBudgetUsd;
   const spent = formatUsd(spentUsd);
-  if (budgetUsd === null) return { spent, budget: null, share: undefined, reached: false };
+  if (budgetUsd === null)
+    return { spent, budget: null, share: undefined, left: null, reached: false };
   return {
     spent,
     budget: Number.isInteger(budgetUsd) ? WHOLE_DOLLARS.format(budgetUsd) : formatUsd(budgetUsd),
     share: spentUsd / budgetUsd,
+    left: formatUsd(Math.max(0, budgetUsd - spentUsd)),
     reached: spentUsd >= budgetUsd,
   };
 }

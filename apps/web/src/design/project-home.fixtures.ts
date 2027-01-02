@@ -36,6 +36,11 @@ import {
 import { minutesAgo, NOW } from "./time.fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { designReadsIn } from "./designs-away.fixtures";
+import {
+  automationEvidence,
+  AUTOMATION_SITUATIONS,
+  type AutomationSituation,
+} from "./project-automation.fixtures";
 import { projectBoardFixtures } from "./project-board.fixtures";
 import { PANEL_DESIGN_FILES } from "./designs.screens.fixtures";
 
@@ -431,13 +436,15 @@ export function overviewCandidate(
 
 export function overviewMateActivity(
   projectId: string,
-  title: string,
-  reply: string,
+  title: string | null,
+  reply: string | null,
   minutes: number,
   /** Its coding agent waits for its owner's sign-in. */
   signIn?: "needed",
   /** It asks its owner this and waits for the answer. */
   question?: string,
+  /** It works now. */
+  working?: true,
 ) {
   const at = minutesAgo(minutes);
   const threadId = ThreadId.make(`${projectId}-main`);
@@ -451,9 +458,9 @@ export function overviewMateActivity(
     },
     mainThreadId: threadId,
     lastThreadId: threadId,
-    working: 0,
+    working: working === true ? 1 : 0,
     waiting: question === undefined ? 0 : 1,
-    results: [{ threadId, turnId, completedAt: at }],
+    results: working === true ? [] : [{ threadId, turnId, completedAt: at }],
     questions: question === undefined ? [] : [{ threadId, turnId, kind: "input" }],
     truncated: false,
   };
@@ -478,7 +485,7 @@ export function overviewMateActivity(
               asked: title,
               said: question ?? reply,
               at,
-              does: question === undefined ? undefined : "question",
+              does: working === true ? "working" : question === undefined ? undefined : "question",
             }),
           },
           attention,
@@ -867,8 +874,12 @@ function kettle(
   operation?: HqOperation,
   costs = { production: 0.26, mate: 2.5 },
   births: ReadonlyArray<Birth> = [],
+  situation?: AutomationSituation,
 ): EvidenceFixture<HomeProps> {
   const workKey = "c:3";
+  const automation =
+    situation === undefined ? null : automationEvidence(situation, appId, matePlacement);
+  const pool = automation?.mates ?? [];
   const standing = held
     ? ({ draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } } as const)
     : ({ draft: { kind: "ready" }, change: null } as const);
@@ -898,11 +909,12 @@ function kettle(
     {
       viewerId: "ada",
       membershipId: "studio-membership",
-      roleCode: "OWNER",
+      roleCode: automation?.member === true ? "READ_WRITE" : "OWNER",
       apps: [
         projectApp(appId, name, {
-          births,
-          projectIds: [amos, production],
+          births: [...births, ...(automation?.coming ?? []).map((each) => automatedBirth(...each))],
+          projectIds: [amos, production, ...pool.map((each) => each.projectId)],
+          ...(automation === null ? {} : { intake: automation.intake }),
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
           ...(held
@@ -925,12 +937,13 @@ function kettle(
               }),
         }),
       ],
-      placements: [amosPlacement],
+      placements: [amosPlacement, ...(automation?.placements ?? [])],
       projects: [
         {
           ...zeropsProject(amos, "Amos", ["mate"]),
           userRoles: [grant],
         },
+        ...pool.map((each) => zeropsProject(each.projectId, each.name, ["mate"])),
         {
           ...zeropsProject(production, "Kettle Production"),
           userRoles: [grant],
@@ -947,6 +960,7 @@ function kettle(
       commits: [
         kettleRoster(access),
         kettleLinks,
+        ...(automation?.commits ?? []),
         ...(held
           ? [
               projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-org-waits`, [
@@ -969,10 +983,34 @@ function kettle(
           2,
           held ? "needed" : undefined,
         ),
+        ...pool.flatMap((each) =>
+          overviewMateActivity(
+            each.projectId,
+            each.task?.title ?? null,
+            null,
+            each.minutes,
+            undefined,
+            undefined,
+            each.working,
+          ),
+        ),
       ],
     },
     [
       overviewCandidate(amos, "Amos", appId, name),
+      ...pool.map((each) => {
+        const candidate = overviewCandidate(each.projectId, each.name, appId, name);
+        return {
+          ...candidate,
+          project: {
+            ...candidate.project,
+            hq: {
+              ...candidate.project.hq!,
+              mate: { face: each.face, automated: true, task: each.task },
+            },
+          },
+        };
+      }),
       overviewStop(production, "Production", "production", [host], "ACTIVE", appId, name),
     ],
     search,
@@ -1093,11 +1131,21 @@ const SLOW = {
   release: 9000,
 };
 
+/** Kettle's page `search` in each situation of its Automation. */
+function automationStates<Page extends string>(page: Page, search: SettingsSearch) {
+  return Object.fromEntries(
+    AUTOMATION_SITUATIONS.map((situation) => [
+      `${page}-${situation}`,
+      kettle(search, false, noOpenRelease, undefined, undefined, [], situation),
+    ]),
+  ) as Record<`${Page}-${AutomationSituation}`, EvidenceFixture<HomeProps>>;
+}
+
 /** An automated Mate HQ is making for Kettle: a birth alone, no project of its own yet. */
 const automatedBirth = (mate: string, tint: string, shape: string): Birth =>
   ({
     id: `birth-${mate.toLowerCase()}`,
-    face: JSON.stringify({ tint, shape }),
+    face: `${tint}:${shape}`,
     startedAt: new Date(NOW - 20_000).toISOString(),
     projectId: null,
     intent: {
@@ -1762,11 +1810,9 @@ export const projectHomeFixtures = {
   "service-failed": almanac("service-failed"),
   "names-first": almanac("first"),
   "names-first-many": almanac("first-many"),
-  "overview-automated-coming": kettle({}, false, noOpenRelease, undefined, undefined, [
-    automatedBirth("Taj", "violet", "gem"),
-    automatedBirth("Ivy", "coral", "pentagon"),
-  ]),
   "overview-kettle": kettle({}),
+  ...automationStates("overview", {}),
+  ...automationStates("automation", { tab: "automation" }),
   // The Board's own sample: its page's card counts what the Board draws (Project Board, O-backlog).
   "overview-board": {
     ...kettle({}),
@@ -1792,7 +1838,6 @@ export const projectHomeFixtures = {
   "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
   "place-kettle": kettle({ tab: "places", place: production }),
   "place-kettle-settings": kettle({ tab: "places", place: production, sub: "settings" }),
-  "automation-kettle": kettle({ tab: "automation" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code", repo: "weather" }),
   "setup-kettle": kettle({ tab: "code", repo: "group" }),

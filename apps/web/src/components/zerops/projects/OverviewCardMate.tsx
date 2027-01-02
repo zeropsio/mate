@@ -123,6 +123,7 @@ export function OverviewCardMate({
     reviewWaits: inReview > 0,
     signInAsked,
     draftWords: true,
+    saysTask: PageRowView !== undefined,
   });
   const reading = cardSecondWords({
     second,

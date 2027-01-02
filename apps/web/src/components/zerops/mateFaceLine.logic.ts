@@ -29,6 +29,7 @@ import type { CrewRowSaid } from "./crew/SidebarCrewMinis.logic";
 
 import {
   mateOffWords,
+  mateAutomatedLine,
   mateAutomatedTitle,
   mateAutomation,
   mateDeletionLine,
@@ -341,6 +342,11 @@ export function mateLineOf(input: {
    */
   readonly automated?: MateAutomationLine | undefined;
   /**
+   * Its row stands where its project's tasks are (the project's Automation): its line is its task
+   * and how that stands (`mateAutomatedLine`), not its own words.
+   */
+  readonly saysTask?: boolean | undefined;
+  /**
    * Its crewmates' newest finished message (`CrewDigest.said`), once its own conversations are read:
    * it takes the line from the Mate's own words where it is newer (`mateLastMessage`).
    */
@@ -547,8 +553,11 @@ function mateAutomatedSecond(input: {
   readonly startQuestion?: boolean | undefined;
   readonly asks?: boolean | undefined;
   readonly automated: MateAutomationLine;
+  readonly saysTask?: boolean | undefined;
 }): MateRowSecond {
   const { view, automated } = input;
+  if (input.saysTask === true)
+    return mateAutomatedLine(automated, view.state, { saysWorking: true });
   const reply = view.reply;
   if (view.state === "working") {
     if (reply === undefined || reply.kind === "pending") return mateAutomatedTitle(automated);
