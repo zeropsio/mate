@@ -1458,6 +1458,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const active = projectId === selectedMate || (at === "solo" && projectSelected);
       const number = numbers.get(item.project.id);
       const change = standingOf(item);
+      workCounts.set(projectId, change?.count?.count ?? 0);
       return (
         // Keyed as the tree's member (`menuTree`): by the birth HQ made it from, else its project —
         // the key its row had while HQ was making it, so the row stays one row through the hello.
@@ -1896,6 +1897,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // Every project planned first — which of its Mates it draws as rows, and in what order — so the
   // Mates drawn are numbered top to bottom (⌥1–9) before any row is drawn.
   const numbers = new Map<string, number>();
+  // The open work each drawn Mate's row counts, for its menu.
+  const workCounts = new Map<string, number>();
   const plans = groups.map(({ group, environments }) => ({
     group,
     plan: section(
@@ -2026,6 +2029,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           name: rowName(mateFacts, projectId),
           unread: activity?.unread === true,
           toggleUnread: getMateActions?.(item, activity)?.toggleUnread,
+          work: workCounts.get(projectId) ?? 0,
           entries: getMateMenu?.(item).entries ?? [],
         };
       }}

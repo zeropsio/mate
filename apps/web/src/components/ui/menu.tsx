@@ -556,6 +556,8 @@ function MenuSubPopup({
   align?: MenuPrimitive.Positioner.Props["align"];
   sideOffset?: MenuPrimitive.Positioner.Props["sideOffset"];
   alignOffset?: MenuPrimitive.Positioner.Props["alignOffset"];
+  /** Drawn from the moment its menu stands, so what it lists is read before it opens. */
+  keepMounted?: boolean;
   width?: MenuWidth;
 }) {
   const atFoot = useMediaQuery({ max: "sm", pointer: "coarse" });

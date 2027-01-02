@@ -1,25 +1,20 @@
 /**
  * A project's acts as a right press lists them, the same wherever its name was pressed: its row in
- * the left menu and its place in the app bar. What the reader may not do now is left out: the
- * project's page and its ··· say why.
+ * the left menu and its place in the app bar. Where its app runs, the release that waits, its tasks
+ * and one more Mate; what the reader may not do now is left out. Its page is the press of its name or
+ * the mark beside it, and its name and settings are kept there.
  */
-import { Link } from "@tanstack/react-router";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ExternalLinkIcon,
-  LayoutDashboardIcon,
-  PencilIcon,
-  PlusIcon,
-  SquareKanbanIcon,
-} from "lucide-react";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { Link } from "@tanstack/react-router";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, RocketIcon, SquareKanbanIcon } from "lucide-react";
 
 import { isMacPlatform } from "~/lib/utils";
+import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
 import { useProjectActs } from "~/zerops/useProjectActs";
 
 import { MenuItem, MenuShortcut } from "../ui/menu";
-import { ProductionMenuItem } from "./place/ProductionMenuItem";
+import { MenuCount } from "./MenuCount";
+import { OpenMenuItem } from "./place/OpenMenuItem";
 
 /** One place up or down in the left menu, each only where the project has somewhere to go. */
 export interface ProjectMoves {
@@ -33,38 +28,41 @@ const MOVE_HOLD = isMacPlatform(navigator.platform) ? "⌥⇧" : "Alt+Shift+";
 export function ProjectMenuItems({
   groupId,
   moves,
-  newTab = true,
   onClose,
   onLeave,
-  onRename,
 }: {
   readonly groupId: string;
   /** Its moves, where its place in a list is what was pressed. */
   readonly moves?: ProjectMoves | undefined;
-  /** Off beside a Mate's own acts, which open that Mate in a new tab. */
-  readonly newTab?: boolean | undefined;
   /** Shuts the menu these stand in. */
   readonly onClose: () => void;
   /** The press leads off this view (a phone's menu steps aside). */
   readonly onLeave?: (() => void) | undefined;
-  /** Opens the rename form, which outlives this menu (`useProjectRename`). */
-  readonly onRename: (groupId: string) => void;
 }) {
-  const { addMate, renames } = useProjectActs(groupId);
-  const page = { to: "/group/$groupId/settings", params: { groupId } } as const;
+  const { addMate, release } = useProjectActs(groupId);
   return (
     <>
-      <ProductionMenuItem groupId={groupId} onClose={onClose} onLeave={onLeave} />
-      <MenuItem onClick={onLeave} render={<Link {...page} />}>
-        <LayoutDashboardIcon />
-        Project page
-      </MenuItem>
-      {newTab ? (
-        <MenuItem render={<Link {...page} target="_blank" />}>
-          <ExternalLinkIcon />
-          Open in new tab
+      <OpenMenuItem
+        groupId={groupId}
+        onClose={() => {
+          onLeave?.();
+          onClose();
+        }}
+      />
+      {release === undefined ? null : (
+        <MenuItem
+          onClick={() => {
+            onLeave?.();
+            release.open();
+          }}
+        >
+          <RocketIcon />
+          {release.waits.first === true
+            ? PRODUCTION_SLOT_WORDS.putLiveOpen
+            : MATE_BAR_WORDS.releaseReview}
+          <MenuCount count={release.waits.count} />
         </MenuItem>
-      ) : null}
+      )}
       <MenuItem onClick={onLeave} render={<Link params={{ groupId }} to="/group/$groupId/board" />}>
         <SquareKanbanIcon />
         {MATE_BAR_WORDS.taskBoard}
@@ -80,12 +78,6 @@ export function ProjectMenuItems({
           Add Mate
         </MenuItem>
       )}
-      {renames ? (
-        <MenuItem onClick={() => onRename(groupId)}>
-          <PencilIcon />
-          Rename project
-        </MenuItem>
-      ) : null}
       {moves?.up === undefined ? null : (
         <MenuItem onClick={moves.up}>
           <ArrowUpIcon />

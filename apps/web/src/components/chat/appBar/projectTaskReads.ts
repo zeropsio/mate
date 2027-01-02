@@ -10,7 +10,11 @@ import {
   unreadChanges,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
-import { mateBar, type MateBarRelease } from "@t3tools/client-runtime/zerops/mateBar";
+import {
+  mateBar,
+  type MateBarRelease,
+  type MateBarRow,
+} from "@t3tools/client-runtime/zerops/mateBar";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -86,16 +90,27 @@ export function useMateTaskCounts(
   groupId: string,
   mateProjectId: string,
 ): Pick<ReturnType<typeof tasksPanelView>, "read" | "open" | "drafts" | "review"> {
-  const reads = useProjectTaskReads(groupId);
-  const { read, open, drafts, review } = tasksPanelView(
-    mateBar({
-      mateProjectId,
-      ...reads,
-      builderWork: [],
-      crews: [],
-      live: null,
-      release: NOTHING_TO_RELEASE,
-    }),
-  );
+  const { read, open, drafts, review } = tasksPanelView(useMateBarOffChat(groupId, mateProjectId));
   return { read, open, drafts, review };
+}
+
+/** The same work as its rows, its Drafts then those in review; `null` while it is read. */
+export function useMateOpenRows(
+  groupId: string,
+  mateProjectId: string,
+): ReadonlyArray<MateBarRow> | null {
+  const { inProgress, inReview } = useMateBarOffChat(groupId, mateProjectId);
+  return inProgress === null || inReview === null ? null : [...inProgress, ...inReview];
+}
+
+/** A Mate's bar from what HQ holds alone, off its conversation. */
+function useMateBarOffChat(groupId: string, mateProjectId: string) {
+  return mateBar({
+    mateProjectId,
+    ...useProjectTaskReads(groupId),
+    builderWork: [],
+    crews: [],
+    live: null,
+    release: NOTHING_TO_RELEASE,
+  });
 }

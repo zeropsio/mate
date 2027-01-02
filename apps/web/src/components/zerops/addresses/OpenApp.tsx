@@ -164,7 +164,6 @@ export function AppsList({
   lasts,
   manage,
 }: AppsListProps) {
-  const leave = useContext(LeaveDialogContext);
   const [typed, setTyped] = useState("");
   const apps = listedApps(parts);
   const found = findApps(apps, typed);
@@ -244,30 +243,95 @@ export function AppsList({
           )}
         </ScrollArea>
       </div>
-      {manage === undefined ? null : (
-        // Ruled off across the list, as its head is: no address, the way to them all. Its sign stands
-        // on the names' edge, its arrow under the lines' own.
-        <div className="-mx-3 mt-1.5 flex border-t border-rule px-0.75 pt-1.5 max-sm:ps-0.25 max-sm:pe-2.75">
-          <Button
-            className="min-h-9 flex-1 justify-start"
-            onClick={() => leave?.()}
-            render={
-              <PlacePageLink
-                groupId={manage.groupId}
-                place={manage.environmentId}
-                sub="addresses"
-              />
-            }
-            size="sm"
-            variant="ghost"
-          >
-            <SignpostIcon aria-hidden="true" />
-            {CHANGE_SITES_WORDS.manage}
-            <ChevronRightIcon aria-hidden="true" className="-me-0.5 ms-auto" />
-          </Button>
-        </div>
-      )}
+      {manage === undefined ? null : <ManageDomains {...manage} />}
     </div>
+  );
+}
+
+/**
+ * A place's domains, ruled off across the list as its head is: no address, the way to them all. Its
+ * sign stands on the names' edge, its arrow under the lines' own.
+ */
+function ManageDomains({ groupId, environmentId }: NonNullable<AppsListProps["manage"]>) {
+  const leave = useContext(LeaveDialogContext);
+  return (
+    <div className="-mx-3 mt-1.5 flex border-t border-rule px-0.75 pt-1.5 max-sm:ps-0.25 max-sm:pe-2.75">
+      <Button
+        className="min-h-9 flex-1 justify-start"
+        onClick={() => leave?.()}
+        render={<PlacePageLink groupId={groupId} place={environmentId} sub="addresses" />}
+        size="sm"
+        variant="ghost"
+      >
+        <SignpostIcon aria-hidden="true" />
+        {CHANGE_SITES_WORDS.manage}
+        <ChevronRightIcon aria-hidden="true" className="-me-0.5 ms-auto" />
+      </Button>
+    </div>
+  );
+}
+
+/** Several running copies in one list (`AppCopy`), their names and addresses in shared columns. */
+export function AppCopies({
+  children,
+  manage,
+}: {
+  readonly children: ReactNode;
+  readonly manage?: AppsListProps["manage"];
+}) {
+  return (
+    <div className="grid min-w-0">
+      <div className="-mx-1.5 flex min-w-0 flex-col max-sm:px-1">
+        <ScrollArea
+          className="max-h-[min(30rem,70vh)]"
+          radius="none"
+          scrollFade
+          viewportTabIndex={-1}
+        >
+          <div className="grid grid-cols-[fit-content(13rem)_minmax(0,1fr)_auto] gap-x-4 gap-y-3">
+            {children}
+          </div>
+        </ScrollArea>
+      </div>
+      {manage === undefined ? null : <ManageDomains {...manage} />}
+    </div>
+  );
+}
+
+/** One copy in the list: whose it is, with its own press at the end, then its apps' lines. */
+export function AppCopy({
+  name,
+  end,
+  parts,
+  place,
+  stands,
+}: {
+  readonly name: string;
+  /** Beside its name: its vault. */
+  readonly end?: ReactNode;
+  readonly parts: ReadonlyArray<AppPart>;
+  readonly place: ChangePlace;
+  /** How it stands, where it has nothing to open. */
+  readonly stands: ReactNode;
+}) {
+  const apps = listedApps(parts);
+  return (
+    <section className="col-span-3 grid grid-cols-subgrid">
+      <div className="col-span-3 flex min-h-8 items-center justify-between gap-6 px-1.5">
+        <Text render={<h3 />} truncate variant="label">
+          {name}
+        </Text>
+        {/* Its word ends where the lines' arrows do. */}
+        {end === undefined ? null : <span className="-me-1.5 flex shrink-0">{end}</span>}
+      </div>
+      {apps.length === 0 ? (
+        <Text className="col-span-3 px-1.5 pb-2" render={<p />} variant="meta">
+          {stands}
+        </Text>
+      ) : (
+        apps.map((part) => <AppLines key={part.key} part={part} place={place} />)
+      )}
+    </section>
   );
 }
 

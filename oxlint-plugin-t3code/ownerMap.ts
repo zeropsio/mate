@@ -1799,6 +1799,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "tasksPanelView",
       "useProjectTaskReads",
       "useMateTaskCounts",
+      "useMateOpenRows",
       "NOTHING_TO_RELEASE",
       "useOpenMateTasks",
       "useMateTasksAsked",
@@ -2796,6 +2797,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mateOperator",
       "useOrgRight",
     ],
+    derive: [],
+  },
+  {
+    concept:
+      "every running copy of a project a person opens: Production, the Stages, its Mates' apps",
+    owner: [`${WEB}/components/zerops/place/useProjectCopies.ts`],
+    answer: ["useProjectCopies"],
     derive: [],
   },
   {

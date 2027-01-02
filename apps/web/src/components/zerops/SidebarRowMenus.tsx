@@ -1,34 +1,27 @@
 /**
- * The menu a right press opens on a Mate's or a project's row in the left menu, where it was
- * pressed: a Mate's acts, a project's (`ProjectMenuItems`), and on the row of a project's only Mate
- * both, in the order its title names them, one line between. Every act in it stands somewhere a person
- * sees it too. What is rare or cannot be taken back (Restart, Stop, Delete) stays on the Mate's page.
- *
- * It listens once for the whole list and reads which row was pressed off the row itself, so no row
- * is handed anything for it, and a press that opens or closes it draws no row again. A row that is
- * neither (Automation, a project only Platform holds) keeps the browser's own menu.
+ * The left menu's right press: on a Mate's or a project's row it opens that row's menu where it was
+ * pressed (`RowMenu`). It listens once for the whole list and reads which row was pressed off the
+ * row itself, so no row is handed anything for it, and a press that opens or closes it draws no row
+ * again. A row that is neither (Automation, a project only Platform holds) keeps the browser's own.
  */
-import { Link } from "@tanstack/react-router";
 import {
-  BellIcon,
-  ExternalLinkIcon,
-  MailIcon,
-  MailOpenIcon,
-  PencilIcon,
-  SettingsIcon,
-} from "lucide-react";
-import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+  cloneElement,
+  Suspense,
+  useState,
+  type ComponentProps,
+  type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+} from "react";
 
-import { newMateView } from "~/zerops/newMate";
+import { appLazy } from "~/lib/appChunks";
 
-import { matePageOffers } from "../settingsNext/mates/mates.logic";
-import { useMateSettingsLocation } from "../settingsNext/mates/useMateSettingsLocation";
-import { MenuItem, MenuSeparator, MenuShortcut, RightPressMenu, type MenuPoint } from "../ui/menu";
+import type { MenuPoint } from "../ui/menu";
 import { useOptionalSidebar } from "../ui/sidebar";
-import { ProjectMenuItems, type ProjectMoves } from "./ProjectMenuItems";
+import type { ProjectMoves } from "./ProjectMenuItems";
 import type { ZeropsMenuEntry } from "./ZeropsProjectMenu";
-import { useProjectRename } from "./ZeropsProjectRenameMenu";
+
+/** Its code comes once the page has settled, or as the pointer reaches the list. */
+const RowMenu = appLazy(() => import("./PressMenus").then(({ RowMenu }) => ({ default: RowMenu })));
 
 /** A Mate as its row's menu reads it, in the draw on screen. */
 export interface RowMenuMate {
@@ -36,11 +29,13 @@ export interface RowMenuMate {
   readonly name: string;
   readonly unread: boolean;
   readonly toggleUnread: (() => void) | undefined;
+  /** Its open work as its row counts it. */
+  readonly work: number;
   /** The verbs its own menu holds for the reader (`mateMenuOffers`). */
   readonly entries: ReadonlyArray<ZeropsMenuEntry>;
 }
 
-interface PressedRow {
+export interface PressedRow {
   readonly at: MenuPoint;
   readonly row: HTMLElement;
   /** The Mate whose row it is, as the press found it. */
@@ -75,52 +70,6 @@ function pressedRow(
   };
 }
 
-function MateItems({
-  mate,
-  groupId,
-  onLeave,
-}: {
-  readonly mate: RowMenuMate;
-  readonly groupId: string | undefined;
-  readonly onLeave: () => void;
-}) {
-  const settings = useMateSettingsLocation(groupId, mate.projectId);
-  const { rename, bell } = matePageOffers(mate.entries);
-  return (
-    <>
-      <MenuItem render={<Link {...newMateView(mate.projectId)} target="_blank" />}>
-        <ExternalLinkIcon />
-        Open chat in new tab
-      </MenuItem>
-      {mate.toggleUnread === undefined ? null : (
-        <MenuItem onClick={mate.toggleUnread}>
-          {mate.unread ? <MailOpenIcon /> : <MailIcon />}
-          {mate.unread ? MATE_BAR_WORDS.markRead : MATE_BAR_WORDS.markUnread}
-          <MenuShortcut>E</MenuShortcut>
-        </MenuItem>
-      )}
-      {bell === undefined || bell.disabled ? null : (
-        <MenuItem onClick={bell.onSelect}>
-          <BellIcon />
-          {bell.label}
-        </MenuItem>
-      )}
-      {rename === undefined || rename.disabled ? null : (
-        <MenuItem onClick={rename.onSelect}>
-          <PencilIcon />
-          {rename.label}
-        </MenuItem>
-      )}
-      {settings === null ? null : (
-        <MenuItem onClick={onLeave} render={<Link {...settings} />}>
-          <SettingsIcon />
-          {MATE_BAR_WORDS.settings(mate.name)}
-        </MenuItem>
-      )}
-    </>
-  );
-}
-
 export function SidebarRowMenus({
   mateOf,
   projectName,
@@ -132,55 +81,39 @@ export function SidebarRowMenus({
   readonly projectName: (groupId: string) => string | undefined;
   /** None where the projects stand in an order no one arranged by hand. */
   readonly movesOf: (groupId: string) => ProjectMoves | undefined;
-  readonly children: ReactNode;
+  /** The list. */
+  readonly children: ReactElement<ComponentProps<"nav">>;
 }) {
   const sidebar = useOptionalSidebar();
   const [pressed, setPressed] = useState<PressedRow | null>(null);
-  const { rename, dialog } = useProjectRename();
-  const close = () => setPressed((now) => (now === pressed ? null : now));
-  const leave = () => {
-    if (sidebar?.isMobile) sidebar.setOpenMobile(false);
-  };
-  const open = (event: ReactMouseEvent) => {
-    const row = pressedRow(event, mateOf);
-    if (row === undefined) return;
-    event.preventDefault();
-    setPressed(row);
-  };
-  const { mate, groupId } = pressed ?? {};
-  const project = groupId === undefined ? undefined : projectName(groupId);
+  const groupId = pressed?.groupId;
   return (
     <>
-      <div className="contents" onContextMenu={open}>
-        {children}
-      </div>
+      {/* The list itself listens: its rows stand as they were while a menu opens or closes. */}
+      {cloneElement(children, {
+        onContextMenu: (event: ReactMouseEvent) => {
+          const row = pressedRow(event, mateOf);
+          if (row === undefined) return;
+          event.preventDefault();
+          setPressed(row);
+        },
+        onPointerOver: RowMenu.preload,
+      })}
       {pressed === null ? null : (
-        <RightPressMenu
-          at={pressed.at}
-          finalFocus={() => pressed.row.querySelector<HTMLElement>("[data-zerops-row]")}
-          // Each press is a menu of its own: one on another row opens there, never slides over.
-          key={`${String(pressed.at.x)}:${String(pressed.at.y)}`}
-          label={mate === undefined ? (project ?? "Project") : MATE_BAR_WORDS.mateMenu(mate.name)}
-          onClose={close}
-          within={pressed.row}
-        >
-          {groupId === undefined ? null : (
-            <ProjectMenuItems
-              groupId={groupId}
-              moves={movesOf(groupId)}
-              newTab={mate === undefined}
-              onClose={close}
-              onLeave={leave}
-              onRename={rename}
-            />
-          )}
-          {mate === undefined || groupId === undefined ? null : <MenuSeparator />}
-          {mate === undefined ? null : (
-            <MateItems groupId={pressed.inGroup} mate={mate} onLeave={leave} />
-          )}
-        </RightPressMenu>
+        <Suspense fallback={null}>
+          <RowMenu
+            // Each press is a menu of its own: one on another row opens there, never slides over.
+            key={`${String(pressed.at.x)}:${String(pressed.at.y)}`}
+            moves={groupId === undefined ? undefined : movesOf(groupId)}
+            onClose={() => setPressed((now) => (now === pressed ? null : now))}
+            onLeave={() => {
+              if (sidebar?.isMobile) sidebar.setOpenMobile(false);
+            }}
+            pressed={pressed}
+            project={groupId === undefined ? undefined : projectName(groupId)}
+          />
+        </Suspense>
       )}
-      {dialog}
     </>
   );
 }

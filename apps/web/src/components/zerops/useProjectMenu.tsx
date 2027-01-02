@@ -1,9 +1,12 @@
 /** A project's menu where its name stands alone (the app bar), opened under it by a right press. */
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { Suspense, useState, type MouseEvent, type ReactNode } from "react";
 
-import { RightPressMenu } from "../ui/menu";
-import { ProjectMenuItems } from "./ProjectMenuItems";
-import { useProjectRename } from "./ZeropsProjectRenameMenu";
+import { appLazy } from "~/lib/appChunks";
+
+/** Its code comes once the page has settled. */
+const ProjectMenu = appLazy(() =>
+  import("./PressMenus").then(({ ProjectMenu }) => ({ default: ProjectMenu })),
+);
 
 export function useProjectMenu(
   groupId: string | null,
@@ -11,12 +14,10 @@ export function useProjectMenu(
 ): {
   /** The project's right press; none where there is no project. */
   readonly open: ((event: MouseEvent<HTMLElement>) => void) | undefined;
-  /** The menu and the rename form it opens, mounted by who draws the name. */
+  /** The menu, mounted by who draws the name. */
   readonly menu: ReactNode;
 } {
   const [pressed, setPressed] = useState<HTMLElement | null>(null);
-  const { rename, dialog } = useProjectRename();
-  const close = () => setPressed(null);
   if (groupId === null) return { open: undefined, menu: null };
   return {
     open: (event) => {
@@ -25,20 +26,16 @@ export function useProjectMenu(
       event.stopPropagation();
       setPressed(event.currentTarget);
     },
-    menu: (
-      <>
-        {pressed === null ? null : (
-          <RightPressMenu
-            finalFocus={() => pressed}
-            label={name ?? "Project"}
-            onClose={close}
+    menu:
+      pressed === null ? null : (
+        <Suspense fallback={null}>
+          <ProjectMenu
+            groupId={groupId}
+            name={name}
+            onClose={() => setPressed(null)}
             within={pressed}
-          >
-            <ProjectMenuItems groupId={groupId} onClose={close} onRename={rename} />
-          </RightPressMenu>
-        )}
-        {dialog}
-      </>
-    ),
+          />
+        </Suspense>
+      ),
   };
 }

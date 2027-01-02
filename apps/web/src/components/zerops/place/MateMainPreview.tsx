@@ -240,6 +240,16 @@ function MainPreviewBody({
   );
 }
 
+/** A Mate's own app as HQ and the platform answer it, read while something of it is drawn. */
+export function useMateMainPreview(groupId: string, mateProjectId: string): MainPreviewRead {
+  const orgId = useAccountOrgId();
+  const key = useMemo(
+    () => (orgId === null ? null : { orgId, appId: groupId, mateProjectId }),
+    [groupId, mateProjectId, orgId],
+  );
+  return useProjection(mateMainPreviewOf, key, READING);
+}
+
 /**
  * A Mate's main preview: its own page's row (`row`), its card's pop (`pop`), or the Mate's menu's
  * second level (`menu`).
@@ -253,12 +263,7 @@ export function MateMainPreview({
   readonly mateProjectId: string;
   readonly form: "pop" | "row";
 }) {
-  const orgId = useAccountOrgId();
-  const key = useMemo(
-    () => (orgId === null ? null : { orgId, appId: groupId, mateProjectId }),
-    [groupId, mateProjectId, orgId],
-  );
-  const read = useProjection(mateMainPreviewOf, key, READING);
+  const read = useMateMainPreview(groupId, mateProjectId);
   const update = useMainPreviewUpdate(mateProjectId);
   if (form === "row")
     return (
@@ -305,7 +310,7 @@ function standingMark(read: MainPreviewRead): ReactNode {
 }
 
 /** Its one line: what it is while it runs all of it, else what it lacks or what is wrong. */
-function standingLine(read: MainPreviewRead, project: string | undefined): ReactNode {
+export function standingLine(read: MainPreviewRead, project: string | undefined): ReactNode {
   switch (read.standing) {
     case "reading":
       return undefined;
