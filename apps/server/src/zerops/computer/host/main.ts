@@ -411,6 +411,7 @@ const run = async (root: string): Promise<void> => {
     keepOpen: () => allowed.now().keepOpen === true,
     ownWay: () => addresses.ownWay(),
     prove: (address) => addresses.prove(address),
+    has: (address) => addresses.has(address),
     changed: () => tellDoor(true),
     unsaved: (lacks) => nextStart.lacks("door", lacks),
   });

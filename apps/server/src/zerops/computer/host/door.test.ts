@@ -539,7 +539,7 @@ it("DOOR-HELD: Twenty own logins pass, also from the record after a restart, and
   await t.answer({ number: 2, reasons: [entry] });
   expect(t.door.open()).toBe(true);
   for (const [began, seen] of [
-    [1000, 11000],
+    [-6000, 11000],
     [10000, 14000],
     [16000, 18000],
   ] as const) {
@@ -607,11 +607,13 @@ it("DOOR-PROOF: A fresh answer proves the current interface back to its start wi
 
 // witness: apps/server/src/zerops/computer/host/door.ts | from === canonical(address ?? "") → true
 it("DOOR-MINE: A visit proven at its login stays this computer's after its address is gone, until another connection or address joins it.", async () => {
-  const t = computer({ prove: async () => 11000 });
+  let here = true;
+  const t = computer({ prove: async () => (here ? 11000 : undefined) });
   await t.answer();
   t.door.held.up(address, 0);
   await t.door.closing({ kind: "visit", way: "ssh", address, at, number: 7, visit: "c:5" });
   t.door.held.gone(address, 12000);
+  here = false;
   t.restart();
   const long = { ...visit, id: "c:5:1", newest: 7, seen: new Date(90000).toISOString() };
   let number = 1;
@@ -644,11 +646,12 @@ it("DOOR-LIVE: A login that lasts past the last proof is proven again before the
   expect(t.door.why()?.state).toBe("closed");
 });
 
-// witness: apps/server/src/zerops/computer/host/door.ts | since - STARTS_AGAIN_MS → since
-it("DOOR-UPDATE: The connector starting again keeps what it proved, and a longer absence does not.", async () => {
+// witness: apps/server/src/zerops/computer/host/door.ts | since - AWAY_MS → since
+it("DOOR-UPDATE: The connector starting again, also after a night, keeps what it proved, and a longer absence does not.", async () => {
   for (const [away, open] of [
-    [30_000, true],
-    [90_000, false],
+    [90_000, true],
+    [11 * 3_600_000, true],
+    [13 * 3_600_000, false],
   ] as const) {
     const t = computer({ prove: async () => 11000 + away });
     await t.answer();
@@ -662,6 +665,78 @@ it("DOOR-UPDATE: The connector starting again keeps what it proved, and a longer
       reasons: [{ ...entry, visits: [{ ...visit, seen: new Date(11000 + away).toISOString() }] }],
     });
     expect(t.door.open(), String(away)).toBe(open);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | ? Math.max(from, record.settled) → ? from
+it("DOOR-RELINK: This computer connecting again inside a visit older than its hold closes nothing, also from a record of an earlier release; breaks: an update of ours closes the person's own computer and rings them.", async () => {
+  for (const [legacy, here, address, open] of [
+    [false, true, visit.address, true],
+    [true, true, visit.address, true],
+    [false, false, visit.address, false],
+    [false, true, "10.0.0.9", false],
+  ] as const) {
+    let proof: number | undefined = 60_000;
+    const t = computer({ prove: async (from) => (from === visit.address ? proof : undefined) });
+    t.door.held.up(visit.address, 50_000);
+    t.door.held.seen(visit.address, 60_000);
+    await t.answer();
+    if (legacy) {
+      const { settled: _, ...kept } = JSON.parse(t.disk.file!);
+      t.disk.file = JSON.stringify(kept);
+    }
+    t.restart();
+    proof = here ? 100_500 : undefined;
+    const again = {
+      ...visit,
+      address,
+      newest: 1015,
+      began: new Date(10_000).toISOString(),
+      seen: new Date(100_000).toISOString(),
+    };
+    await t.answer({ number: 2, reasons: [{ ...entry, visits: [again] }] });
+    expect(t.door.open(), JSON.stringify([legacy, here, address])).toBe(open);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | NOTICED_MS = 10_000 → NOTICED_MS = 0
+it("DOOR-WAKE: The connection a computer makes as it wakes is its own though it noticed its address after; breaks: a laptop opened in the morning closes itself.", async () => {
+  for (const [noticed, open] of [
+    [at + 3_000, true],
+    [at + 30_000, false],
+  ] as const) {
+    const t = computer({ prove: async () => noticed + 1_000 });
+    await t.answer();
+    t.door.held.up(address, noticed);
+    await t.ask([entry]);
+    expect(t.door.open(), String(noticed)).toBe(open);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | silent && ++unproved < PROOF_TRIES → false
+it("DOOR-BUSYMATE: An address this computer has is asked about again while the Mate does not answer, and five times at most; breaks: a Mate just restarted closes the computer as a stranger's, or a visit from that address never closes.", async () => {
+  for (const [answersAt, open] of [
+    [3, true],
+    [9, false],
+  ] as const) {
+    let word = 0;
+    const t = computer({
+      prove: async () => (word >= answersAt ? 12_000 : undefined),
+      has: () => true,
+    });
+    await t.answer();
+    t.door.held.up(address, 0);
+    t.door.closing(closing);
+    const states: (string | undefined)[] = [];
+    while (t.door.wants() && word < 9) {
+      word++;
+      await t.answer({ number: 2, reasons: [entry] });
+      states.push(t.door.why()?.state);
+      t.time.now += 2_000;
+    }
+    expect(states).toEqual(
+      open ? ["asking", "asking", undefined] : ["asking", "asking", "asking", "asking", "closed"],
+    );
   }
 });
 

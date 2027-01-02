@@ -45,6 +45,8 @@ type Kept = {
   /** This computer's own visits, each with its address and the number of the last connection it made. */
   mine: [visit: string, address: string, number: number][];
   addresses: Interval[];
+  /** The last proof of an own address before the word that settled all up to `since`, at the server's time. */
+  settled?: number | undefined;
   reasons: Reason[];
   /** The Mate wanted to work here since it closed. */
   wanted?: boolean;
@@ -66,8 +68,10 @@ export interface DoorOptions {
   goOn: (n: number) => string | undefined;
   keepOpen?: () => boolean;
   ownWay?: () => string | undefined;
-  /** Asks the server from this address now. The server's time of the answer, in milliseconds. */
+  /** Asks the server from this address now: nothing for one this computer doesn't have. The server's time of the answer, in milliseconds. */
   prove?: (address: string) => Promise<number | undefined>;
+  /** Whether this computer has the address now, proven or not. */
+  has?: (address: string) => boolean;
   /** The disk lacks that the door is in force. */
   unsaved?: (lacks: boolean) => void;
   changed?: () => void;
@@ -196,6 +200,7 @@ const validRecord = (r: Kept) =>
   r.addresses.every(
     (a) => string(a.address) && Number.isFinite(a.from) && Number.isFinite(a.to) && a.from <= a.to,
   ) &&
+  (r.settled === undefined || Number.isFinite(r.settled)) &&
   Number.isFinite(r.started) &&
   numberOf(r.days) &&
   r.byKind &&
@@ -253,8 +258,12 @@ const ofVisit = (id: string, visit: string) => id.startsWith(visit + ":");
 const day = 86400000;
 const PROOF_MS = 2000;
 const KEEP_HELD_MS = 5 * 60_000;
-/** The connector starts again within it, and no key is deleted, used and made anew that fast. */
-const STARTS_AGAIN_MS = 60_000;
+/** An address this computer has again after a night or an update was nobody else's between. */
+const AWAY_MS = 12 * 3_600_000;
+/** It connects the moment its network is there, before the connector noticed the address. */
+const NOTICED_MS = 10_000;
+/** How many times a word is asked again while the Mate doesn't answer an address this computer has. */
+const PROOF_TRIES = 5;
 const KNOCK_LOOK_MS = 10_000;
 const NOT_CHECKED_LOOK_MS = 60_000;
 const GUARD_COMES_MS = 5_000;
@@ -326,6 +335,11 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   }
   // HQ gave no Mate the number 0, so its word names everything.
   if (unreadable) record = { ...record, inForce: true, since: 0 };
+  const lastProof = () =>
+    record.addresses.length ? Math.max(...record.addresses.map(({ to }) => to)) : undefined;
+  // A record from before this was kept: with nothing open, its last proof was settled too.
+  if (record.settled === undefined && record.since !== null && !record.reasons.length)
+    record = { ...record, settled: lastProof() };
   let onDisk = record.inForce;
   let problem: string | undefined;
   let taking = false;
@@ -341,7 +355,15 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   let unguarded = now();
   let delay = 0,
     retry = 0;
-  let pending: { random: string; since: number | null; heard: number; until: number } | undefined;
+  let pending:
+    | {
+        random: string;
+        since: number | null;
+        heard: number;
+        until: number;
+        proved: number | undefined;
+      }
+    | undefined;
   let current: Challenge | undefined;
   let proofs = 0;
   const waiting = new Set<() => void>();
@@ -401,6 +423,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   const ofDevices = new Set<string>();
   /** The visits HQ could not name in its last word: one it can't name twice is a stranger's. */
   let unsaid: string | undefined;
+  /** Words in a row that came while the Mate did not answer an address this computer has. */
+  let unproved = 0;
   const active = new Map<string, number>();
   let keptHeld = 0;
   const keepHeld = () => {
@@ -424,8 +448,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       if (!key || !Number.isFinite(at)) return;
       const since = active.get(key) ?? at;
       if (at < since) return;
-      const before = record.addresses.find(
-        (a) => a.address === key && a.from <= since && a.to >= since - STARTS_AGAIN_MS,
+      const before = record.addresses.findLast(
+        (a) => a.address === key && a.from <= since && a.to >= since - AWAY_MS,
       );
       const from = before?.from ?? since;
       active.set(key, from);
@@ -444,28 +468,45 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     },
     keep: keepHeld,
   };
-  const own = (key: string, began: number, seen: number, live: ReadonlySet<string>) =>
-    !!key &&
-    began <= seen &&
-    (record.addresses.some(
-      ({ address, from, to }) => key === address && from <= began && to >= seen + PROOF_MS,
-    ) ||
-      (live.has(key) && (active.get(key) ?? Infinity) <= began));
+  /** Since when a visit counts: what it connected up to the last settling word asks no more. */
+  const counts = ({ began, seen }: Visit) => {
+    const [from, to] = [Date.parse(began), Date.parse(seen)];
+    return record.settled !== undefined && record.settled <= to
+      ? Math.max(from, record.settled)
+      : from;
+  };
+  const heldAt = (key: string, at: number) => (active.get(key) ?? Infinity) - NOTICED_MS <= at;
+  const own = (visit: Visit, live: ReadonlySet<string>) => {
+    const key = canonical(visit.address ?? "");
+    const since = counts(visit);
+    const seen = Date.parse(visit.seen);
+    return (
+      !!key &&
+      since <= seen &&
+      (record.addresses.some(
+        ({ address, from, to }) =>
+          key === address && from - NOTICED_MS <= since && to >= seen + PROOF_MS,
+      ) ||
+        (live.has(key) && heldAt(key, since)))
+    );
+  };
   /** A question asked from the address after the visit was told, and answered, came from whoever held it at the visit. */
   const answers = async (key: string, began: number) => {
-    const holds = () => (active.get(key) ?? Infinity) <= began;
-    if (!key || !holds()) return false;
-    if (key === canonical(options.ownWay?.() ?? "")) return true;
+    if (!key) return false;
+    if (key === canonical(options.ownWay?.() ?? "") && heldAt(key, began)) return true;
     if (!options.prove) return false;
     const late = Promise.withResolvers<undefined>();
     const timer = setTimeout(late.resolve, PROOF_MS);
     try {
       const at = await Promise.race([options.prove(key), late.promise]);
-      if (at === undefined || !holds()) return false;
+      if (at === undefined) return undefined;
+      // Joins it with the time before a restart, which the first proof after it alone knows.
+      held.seen(key, at);
+      if (!heldAt(key, began)) return false;
       held.seen(key, Math.max(at, began));
       return true;
     } catch {
-      return false;
+      return undefined;
     } finally {
       clearTimeout(timer);
     }
@@ -481,7 +522,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   const passes = (reason: Reason, visit: Visit, live: ReadonlySet<string>) =>
     (reason.way === "ssh" && (record.visits.includes(visit.id) || isMine(visit))) ||
     ofDevice(reason, visit) ||
-    own(canonical(visit.address ?? ""), Date.parse(visit.began), Date.parse(visit.seen), live);
+    own(visit, live);
   /** HQ names no device of a visit that connected again while it looked. */
   const unnamed = ({ kind, way, visits, visitsMore }: Reason) =>
     kind === "mate_entered" &&
@@ -494,17 +535,19 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     for (const reason of reasons)
       for (const visit of reason.kind === "mate_entered" ? (reason.visits ?? []) : []) {
         const key = canonical(visit.address ?? "");
-        const began = Date.parse(visit.began);
-        if (key && !passes(reason, visit, new Set()) && (active.get(key) ?? Infinity) <= began)
-          asked.set(key, Math.max(began, asked.get(key) ?? 0));
+        if (key && !passes(reason, visit, new Set()))
+          asked.set(key, Math.max(counts(visit), asked.get(key) ?? 0));
       }
     const live = new Set<string>();
+    let silent = false;
     await Promise.all(
       [...asked].map(async ([key, began]) => {
-        if (await answers(key, began)) live.add(key);
+        const ours = await answers(key, began);
+        if (ours) live.add(key);
+        else if (ours === undefined && options.has?.(key)) silent = true;
       }),
     );
-    return live;
+    return { live, silent };
   };
   /** Only a clear sign of somebody else asks; the rest is told on the page of who came in. */
   const asks = (reason: Reason, live: ReadonlySet<string>, owner: Owner) => {
@@ -594,7 +637,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   const question = () => {
     if (!wants()) return;
     const { since } = record;
-    pending = { random: random(), since, heard, until: now() + 120000 };
+    pending = { random: random(), since, heard, until: now() + 120000, proved: lastProof() };
     return since === null ? { random: pending.random } : { random: pending.random, since };
   };
   const failed = (code: string) => {
@@ -677,9 +720,15 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     // Nobody was asked about the visits counted until now.
     if (first) record = { ...record, visits: [] };
     taking = true;
-    const live = await liveOnes(body.reasons);
+    const { live, silent } = await liveOnes(body.reasons);
     taking = false;
     if (disabled) return;
+    // Its own address, and a Mate too busy to say so, as after its restart: that is nobody else yet.
+    if (silent && ++unproved < PROOF_TRIES) {
+      retry = now() + DEVICE_LOOK_MS;
+      return notify();
+    }
+    unproved = 0;
     const trusted = trust(record, body);
     const reasons = body.reasons
       .filter((r) => asks(r, live, owner))
@@ -722,7 +771,10 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       next.byKind = byKind;
       next.days = Math.max(next.days, 1 + Math.floor((now() - next.started) / day));
     }
-    if (!body.inForce || !reasons.length) settle(next);
+    if (!body.inForce || !reasons.length) {
+      settle(next);
+      next.settled = q.proved ?? record.settled;
+    }
     unreadable = false;
     if (!save(next)) {
       if (first) record = next;

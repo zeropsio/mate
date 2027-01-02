@@ -115,6 +115,7 @@ export const ownAddresses = (host: string, held: Door["held"]) => {
   return {
     look,
     prove,
+    has: (address: string) => local.has(canonical(address)),
     ownWay: () => way?.address,
     link: (next?: Tunnel) => {
       if (way) held.gone(way.address, Date.now());
