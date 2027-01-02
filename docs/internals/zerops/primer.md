@@ -101,6 +101,9 @@
   **persona template**, Zerops's own or one an organization keeps in HQ, or is written by hand. A
   Mate keeps one **written persona**, its own hand-written text, apart from the persona in use, so
   switching to another persona never loses it.
+- An **automated Mate** takes tasks by itself, on the organization's key; nobody talks to it or owns it.
+  A project's **Automation** is its automated Mates with what they depend on: the **sources** its
+  tasks come from (the Board always one), the key and model they run on and what they may spend.
 - A **crew** is a standing group of a Mate's coding agents; a Mate may have several, and they work one
   at a time: a task given to one while another works, a new crew's first task too, waits as its
   **Up next**. A **crewmate** is one
