@@ -32,7 +32,5 @@ export const openOffer = {
   summary: { total: 2, changeCount: 2, atLeast: false },
   gate: { allow: true },
   releaser: { allow: true },
-  inFlight: null,
-  fromRoot: false,
   repos: [],
 } as const;

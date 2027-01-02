@@ -1194,17 +1194,13 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   head: Schema.NullOr(Schema.String),
   suggestion: Schema.String,
+  /** What it would carry; it counts nothing while `next.summaryRead` is "pending". */
   summary: Schema.Struct({
     // Its titles are in the application's `app-detail` (`releaseSummary`).
     changeCount: Schema.Int,
     total: Schema.Int,
     atLeast: Schema.Boolean,
   }),
-  /**
-   * Present, as "pending", while `summary` is not known: the offer's inputs moved and HQ has not
-   * read the candidate again, or Git could not read it. `summary` then counts nothing.
-   */
-  summaryRead: Schema.optionalKey(Schema.Literal("pending")),
   gate: HqDecision,
   /**
    * Whether this reader may release or roll back Production at all, whatever the offer holds; a
@@ -1228,7 +1224,6 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    */
   mayRequest: Schema.optionalKey(Schema.Boolean),
   releaseTarget: Schema.optionalKey(HqReleaseTarget),
-  inFlight: Schema.NullOr(Schema.String),
   /**
    * With a `nothing-new` gate whose merged changes are only in repositories Production does not
    * run: what Production runs, by name, and those repositories, sorted; absent otherwise.
@@ -1247,11 +1242,6 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   repos: Schema.Array(
     Schema.Struct({ repo: Schema.String, inProduction: Schema.Boolean, changeCount: Schema.Int }),
   ),
-  /**
-   * HQ records nothing some Production part runs (no deploy receipt or push there), so its
-   * candidate counts that part from the root.
-   */
-  fromRoot: Schema.Boolean,
 });
 export type HqNavigationReleaseOffer = typeof HqNavigationReleaseOffer.Type;
 export const HqNavigationRelease = Schema.NullOr(HqNavigationReleaseOffer);
@@ -1618,12 +1608,6 @@ export const HqMateParts = Schema.Struct({
     ]),
   ),
   failedUpdate: Schema.optionalKey(Schema.NonEmptyString),
-  /**
-   * The Mate's lifecycle state as HQ decides it: `elsewhere`, `handing_over`, `key_refused`, `update_failed`,
-   * `being_born`, `online`, `offline`, `starting` or `no_container`; absent where the reader may not
-   * operate the Mate. Read as a string, so a state that HQ adds later still decodes.
-   */
-  state: Schema.optionalKey(Schema.String),
   /** Its address, linked now or not; absent where the reader may not open it, and before its first link. */
   origin: Schema.optionalKey(Schema.String),
   /** What the Mate waits for waits on the reader. */

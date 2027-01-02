@@ -23,7 +23,7 @@ it("PJ-DISCOVERED: The account knows every Mate once HQ's menu and its projects 
         apps: [],
         ungrouped: [{ projectId: "m", name: "m", mate: { face: "" } }],
       },
-      served: { m: { serviceId: "zcp-m", origin: "https://mate.example.test", state: "online" } },
+      served: { m: { serviceId: "zcp-m", origin: "https://mate.example.test", link: "up" } },
       mates: {
         m: { presence: { online, since: "2026-12-23T11:00:00Z", overview: "none" } },
       },

@@ -58,7 +58,7 @@ function hqSays(
     served: Object.fromEntries(
       ids.map((id) => [
         id,
-        more.served ?? { serviceId: containerOf(id), origin: ADDRESS, state: "online" },
+        more.served ?? { serviceId: containerOf(id), origin: ADDRESS, link: "up" },
       ]),
     ),
     mates: Object.fromEntries(
@@ -219,7 +219,7 @@ it("ST-COMPUTERS-NAMED: Of 150 Mates the 19 whose link is down have their contai
 
 // witness: packages/client-runtime/src/data/mateComputers.ts | unconnected.length > 1 ? projectsServicesDemand(unconnected) : null → null
 it("ST-COMPUTERS-TOGETHER: Mates that never connected are asked for in one listing of them all, one alone by its project's own; breaks: an opening asks Zerops for a list and its changes once per such Mate", () => {
-  const served = { state: "never" } as Served;
+  const served = { link: "never" } as Served;
   const many = held(account({ b: undefined, a: undefined, c: undefined }, { served }));
   expect(many.asked[0]).toEqual(projectsServicesDemand(["a", "b", "c"]));
   many.release();
@@ -299,7 +299,11 @@ it("ST-COMPUTERS-GONE: A computer HQ still names that Zerops no longer has makes
   expect(now()).toContainEqual(hqLooks);
   listingReads(store, [zcp("zcp-new", "m", "ACTIVE")]);
   expect(asked.filter(({ family }) => family === "hqMateComputers")).toHaveLength(1);
-  hqSays(store, { m: "offline" }, { served: { origin: ADDRESS, state: "no_container" } });
+  hqSays(
+    store,
+    { m: "offline" },
+    { served: { origin: ADDRESS, act: "no_computer", link: "down" } },
+  );
   expect(now()).not.toContainEqual(hqLooks);
   release();
 });
@@ -406,7 +410,10 @@ it("ST-COMPUTERS-VERBS: A Mate's container takes Restart and Stop while it runs 
 
 // witness: packages/client-runtime/src/data/projections/mate/mateContainers.ts | parts.value.origin === undefined && → false &&
 it("ST-NEVER-LINKED: A Mate that never connected has its project's own listing held until HQ names its address; breaks: a Mate being made never opens, or its listing is read for good", () => {
-  const store = account({ m: undefined }, { served: { serviceId: "zcp-m", state: "being_born" } });
+  const store = account(
+    { m: undefined },
+    { served: { serviceId: "zcp-m", act: "being_made", link: "never" } },
+  );
   const { now, release } = held(store);
   expect(now()).toEqual([projectServicesDemand("m")]);
   hqSays(store, { m: "live" });
@@ -419,7 +426,7 @@ it("ST-NEVER-LINKED-OUTSIDER: A Mate HQ does not let the reader into has its con
   const store = account(
     { m: "offline" },
     {
-      served: { serviceId: "zcp-m", state: "offline" },
+      served: { serviceId: "zcp-m", link: "down" },
       person: { mine: false, ownerUserId: "owner", entry: "none" },
     },
   );

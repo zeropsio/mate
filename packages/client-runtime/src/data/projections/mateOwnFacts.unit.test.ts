@@ -14,8 +14,8 @@ import { hqProjectPerson } from "./hqProjectPeople.ts";
 import { mateRow } from "./mate/index.ts";
 import { mateAttention } from "./mateAttention.ts";
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | const state = parts.kind === "known" && parts.value.state; → const state = false;
-it("PJ-MATESOWN: A Mate's state, whether it waits on the reader and its unseen count are read from HQ's own value of the Mate alone, and a project value reads the same with those three or without them; breaks: once HQ takes them off the project, a Mate that asks or finishes leaves the menu, the badge and Needs you as they were", () => {
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | const act = parts.kind === "known" ? parts.value.act : undefined; → const act = undefined;
+it("PJ-MATESOWN: What a Mate is going through, whether it waits on the reader and its unseen count are read from HQ's own value of the Mate alone, and a project value reads the same with those three or without them; breaks: once HQ takes them off the project, a Mate that asks or finishes leaves the menu, the badge and Needs you as they were", () => {
   const key = { orgId: ORG, projectId: "m" };
   const read = (
     mate: Readonly<Record<string, unknown>> | null,
@@ -84,10 +84,9 @@ it("PJ-MATESOWN: A Mate's state, whether it waits on the reader and its unseen c
   const facts = { waitsOnViewer: true, unseen: 2 };
   const quiet = { waitsOnViewer: false, unseen: 0 };
   const asks = { mine: true, noContainer: true, actsForViewer: true, ...facts };
-  expect(read({ state: "no_container", ...facts }, {})).toEqual(asks);
-  expect(read({ state: "no_container", ...facts }, { state: "online", person: quiet })).toEqual(
-    asks,
-  );
+  const gone = { act: "no_computer", link: "down", ...facts };
+  expect(read(gone, {})).toEqual(asks);
+  expect(read(gone, { state: "online", person: quiet })).toEqual(asks);
   // No count yet is the Mate's own word; a reader who may not observe it is told no state.
   expect(read({ waitsOnViewer: false, unseen: null }, { person: facts })).toEqual({
     mine: true,

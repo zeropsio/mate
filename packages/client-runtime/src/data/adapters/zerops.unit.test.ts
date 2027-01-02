@@ -2011,7 +2011,7 @@ it.effect(
           apps: [],
           ungrouped: [{ projectId: "p1", name: "p1", mate: { face: "" } }],
         },
-        served: { p1: { serviceId: "zcp-p1", origin: SHOP.origin, state: "offline" } },
+        served: { p1: { serviceId: "zcp-p1", origin: SHOP.origin, link: "down" } },
         mates: {
           p1: { presence: { online: false, since: "2026-12-23T11:00:00Z", overview: "none" } },
         },

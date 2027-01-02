@@ -86,10 +86,8 @@ function join(input: {
         head: null,
         suggestion: "v0.1.0",
         gate: { allow: false, reason: "No Production yet." },
-        inFlight: null,
         summary: { total: 0, changeCount: 0, atLeast: false },
         releaser: { allow: true },
-        fromRoot: false,
         repos: [],
       },
     },
@@ -183,7 +181,6 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
       g1: {
         head: GROUP_MAIN,
         suggestion: "v0.1.1",
-        inFlight: null,
         next: readyNext,
         gate: { allow: true },
         summary: {
@@ -192,7 +189,6 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
           atLeast: false,
         },
         releaser: { allow: true },
-        fromRoot: false,
         repos: [],
       },
     },
@@ -255,7 +251,6 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
       g1: {
         head: GROUP_MAIN,
         suggestion: "v0.1.1",
-        inFlight: null,
         next: readyNext,
         gate: { allow: true },
         summary: {
@@ -264,7 +259,6 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
           atLeast: false,
         },
         releaser: { allow: true },
-        fromRoot: false,
         repos: [],
       },
     },
@@ -350,11 +344,9 @@ const GIT_OFFER = {
   suggestion: "v0.1.1",
   next: readyNext,
   gate: { allow: true },
-  inFlight: null,
   summary: { total: 1, changeCount: 1, atLeast: false },
   releaseTarget: GIT_ATTACHMENT,
   releaser: { allow: true },
-  fromRoot: false,
   repos: [],
 } as const;
 const pushed = (repo: string, sha: string): HqPushNavigationJob => ({

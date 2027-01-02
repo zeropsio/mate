@@ -149,14 +149,13 @@ export interface MateStanding {
   > & { readonly noAgent?: boolean };
 }
 
-export function olderHq({
-  state,
+/** What is known of a Mate before HQ's own word of it: its operation, its birth and its presence. */
+export function untoldStands({
   presence,
   birth,
   operation,
   keyRefused,
 }: HqFacts & {
-  readonly state?: string | undefined;
   readonly presence?: MatePresence | undefined;
 }): { act: Act; link: Link } {
   const kind = operationOpen(operation) ? operation?.kind : undefined;
@@ -164,21 +163,17 @@ export function olderHq({
     if (kind === "mate_deletion" || kind === "app_deletion" || birth?.deletion)
       return "being_deleted";
     if (birth) return birthStopped(birth.state) ? "making_stopped" : "being_made";
-    if (state === "being_born") return "being_made";
     if (kind === "mate_stop") return "stopping";
-    if (state === "no_container") return "no_computer";
-    if (state === "handing_over" || kind === "mate_handover") return "handing_over";
+    if (kind === "mate_handover") return "handing_over";
     if (kind === "mate_start") return "starting";
     if (kind === "mate_restart") return "restarting";
     return null;
   };
   const link = (): Link => {
-    if (state === "elsewhere") return "elsewhere";
     if (presence?.restarting) return presence.restartFor === "update" ? "update" : "restart";
-    if (presence?.online || (presence === undefined && state === "online")) return "up";
-    if (keyRefused || state === "key_refused") return "key_refused";
-    if (state === "starting") return "never";
-    if (presence || state === "offline") return "down";
+    if (presence?.online) return "up";
+    if (keyRefused) return "key_refused";
+    if (presence) return "down";
     return undefined;
   };
   return { act: act(), link: link() };

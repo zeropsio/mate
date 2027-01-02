@@ -324,9 +324,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
               suggestion: "v1.2.5",
               summary: { total: 0, changeCount: 0, atLeast: false },
               gate: ended ? { allow: true } : { allow: false, reason: "Releasing v1.2.4…" },
-              inFlight: ended ? null : "v1.2.4",
               releaser: { allow: true },
-              fromRoot: false,
               repos: [],
             },
           },
@@ -434,9 +432,7 @@ it("PJ-HQ-LIVE: A recorded success ends the release even when Production has no 
             suggestion: "v1.2.5",
             summary: { total: 0, changeCount: 0, atLeast: false },
             gate: { allow: true },
-            inFlight: null,
             releaser: { allow: true },
-            fromRoot: false,
             repos: [],
           },
         },
@@ -481,8 +477,6 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
       head: SHA,
       suggestion: "v1.2.4",
       summary: { total: 0, changeCount: 0, atLeast: false },
-      inFlight: null,
-      fromRoot: false,
       repos: [],
     },
   });
@@ -522,8 +516,6 @@ it("PJ374: A missing next answer withdraws the act even when navigation retains 
     head: change.repos[0]!.mergedSha,
     suggestion: "v0.1.1",
     summary: { total: 1, changeCount: 1, atLeast: false },
-    inFlight: null,
-    fromRoot: false,
     repos: [],
   };
   deliverReleases(
@@ -646,8 +638,6 @@ it("PJ-ONE-WAIT: A first release that waits for its maker moves nowhere and one 
       head: SHA,
       suggestion: "v0.1.0",
       summary: { total: 1, changeCount: 1, atLeast: false },
-      inFlight: null,
-      fromRoot: false,
       repos: [],
     };
     const { store } = fixture("v1.2.3", { shop: offer }, "standing", { places, next });
@@ -683,8 +673,6 @@ it("PJ-MAKING-KEY: A first production HQ makes, or whose making stopped, is said
     head: SHA,
     suggestion: "v0.1.0",
     summary: { total: 1, changeCount: 1, atLeast: false },
-    inFlight: null,
-    fromRoot: false,
     repos: [],
   };
   const said = (word: string) => {

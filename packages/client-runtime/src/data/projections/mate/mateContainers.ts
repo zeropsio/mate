@@ -62,7 +62,7 @@ export function neverLinked(read: ProjectionReads, key: MateProjectKey): boolean
   const parts = read.fact("mateParts", key.projectId);
   return (
     parts.kind === "known" &&
-    parts.value.state !== undefined &&
+    parts.value.link !== undefined &&
     parts.value.origin === undefined &&
     !linkStands(read.derived(hqMateLink, key))
   );

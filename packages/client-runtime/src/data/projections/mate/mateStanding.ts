@@ -12,7 +12,7 @@ import { mateConversation, type MateActivityInput } from "./mateActivity.ts";
 import { mateComputerOf, ownComputer } from "./mateComputer.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateSignIn } from "./mateSignIn.ts";
-import { mateStands, olderHq, type MateStandsInput } from "./mateStands.ts";
+import { mateStands, untoldStands, type MateStandsInput } from "./mateStands.ts";
 import { computerPower } from "./mateState.ts";
 import { mateStoppedBy } from "./mateStoppedBy.ts";
 
@@ -51,7 +51,7 @@ export function mateStandingOf(
   const told =
     parts?.act !== undefined && parts.link !== undefined
       ? { act: parts.act, link: parts.link }
-      : olderHq({ state: parts?.state, presence, birth, operation, keyRefused: mate?.keyRefused });
+      : untoldStands({ presence, birth, operation, keyRefused: mate?.keyRefused });
   // Its placement says it where the reader gets no parts of a project another organization has.
   const hq = mate?.elsewhereSince === undefined ? told : { ...told, link: "elsewhere" as const };
   const project = read.fact("project", projectId);
@@ -103,7 +103,7 @@ export function mateStandingOf(
     current: read.derived(navigationLive, orgId),
     fresh,
     version: overview?.identity?.serverVersion,
-    failedUpdate: parts?.failedUpdate ?? (parts?.state === "update_failed" ? true : undefined),
+    failedUpdate: parts?.failedUpdate,
     automated: mate?.automated,
     keyRefused: mate?.keyRefused,
     keyWithoutProject: mate?.keyRefused && mate.keyWithoutProject,

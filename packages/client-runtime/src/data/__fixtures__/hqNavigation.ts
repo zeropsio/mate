@@ -87,7 +87,8 @@ export interface SeededHq {
       {
         readonly serviceId?: string;
         readonly origin?: string;
-        readonly state?: MatePartsValue["state"];
+        readonly act?: MatePartsValue["act"];
+        readonly link?: MatePartsValue["link"];
       }
     >
   >;
@@ -252,9 +253,12 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       ...(seed.served?.[projectId]?.origin === undefined
         ? {}
         : { origin: seed.served[projectId].origin }),
-      ...(seed.served?.[projectId]?.state === undefined
+      ...(seed.served?.[projectId]?.link === undefined
         ? {}
-        : { state: seed.served[projectId].state }),
+        : {
+            act: seed.served[projectId].act ?? null,
+            link: seed.served[projectId].link,
+          }),
       ...(seed.signedInNow?.[projectId] === undefined
         ? {}
         : { signedInNow: seed.signedInNow[projectId] }),

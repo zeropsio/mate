@@ -70,8 +70,6 @@ function asking() {
               summary: { total: 2, changeCount: 2, atLeast: false },
               gate: { allow: false, reason: "You can't release" },
               releaser: { allow: false, reason: "You can't release" },
-              inFlight: null,
-              fromRoot: false,
               repos: [],
               requests,
               ...(mayRequest === undefined ? {} : { mayRequest }),

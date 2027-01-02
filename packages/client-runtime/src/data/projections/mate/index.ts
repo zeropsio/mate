@@ -271,7 +271,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const appId = placement.value.appId;
     const crew = liveCrewOf(read.derived(hqMateOverview, key));
     const parts = read.fact("mateParts", key.projectId);
-    const state = parts.kind === "known" && parts.value.state;
+    const act = parts.kind === "known" ? parts.value.act : undefined;
+    const beingMade = act === "being_made" || act === "making_stopped";
     const elsewhereSince = placement.value.mate?.elsewhereSince;
     const here = elsewhereSince === undefined;
     const hereStop = here ? stop : undefined;
@@ -281,9 +282,9 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const noContainer =
       seen && own.computer.service !== undefined
         ? false
-        : seen && mateHasNoContainer(own.computer) && !linkStands(link) && state !== "being_born"
+        : seen && mateHasNoContainer(own.computer) && !linkStands(link) && !beingMade
           ? true
-          : state === "no_container";
+          : act === "no_computer";
     return {
       mate: placement.value.mate != null,
       name: named?.name || MATE_WORD,
@@ -291,7 +292,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
       noContainer: here && noContainer,
       ...(here ? {} : { elsewhereSince }),
-      settingUp: here && state === "being_born",
+      settingUp: here && beingMade,
       automated: placement.value.mate?.automated === true,
       ...(placement.value.mate == null
         ? { moment: undefined, ownMoment: undefined }

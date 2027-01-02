@@ -8,7 +8,7 @@ import { expect, it } from "vite-plus/test";
 import { matePartsFamily } from "../../families/hqNavigation.ts";
 import {
   mateStands,
-  olderHq,
+  untoldStands,
   type MateConversationInput,
   type MateStandsInput,
 } from "./mateStands.ts";
@@ -178,23 +178,18 @@ it("WSB-COVERAGE: Missing or incomplete work never proves idle and an unread lis
 });
 
 // witness: packages/shared/src/hqStream.ts | failedUpdate: Schema.optionalKey(Schema.NonEmptyString), → failedUpdate: Schema.optionalKey(Schema.Int),
-it("WSB-EXTENSION: An explicit empty act survives navigation and an older answer retains its proved link and operation.", () => {
+it("WSB-EXTENSION: An explicit empty act survives navigation, and a Mate whose own value HQ has not said yet reads its operation and its presence.", () => {
   const decode = (raw: unknown) => matePartsFamily.hq!.decode(raw, "mate:p");
   const parts = { act: null, link: "up", failedUpdate: "mate 1.2" };
   expect(decode(parts)).toEqual(parts);
-  expect(decode({ act: "other", link: "other", failedUpdate: "", state: "online" })).toMatchObject({
-    state: "online",
+  expect(decode({ act: "other", link: "other", failedUpdate: "" })).toMatchObject({
     act: undefined,
     link: undefined,
     failedUpdate: undefined,
   });
-  expect(olderHq({ state: "online" })).toEqual({ act: null, link: "up" });
-  expect(olderHq({ state: "starting" })).toEqual({ act: null, link: "never" });
-  expect(olderHq({ state: "offline", keyRefused: true }).link).toBe("key_refused");
-  expect(olderHq({ operation: { ...restart, kind: "mate_stop" }, state: "online" }).act).toBe(
-    "stopping",
-  );
-  expect(olderHq({})).toEqual({ act: null, link: undefined });
+  expect(untoldStands({ keyRefused: true }).link).toBe("key_refused");
+  expect(untoldStands({ operation: { ...restart, kind: "mate_stop" } }).act).toBe("stopping");
+  expect(untoldStands({})).toEqual({ act: null, link: undefined });
   const store = makeAccountStore(AtomRegistry.make());
   const key = { orgId: ORG, projectId: "p" };
   const time = (iso: string) => iso;
@@ -212,7 +207,7 @@ it("WSB-EXTENSION: An explicit empty act survives navigation and an older answer
   const presence = { online: false, overview: "stored", since: "2026-01-01T00:00:00Z" } as const;
   seedHqNavigation(store, ORG, {
     mates: { p: { presence } },
-    served: { p: { serviceId: "s", state: "offline" } },
+    served: { p: { serviceId: "s", link: "down" } },
   });
   expect(read()?.word).toBe("not_answering");
   liveZerops({ projects: [{ id: "p" }], services: [], running: [] }).forEach(store.dispatch);
@@ -238,5 +233,4 @@ it("WSB-MOVEDAWAY: A Mate whose project went to another organization says so ove
       actions: ["delete"],
     });
   expect(stand({ act: "being_deleted", link: "elsewhere" }).word).toBe("being_deleted");
-  expect(olderHq({ state: "elsewhere" })).toEqual({ act: null, link: "elsewhere" });
 });
