@@ -86,7 +86,6 @@ const wordInForce = (word: string): boolean | undefined => {
 export class ZeropsComputerDoors extends Context.Service<
   ZeropsComputerDoors,
   {
-    readonly anyInForce: () => boolean;
     /** The Mate was given work: the person's computers show from which browser. */
     readonly gave: (by: Gave) => Effect.Effect<void>;
     readonly counted: Effect.Effect<DoorHere["counted"]>;
@@ -117,9 +116,6 @@ export const make = ({
     const here = new Map<string, DoorHere>();
     const changed = yield* PubSub.sliding<void>(1);
     let forced = NodeFS.existsSync(paths.inForce);
-    /** Known also while each computer is away, or too old to say it: work is given then too. */
-    const anyInForce = () =>
-      [...here.values()].some((d) => d.inForce) || (forced && readKept().computers.length > 0);
     const keepForce = (now: boolean) => {
       if (now === forced || (!now && [...here.values()].some((d) => d.inForce))) return;
       forced = now;
@@ -348,7 +344,7 @@ export const make = ({
     });
     yield* Effect.forkScoped(watching);
 
-    return { anyInForce, gave, counted, changes: Stream.fromPubSub(changed) };
+    return { gave, counted, changes: Stream.fromPubSub(changed) };
   });
 
 /**

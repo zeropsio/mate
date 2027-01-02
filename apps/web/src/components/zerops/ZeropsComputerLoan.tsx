@@ -239,7 +239,7 @@ export function LoanRow({
           system={system}
         />
       </Fold>
-      {shuts === undefined || devices === undefined || !here ? null : (
+      {devices === undefined || !here ? null : (
         <Row
           control={
             <Button

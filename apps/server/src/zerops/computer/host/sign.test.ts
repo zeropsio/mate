@@ -230,7 +230,7 @@ it("YS-DOOR: The sign names the entry and offers one press for it, a Stop and an
   );
 });
 
-// witness: apps/server/src/zerops/computer/host/sign.ts | pressed: { ...letIn, device: true } as const, → pressed: letIn,
+// witness: apps/server/src/zerops/computer/host/sign.ts | random: letIn.random, device: true → random: letIn.random
 it("YS-DEVICE: That it was them from their other computer is a press of its own under the yes, only where it is offered; breaks: the plain yes makes whoever came in known for good, or the person is asked about their laptop every day", () => {
   const door = {
     inForce: true,
@@ -250,4 +250,12 @@ it("YS-DEVICE: That it was them from their other computer is a press of its own 
     ["Let Juno in", false],
     ["It was me: don't ask about that computer again", true],
   ]);
+  const over = { ...facts, loan: { ...facts.loan, over: facts.now } };
+  const asked = { ...door.asked, device: "laptop" };
+  // It says nothing of lending, so what was no longer lent stays so.
+  expect(signPart({ ...over, door: { ...door, asked } }).presses[1]?.pressed).toEqual({
+    act: "let-in",
+    random: "one",
+    device: true,
+  });
 });

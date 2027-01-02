@@ -394,6 +394,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     record = next;
     return true;
   };
+  /** Visits of his other computers, told from those he let in: *Ask again* takes back only these. */
+  const ofDevices = new Set<string>();
   const active = new Map<string, number>();
   let keptHeld = 0;
   const keepHeld = () => {
@@ -533,7 +535,11 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   const closing = async (event: DoorClosing) => {
     const start = now();
     if (event.way === "ssh") {
-      if (record.inForce && event.visit && record.visits.some((id) => ofVisit(id, event.visit!)))
+      if (
+        record.inForce &&
+        event.visit &&
+        [...record.visits, ...ofDevices].some((id) => ofVisit(id, event.visit!))
+      )
         return;
       const key = canonical(event.address ?? "");
       const at = typeof event.at === "number" ? event.at : Date.parse(event.at);
@@ -591,16 +597,16 @@ export const makeDoor = (root: string, options: DoorOptions) => {
         code === "change_running" ? "A change at Zerops is still running. Trying again." : away;
     notify();
   };
-  const settle = (next: Kept) => {
+  const settle = (next: Kept, device = false) => {
     delete next.wanted;
-    const visits = new Set(next.visits);
+    const visits = device ? ofDevices : new Set(next.visits);
     for (const reason of next.reasons)
       if (reason.kind === "mate_entered" && reason.way === "ssh")
         for (const { id } of reason.visits ?? []) {
           visits.delete(id);
           visits.add(id);
         }
-    next.visits = [...visits].slice(-200);
+    if (!device) next.visits = [...visits].slice(-200);
     next.since = next.number;
     next.reasons = [];
   };
@@ -673,14 +679,12 @@ export const makeDoor = (root: string, options: DoorOptions) => {
           : reason,
       );
     // Like a visit he said yes to: what more it connects is no closing.
-    const known = body.reasons.flatMap((reason) =>
-      (reason.visits ?? []).filter((visit) => ofDevice(reason, visit)).map(({ id }) => id),
-    );
+    for (const reason of body.reasons)
+      for (const visit of reason.visits ?? []) if (ofDevice(reason, visit)) ofDevices.add(visit.id);
     const next = {
       ...record,
       owner,
       trusted,
-      visits: [...new Set([...record.visits, ...known])].slice(-200),
       number: body.number,
       inForce: body.inForce,
       more: body.more === true,
@@ -780,7 +784,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     )
       return "That " + computer + " doesn't know this browser. Press it there.";
     if (device !== undefined) next.devices = [...record.devices, device].slice(-50);
-    settle(next);
+    settle(next, device !== undefined);
     if (!save(next)) {
       retry = 0;
       notify();
@@ -851,7 +855,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     counted,
     /** False where the disk could not keep it: a restart would know them again. */
     forgetDevices: () => {
-      const next = { ...record, devices: [], visits: [] };
+      const next = { ...record, devices: [] };
+      ofDevices.clear();
       const kept = save(next);
       record = next;
       notify();

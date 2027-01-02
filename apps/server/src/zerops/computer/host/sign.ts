@@ -182,7 +182,7 @@ export const signPart = ({
           ? [
               {
                 label: "It was me: don't ask about that computer again",
-                pressed: { ...letIn, device: true } as const,
+                pressed: { act: "let-in", random: letIn.random, device: true } as const,
               },
             ]
           : []),

@@ -56,3 +56,5 @@
 ["/design-your-computer.html?state=update-needed&bare=1",".logs/look/your-computer-update-needed-390.png","--width","390","--touch","--wait","[data-kit-state=\"update-needed\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=update-needed-quiet&bare=1",".logs/look/your-computer-update-needed-quiet-1440.png","--width","1440","--wait","[data-kit-state=\"update-needed-quiet\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=update-needed-quiet&bare=1",".logs/look/your-computer-update-needed-quiet-390.png","--width","390","--touch","--wait","[data-kit-state=\"update-needed-quiet\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=door-device&bare=1",".logs/look/your-computer-door-device-1440.png","--width","1440","--wait","[data-kit-state=\"door-device\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=door-device&bare=1",".logs/look/your-computer-door-device-390.png","--width","390","--touch","--wait","[data-kit-state=\"door-device\"]","--within","60s","--reload"]

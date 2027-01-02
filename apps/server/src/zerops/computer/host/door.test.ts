@@ -1011,6 +1011,23 @@ it("DOOR-DEVICEGOESON: A running visit of his other computer closes nothing with
   expect(t.door.why()?.state).toBe("closed");
 });
 
+// witness: apps/server/src/zerops/computer/host/door.ts | if (!device) next.visits = → next.visits =
+it("DOOR-DEVICEASKAGAIN: Asking about his other computers again leaves a colleague's visit he let in; breaks: taking back his laptop closes the computer for a visit he already answered.", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask([{ ...entry, visits: [{ ...theirs, id: "z:7:100" }] }]);
+  t.door.yes({ ...t.here(), device: true });
+  const colleague = { ...theirs, id: "z:9:100", key: "another key" };
+  await t.ask([{ ...entry, number: 3, visits: [colleague] }], { number: 3 });
+  t.door.yes(t.here());
+  expect(t.door.forgetDevices()).toBe(true);
+  const more = (visit: string) => t.door.closing({ ...closing, kind: "ssh", way: "ssh", visit });
+  await more("z:9");
+  expect(t.door.open()).toBe(true);
+  await more("z:7");
+  expect(t.door.open()).toBe(false);
+});
+
 // witness: apps/server/src/zerops/computer/host/door.ts | saved.devices === undefined → false
 it("DOOR-COUNTED: What the counting release kept is read, and its counts begin again by today's rule; breaks: every connected computer stands closed after the update, or the counts tell of closings that no longer happen.", async () => {
   const t = computer();

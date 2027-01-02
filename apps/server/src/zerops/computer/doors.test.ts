@@ -202,9 +202,9 @@ it.live(
       while ((yield* doors.counted).days !== counting.counted.days)
         yield* Effect.sleep("10 millis");
       expect(yield* doors.counted).toEqual(counting.counted);
-      expect(doors.anyInForce()).toBe(false);
+      expect(NodeFS.existsSync(paths.inForce)).toBe(false);
       publish(feed!, { ...counting, inForce: true });
-      expect(yield* soon(doors.anyInForce)).toBe(true);
+      expect(yield* soon(() => NodeFS.existsSync(paths.inForce))).toBe(true);
     }).pipe(Effect.scoped),
 );
 
@@ -266,7 +266,7 @@ it.live(
         return typeof record === "object" && record.tooOld === true;
       };
       yield* start(true).pipe(
-        Effect.andThen((doors) => soon(doors.anyInForce)),
+        Effect.andThen(soon(() => NodeFS.existsSync(paths.inForce))),
         Effect.andThen(Effect.sleep("150 millis")),
         Effect.scoped,
       );
@@ -295,10 +295,13 @@ it.live(
       const word = signed({ inForce: true });
       const start = (post: Parameters<typeof make>[0]["post"]) =>
         make({ paths, port: 7890, watch: folder + "/absent", post });
-      const doors = yield* start(() => Effect.succeed({ status: 200, body: { word } }));
-      expect(yield* soon(doors.anyInForce)).toBe(true);
-      const again = yield* start(() => Effect.undefined);
-      expect(again.anyInForce()).toBe(true);
+      yield* start(() => Effect.succeed({ status: 200, body: { word } }));
+      expect(yield* soon(() => NodeFS.existsSync(paths.inForce))).toBe(true);
+      yield* start(() => Effect.undefined).pipe(
+        Effect.andThen(Effect.sleep("150 millis")),
+        Effect.scoped,
+      );
+      expect(NodeFS.existsSync(paths.inForce)).toBe(true);
     }).pipe(Effect.scoped),
 );
 
