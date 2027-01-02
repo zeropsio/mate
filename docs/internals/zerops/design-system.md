@@ -72,7 +72,7 @@ A UI change that departs from a line of this guide edits that line in the same c
     are not shown. An open release takes the lanes' place under the drawing, its slide at the foot.
 - A release says itself in the slide's box, at every width: from the slide until it is live the dark track gives way
   to a faint ground with its words and its clock in the middle and a line of 2 px along its foot, late or not, and its steps open from it. The line is cut into the steps
-  it counts; with no known length its bare track stands, never a guessed share. What runs keeps
+  it counts; with no known length no line stands, only its clock: never a guessed share, never an empty track. What runs keeps
   the press's box, on a faint ground with no edge and no shade: never empty, never like a press to press. The card keeps its height, and from the slide until it is live it says what was
   sent, not the next offer; only a release that stopped puts its steps, with the way out, over the list.
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state

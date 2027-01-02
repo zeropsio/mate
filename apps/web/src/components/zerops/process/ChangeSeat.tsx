@@ -86,8 +86,8 @@ function SeatEnd({
 
 /**
  * The thin line along the foot of the seat while it runs: how far it has got where its steps or its
- * usual time say so (`label`), else its bare track, never a guessed share. It is what tells what
- * runs from the quiet press beside it. Run out, it leaves.
+ * usual time say so (`label`), else nothing: a share is never guessed, and an empty track reads as
+ * stuck. Run out, it leaves.
  */
 function RunLine({
   at,
@@ -106,7 +106,7 @@ function RunLine({
     <span
       className={cn(
         "absolute inset-x-0 bottom-0 transition-opacity duration-200 motion-reduce:transition-none",
-        !runs && "opacity-0 delay-260",
+        (!runs || label === undefined) && "opacity-0 delay-260",
       )}
     >
       <Meter label={label} parts={parts} size="xs" tone="primary" value={at} />
