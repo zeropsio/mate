@@ -1352,6 +1352,7 @@ function frameRuntime(
     clearPreview();
     clearStandIns();
     clearArranged();
+    const carriedAgain = followCarried();
     clearCarried(true);
     // Somebody's words heard on this page are named by its elements: a new page renames them, so
     // the canvas sends them again on the new names (or not, where gone). Till then they stand on
@@ -1449,6 +1450,8 @@ function frameRuntime(
         if (insideHeard(log.typed[at]!.text)) log.typed.splice(at, 1);
     // What a hand holds stays where it was shown.
     if (heldWas) holdAgain(heldWas, log, before);
+    // What others carry stays on the elements they carry, whatever this page renamed.
+    carriedAgain();
     applyCarried();
     // A page drawn again while the next one waits for its fonts keeps what it stands on.
     if (!fontsComing) leaveFonts();
@@ -2461,6 +2464,42 @@ function frameRuntime(
       }
     }
     queueMeasure();
+  };
+  /**
+   * Others' hands name what they carry as this page named it when they said it. A page that comes
+   * names its elements anew (a write before them renumbers them): what they carry is named anew
+   * with it, by the very elements, so it stays beside their hand and never moves what took its
+   * old name. Read before the page changes; what it gives back, run after.
+   */
+  const followCarried = () => {
+    const held = new Map<string, Element>();
+    for (const one of carried.values())
+      for (const node of [
+        ...Object.keys(one.moves),
+        ...Object.keys(one.looks),
+        ...one.from.keys(),
+      ]) {
+        const element = held.has(node) ? undefined : outerElementsOf(node)[0];
+        if (element) held.set(node, element);
+      }
+    const nameNow = (node: string) => {
+      const element = held.get(node);
+      const now = element?.isConnected ? element.getAttribute("data-node") : null;
+      const part = element?.getAttribute("data-part-node") ?? null;
+      return now === null ? null : node.includes("/") && part !== null ? `${now}/${part}` : now;
+    };
+    const renamed = <T>(entries: Iterable<readonly [string, T]>) =>
+      [...entries].flatMap(([node, value]) => {
+        const now = nameNow(node);
+        return now === null ? [] : [[now, value] as const];
+      });
+    return () => {
+      for (const one of carried.values()) {
+        one.moves = Object.fromEntries(renamed(Object.entries(one.moves)));
+        one.looks = Object.fromEntries(renamed(Object.entries(one.looks)));
+        one.from = new Map(renamed(one.from));
+      }
+    };
   };
   /** How far an element stands off its own place for somebody else's drag. */
   const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;

@@ -123,3 +123,26 @@ it("FRM-WRAPPED: Ana's Mate puts the table of her open page into a new box, rewr
   await turns();
   expect(document.body.innerHTML).toBe(AFTER);
 });
+
+// witness: apps/web/src/components/zerops/designs/frame/runtime.ts |         const now = nameNow(node); →         const now = node;
+it("FRM-CARRIEDRENAMED: Ben pulls the stamp across Ana's page and Juno's write puts a pin before it, which names the page's elements anew: the stamp stays beside Ben's hand, and the pin stands where Juno put it; breaks: the stamp snaps back to where it began until Ben's let-go is saved, and the pin that took its old name travels in its place", async () => {
+  const BEFORE = `<div data-node="n1" data-node-id="headline">Cabins</div><div data-node="n2" data-node-id="stamp">Open</div>`;
+  const AFTER = `<div data-node="n1" data-node-id="headline">Cabins</div><div data-node="n2" data-node-id="pin">Pin</div><div data-node="n3" data-node-id="stamp">Open</div>`;
+  await runtime();
+  tell({ kind: "text-edit", node: null });
+  await turns();
+  tell(morph(BEFORE, 31, "none"));
+  await turns();
+  tell({ kind: "carried", who: "ben", moves: { n2: [580, 0] } });
+  await turns();
+  tell(morph(AFTER, 32, "none"));
+  await turns();
+  const shifted = (id: string) =>
+    (
+      document.querySelector(`[data-node-id="${id}"]`) as HTMLElement | null
+    )?.style.getPropertyValue("translate") ?? "";
+  expect({ stamp: shifted("stamp"), pin: shifted("pin") }).toEqual({
+    stamp: "580px 0px",
+    pin: "",
+  });
+});
