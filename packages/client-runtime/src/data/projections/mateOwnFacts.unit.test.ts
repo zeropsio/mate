@@ -14,7 +14,7 @@ import { hqProjectPerson } from "./hqProjectPeople.ts";
 import { mateRow } from "./mate/index.ts";
 import { mateAttention } from "./mateAttention.ts";
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | const act = parts.kind === "known" ? parts.value.act : undefined; → const act = undefined;
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | parts.kind === "known" && parts.value.act === act; → false;
 it("PJ-MATESOWN: What a Mate is going through, whether it waits on the reader and its unseen count are read from HQ's own value of the Mate alone, and a project value reads the same with those three or without them; breaks: once HQ takes them off the project, a Mate that asks or finishes leaves the menu, the badge and Needs you as they were", () => {
   const key = { orgId: ORG, projectId: "m" };
   const read = (

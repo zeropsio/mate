@@ -21,7 +21,7 @@ import {
   placementsScope,
 } from "../families/hqNavigation.ts";
 import { detailScopeOf } from "../demand.ts";
-import { projectsScope, ROUTE_PROJECT } from "../families/project.ts";
+import { projectsScope } from "../families/project.ts";
 import { scopeOf } from "../families/spec.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";

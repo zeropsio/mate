@@ -100,12 +100,12 @@ export function applicationRights(
 /** The verbs of an application whose own list is not read yet: its organization's alone. */
 export const applicationRightsBeforeStructure = (
   org: HqProjectMay,
-  putLive: HqDecision | undefined,
+  putLiveSaid: HqDecision | undefined,
 ): HqOffers =>
   record({
     add_mate: rightDecision(mayOf(org, undefined), "add_mate"),
     ...structureRights(org),
-    add_production: putLive,
+    add_production: putLiveSaid,
   });
 
 /** A Zerops environment's, from its own project's list. */

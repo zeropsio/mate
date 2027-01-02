@@ -15,7 +15,6 @@ import { hqStructuresScope, hqAppDeploysScope } from "../families/hqNavigation.t
 import type { HqDecision, HqOffers } from "@t3tools/shared/hqOffers";
 import type { HqMateWork, HqNavigationEnvironment, HqProjectMay } from "@t3tools/shared/hqStream";
 import { placeableOffers, placementOffers } from "@t3tools/shared/zeropsOffers";
-import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
 import {
