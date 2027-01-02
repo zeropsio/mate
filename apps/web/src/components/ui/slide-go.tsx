@@ -21,7 +21,7 @@ export interface SlideGoRun {
   readonly words: string;
   /** At its end: how long it has run. */
   readonly beside?: string | undefined;
-  /** How far it is, 0 to 1: the thin line under its words, its bare track while nothing says. */
+  /** How far it is, 0 to 1: the thin line under its words; no line while nothing says. */
   readonly at?: number | undefined;
   /** The steps the line counts: it is cut into as many. */
   readonly parts?: number | undefined;
@@ -70,15 +70,11 @@ function SlideRun({
           )}
         />
       )}
-      <span className="absolute inset-x-0 bottom-0">
-        <Meter
-          label={at === undefined ? undefined : words}
-          parts={parts}
-          size="xs"
-          tone="primary"
-          value={far}
-        />
-      </span>
+      {at === undefined ? null : (
+        <span className="absolute inset-x-0 bottom-0">
+          <Meter label={words} parts={parts} size="xs" tone="primary" value={far} />
+        </span>
+      )}
     </>
   );
   const room =
