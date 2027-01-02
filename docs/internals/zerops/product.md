@@ -147,14 +147,20 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
 - **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens
-  its detail) and, in a section of their own once it has any, its automated ones with what is theirs alone
-  (where their tasks come from, their model and budget), its Board as the one drawing that heads it, which
+  its detail), its Automation, its Board as the one drawing that heads it, which
   opens it, its designs with the way to a new one, one card of what is set up once (access, merging, spend, code), then the project's
   quiet verbs. The work itself (what waits on the person, changes, the next release) is the Board's.
-- **Add a Mate**: one press on the project's page, the menu and the overview, one dialog: an ordinary Mate.
-  Automated ones are its first setting, since few want one: it turns the same dialog to them (one to three,
-  what they take and may spend) and back. With no key in the organization none is added. No surface says
-  anything of automated Mates to a project without one.
+- **Automation**: the product's second side, equal to the Mates a person talks to: Mates that take
+  tasks by themselves, and what they depend on. It stands on every project's page, set up or not,
+  and has one page there, in the order a task passes: where tasks come from, the automated Mates,
+  what they run on, what they may spend. What is the organization's (the connections, the key and
+  model, the limits) is shown and changed on that page as its own, said to be every project's, and
+  connected or pasted where a step needs it: no step sends its person to the organization's
+  settings. The menu, the overview and the Board each have one way to that page, and say the one
+  thing that stops it.
+- **Add a Mate**: one press on the project's page, the menu and the overview, one dialog: a Mate to
+  talk to. Automated ones are added where Automation stands, in a dialog of their own (one to three,
+  what they take and may spend); with no key in the organization it starts at the key.
 - **Places**: Each place with its services, resources and cost. For Stage and Production: add, put
   live, set a domain, see the addresses (V: **Place**).
 - **Onboarding**: three screens, one form between them.

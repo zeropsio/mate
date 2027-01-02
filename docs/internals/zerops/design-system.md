@@ -689,13 +689,9 @@ shows the change the moment it lands.
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
 - **What a thing is decides how it opens**, one way per kind, at every width:
-  - A list or one thing's page (values, addresses, tools, persona texts, task sources, a Mate, a
+  - A list or one thing's page (values, addresses, tools, persona texts, a project's Automation, a Mate, a
     repository) is a sub-page in the page's column under its kept head, with its own address and a
-    trail back from the second level; a phone draws it full width with `‹ <parent>`. Where a press
-    in a head that draws no trail opens it (the Board's Task sources), that press stays in its
-    place, apart from any filter the head holds so it never reads as one of its choices, and
-    while the sub-page shows it is the way back (`← Board`): a second press or Esc gives the page
-    back, and the sub-page's next level goes up with `← <sub-page>`.
+    trail back from the second level; a phone draws it full width with `‹ <parent>`.
   - One setting with a small closed set of values (how new work starts, who merges) is a row of
     choice cards (`RadioCard`) under its heading on a settings page, where the value comes from and
     its one press beside the heading; it saves on choice (who merges, naming people, with Save).
