@@ -24,7 +24,6 @@ import {
   type WorkStop,
   PROCESS_STEP_WORDS as PROCESS_STEP,
 } from "../phaseWords.ts";
-import { cardForm } from "./cardForm.ts";
 import { changeNow, type ChangeNow } from "./changeNow.ts";
 import { mergeAskOrder, type ProcessMergeAsk } from "./mergeAsk.ts";
 import {
@@ -507,7 +506,7 @@ function offeredCard(
   if (offers.length > 0) press = { offers };
   else if (runs) press = { runs };
   else if (work.at !== "setup") press = { held: stop === 0 ? WORK_PRESS_WORDS.accept : MERGE };
-  const card: ChangeCardModel = {
+  return {
     now: changeNow(work),
     stop,
     last: work.design ? 2 : 3,
@@ -531,7 +530,6 @@ function offeredCard(
     mayStop: order.includes("stop"),
     links: facts.links?.kind === "none" ? undefined : facts.links,
   };
-  return cardForm(card, work, reader, facts, offered, check);
 }
 
 /** The card of a change for this reader. */

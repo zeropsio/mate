@@ -211,7 +211,7 @@ export const seatSaysWork = (
 ): string | undefined => {
   const says =
     status?.who?.at === "work" && presses.length === 0 && press !== undefined && "held" in press
-      ? status.says
+      ? (status.short?.says ?? status.says)
       : undefined;
   return says && `${says.charAt(0).toUpperCase()}${says.slice(1)}`;
 };
@@ -544,7 +544,7 @@ export function CardWords({
   const { who, drafts } = status ?? {};
   // Why it failed stands whole under the path, and is said there alone.
   const wrong = status?.reason === undefined ? status?.wrong : undefined;
-  const says = loneSentence(seated || status?.says);
+  const says = loneSentence(seated ?? status?.says);
   if (seated === "" && wrong === undefined) return null;
   if (wrong === undefined && says === undefined) {
     if (beside) return null;
@@ -636,9 +636,9 @@ function Line({
             render={
               <span
                 className={cn(
-                  "truncate",
-                  // Before a Draft it names, whose title gives way instead.
-                  tail === undefined ? "min-w-0" : "shrink-0",
+                  // Before a Draft it names, whose title gives way instead. Two lines keep to the
+                  // presses' own row.
+                  tail === undefined ? "-my-1 line-clamp-2 min-w-0" : "shrink-0 truncate",
                   strong && "font-medium text-foreground",
                 )}
                 data-whole={tail === undefined ? "" : undefined}

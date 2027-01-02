@@ -13,7 +13,7 @@ const seen = "2026-12-30T12:00:00Z";
 // witness: packages/client-runtime/src/zerops/changeWords.ts | || act === "force-merge" → || act === "merge"
 it("WSA-ACCEPTHOLD: An observed active Mate dims every Accept route with its reason.", () => {
   for (const [at, line] of [
-    ["changing", "Mate is changing it."],
+    ["changing", "Mate is changing it. Accept it when it stops."],
     ["holds", "Waits for Mate. It is on other work here."],
     ["paused", "Mate waits for its usage limit to end."],
     ["asking", "Mate asks you."],

@@ -15,6 +15,7 @@ import { makeAccountStore } from "../store.ts";
 import { cardsAround, changeCardOf } from "./changeCardOf.ts";
 import { handedReading } from "./work/__fixtures__/handedWork.ts";
 import { changeMomentOf } from "./work/changeMoment.ts";
+import { draftMark } from "./work/index.ts";
 
 const WREN = "wren";
 const appId = "shop";
@@ -99,10 +100,11 @@ it("PJ-CARDOF: By its number alone a change reads as its card says it, an open D
     const card = changeCard(process, { person, now: 0, clock: (iso) => iso }, facts);
     return { title, at: process.at, app: facts.app, status: card.status };
   };
+  const mark = registry.get(store.data.project(draftMark, { orgId: ORG, appId, number: 3 }));
   const draft = said(3);
   expect(draft?.title).toBe("Pay by card");
   expect(draft?.app).toBe("Shop");
-  expect([draft?.status?.wrong, draft?.status?.says].join(" ")).toBe("Check failed Wren knows");
+  expect([draft?.status?.wrong, draft?.status?.says].join(" ")).toContain(mark?.word);
   expect(said(9)?.at).toBe("merged");
   expect(said(40)).toBeUndefined();
   registry.dispose();

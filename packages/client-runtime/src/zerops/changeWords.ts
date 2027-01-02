@@ -4,7 +4,7 @@ import type { ProcessCrew } from "./work/processSteps.ts";
 import type { DraftWork } from "./work/turnSubject.ts";
 import type { StandingReader } from "./standingReader.ts";
 import type { HqChangePress } from "@t3tools/shared/hqChanges";
-import { countWords, listWords } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { Says } from "@t3tools/shared/says";
 import type { ChangeAdditions, ChangeOffer } from "@t3tools/shared/hqChangeSaid";
 import type { GithubFreeMove } from "./standingTable.ts";
@@ -72,6 +72,7 @@ function observed(
   work: Work,
   context: ChangeContext,
   clash: boolean,
+  canAccept: boolean,
 ): Says | undefined {
   const { mate, reader, person, time } = context;
   const last = context.offline && work.seen && time ? ` Last report ${time(work.seen)}.` : "";
@@ -93,12 +94,15 @@ function observed(
     return report(clash ? "clash-asks" : "asks", label, line, "info", false);
   }
   if (clash) return;
+  // An old report is what there is to know: it takes the place of what comes after.
+  const held = canAccept && !last;
+  const after = held ? " Accept it when it stops." : "";
   switch (work.at) {
     case "changing":
       return report(
         "ready-changing",
         `${mate} is changing it`,
-        `${mate} is changing it.`,
+        `${mate} is changing it.${after}`,
         "info",
         true,
       );
@@ -228,11 +232,13 @@ function sideWords(
   const date = when ? ` ${when}` : "";
   const repo = repositories(facts.repos);
   const landed = repositories(facts.landed);
+  const base = related ? context.related?.(related) : undefined;
+  const title = base?.title;
   const names = (lead: string, label = says.label): Spoken =>
     related
       ? {
           ...say(`${lead} #${related}.`, label),
-          names: { lead, number: related },
+          names: { lead, number: related, ...(title && { title }) },
         }
       : says;
   const failing =
@@ -312,7 +318,7 @@ function sideWords(
         looks,
       );
     case "ready":
-      return looks && !can("accept") ? say("Ready to accept.") : says;
+      return can("accept") || mine ? says : observer();
     case "in-combination":
       return names("Part of", `goes with #${related}`);
     case "base-not-accepted base_not_accepted":
@@ -373,7 +379,17 @@ function sideWords(
     case "github-checks":
       return failing ? say(`Waits for ${failing} on GitHub.`, `waits for ${failing}`) : says;
     case "github-checks-mate":
-      return so(`${mate} is fixing it`, failing && `${failed}.`);
+      return so(
+        `${mate} is fixing it`,
+        ...(context.continuingMerge
+          ? [
+              failing && failing !== "a check"
+                ? `It merges once ${failing} ${oneOrMany(checks.length, "passes", "pass")}.`
+                : "",
+              "Then it merges.",
+            ]
+          : [failing && `${failed}.`]),
+      );
     case "github-optional-mate":
       return so(
         `${mate} is fixing it`,
@@ -399,7 +415,7 @@ function sideWords(
         : says;
     }
     case "github-off":
-      return so("Needs GitHub");
+      return so(says.label);
     case "main-moved":
       return so("Behind merged code");
     case "never-checked":
@@ -490,12 +506,13 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
   const clash = facts.side === "change" && (now.word === "clash-mate" || now.word === "clash-asks");
   const accepts = ({ act }: ChangeOffer) =>
     act === "accept" || act === "accept-merge" || act === "force-merge";
+  const canAccept = said.may.some((item) => item.act === "accept" && "basis" in item);
   const report =
     work && !facts.reason && (!next?.why || knownWhy.has(next.why)) && (ready || clash)
-      ? observed(now, work, context, clash)
+      ? observed(now, work, context, clash, canAccept)
       : undefined;
   // The Mate's work holds every offered Accept, whichever side leads.
-  const hold = work && observed(now, work, context, false);
+  const hold = work && observed(now, work, context, false, canAccept);
   const may = said.may.map((item): ChangeOffer =>
     hold && item.act !== "review" && "basis" in item && accepts(item)
       ? { act: item.act, not: "mate-works", line: hold.line }
@@ -506,7 +523,6 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
     ...said,
     ...("next" in input && { next }),
     may,
-    ...(work && { mateWork: work }),
     now: spoken,
     ...(beside &&
       besideFacts && { beside: sideWords(beside, besideFacts, input, context, may, false) }),

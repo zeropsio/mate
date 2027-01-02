@@ -66,7 +66,7 @@ it("WSA-CHECKWORD: All views of the selected check give N10’s verdict.", () =>
     clock: context.time,
   });
   expect(line.status.sentence).toContain("didn’t take it in two hours");
-  expect(changeCard(process!, reader).status?.says).toBe("Couldn’t be checked");
+  expect(changeCard(process!, reader).status?.says).toContain("didn’t take it in two hours");
   const path = processSteps(process!, reader).steps.find((step) => step.key === "check");
   expect(path).toMatchObject({
     mark: "stopped",
@@ -157,12 +157,12 @@ it("WSA-CHECKWORD: All views of the selected check give N10’s verdict.", () =>
     "Other work reached main since it was built.",
   );
   const wish = { buildId: "selected", action: "merge" } as const;
-  expect(checkWords(recheck, { ...context, wish })?.says.line).toBe("Then it merges.");
+  expect(checkWords(recheck, { ...context, wish })?.says.line).toBe("It merges if it passes.");
   const building = {
     ...example("checking", "build", true),
     steps: [{ part: "app", phase: "build" as const, state: "started" as const }],
   };
-  expect(checkWords(building, { ...context, wish })?.says.line).toBe("Then it merges.");
+  expect(checkWords(building, { ...context, wish })?.says.line).toBe("It merges if it passes.");
   expect(checkWords({ ...recheck, id: "another" }, { ...context, wish })?.says.line).toBe("Safe.");
   const forced = {
     said: { ...handDraft.said, facts: { side: "change" } },

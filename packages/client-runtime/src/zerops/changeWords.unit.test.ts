@@ -258,8 +258,8 @@ it("ZV-TWOLINES: A sentence whose names would pass two lines of a phone's card g
     line("github-checks-mate"),
     line("github-optional-mate"),
   ]).toEqual([
-    "Lark is fixing it. “build-and-deploy” failed on GitHub.",
-    "Montgomery Ray is fixing it.",
+    "Lark is fixing it. It merges once “build-and-deploy” passes.",
+    "Montgomery Ray is fixing it. Then it merges.",
     "Montgomery Ray is fixing it. GitHub doesn’t require it.",
   ]);
 });
@@ -282,14 +282,14 @@ it("ZV-NOCELLS: A contradictory legacy cell cannot change the new reading.", () 
   expect(changeNoticeRows([merged], merged.mateProjectId)).toMatchObject([{ phraseKey: "merged" }]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeWords.ts | return looks && !can("accept") ? say("Ready to accept.") : says; → return says;
-it("ZV-READYWATCHED: A ready Draft tells a reader who may not accept it that it is ready; breaks: a colleague with no Accept is told to look and accept", () => {
+// witness: packages/client-runtime/src/zerops/changeWords.ts | return can("accept") || mine ? says : observer(); → return says;
+it("ZV-READYWATCHED: A ready Draft tells a reader who may not accept it whom it waits for; breaks: a colleague with no Accept is told to look and accept", () => {
   const hq = { ...now, moving: false };
   const reading = (who: readonly string[], offers: readonly ChangeOffer[]) =>
     wordsOfChange(
       { said: { ...said, now: hq, may: [...offers] }, next: { who: [...who], move: "accept" } },
       context,
     )?.now.line;
-  expect.soft(reading(["Jana"], [{ act: "review" }])).toBe("Ready to accept.");
+  expect.soft(reading(["Jana"], [{ act: "review" }])).toBe("Jana looks at it.");
   expect.soft(reading(["a"], may)).toBe(hq.line);
 });

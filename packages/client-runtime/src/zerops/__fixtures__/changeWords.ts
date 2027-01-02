@@ -107,7 +107,7 @@ export const examples: readonly Example[] = [
     word: "ready",
     facts: draft,
     next: { who: ["b"], move: "accept" },
-    expected: "Ready to accept.",
+    expected: "b looks at it.",
   },
   {
     word: "ready-after-failure",
@@ -335,7 +335,7 @@ export const examples: readonly Example[] = [
     word: "github-checks-mate",
     facts: { ...change, checks },
     edge: { continuingMerge: true },
-    expected: "Mate is fixing it. “CI” failed on GitHub.",
+    expected: "Mate is fixing it. It merges once “CI” passes.",
   },
   {
     word: "github-optional-mate",
@@ -422,7 +422,7 @@ export const examples: readonly Example[] = [
     facts: { ...change, repos },
     next: { who: "structure-writers", move: "reconnect" },
     edge: { repositoryAct: "reconnect" },
-    expected: "Needs GitHub.",
+    expected: "Wait.",
   },
   {
     word: "github-ahead-people",

@@ -149,7 +149,7 @@ it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says
   }).toEqual({
     long: { crossed: [true], dots: 0, presses: 1 },
     asked: { crossed: [true], dots: 0, presses: 1 },
-    short: { crossed: [false, false], dots: 0, presses: 1 },
+    short: { crossed: [], dots: 0, presses: 1 },
     listed: 2,
   });
 });

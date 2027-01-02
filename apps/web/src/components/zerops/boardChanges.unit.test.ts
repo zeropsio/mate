@@ -1314,7 +1314,7 @@ it("MN-REPAIRHELD: A change whose repository GitHub holds keeps asking for its r
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
   expect(inReview.map(({ need, button, status }) => [need, button, status.word])).toEqual([
-    ["reconnect", "Review", "Needs GitHub"],
+    ["reconnect", "Review", "GitHub disconnected"],
   ]);
 });
 

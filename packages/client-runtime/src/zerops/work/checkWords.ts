@@ -222,7 +222,7 @@ export function checkWords(
       label: reading?.label ?? check.says.label,
       word: reading && "word" in reading ? reading.word : check.says.word,
       line: wish
-        ? `${builds ? "" : `${line}${/[.!?]$/u.test(line) ? " " : ". "}`}Then it merges.`
+        ? `${builds ? "" : `${line}${/[.!?]$/u.test(line) ? " " : ". "}`}It merges if it passes.`
         : line,
     },
   };

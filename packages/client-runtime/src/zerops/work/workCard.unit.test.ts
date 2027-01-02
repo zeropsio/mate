@@ -410,7 +410,7 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
     };
   };
   const crewWorks = {
-    word: "Feature crew is working on it",
+    word: "Working",
     waits: false,
     merges: false,
     tells: true,
@@ -418,7 +418,7 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
   };
   expect([seen(false, atWork), seen(true, atWork)]).toEqual([
     { at: "checked", ...crewWorks },
-    { at: "checking", ...crewWorks },
+    { at: "checking", ...crewWorks, word: "Working · Checking" },
   ]);
   expect([seen(false, crew), seen(true, crew).at]).toEqual([
     { at: "checked", word: undefined, waits: true, merges: true, tells: false, asks: true },
@@ -1426,7 +1426,7 @@ it("WSA-SEAT: An optional check's repair leaves Merge now in the menu alone.", (
   });
   expect.soft(card.mergeNow).toBe("Merge now");
   expect.soft(card.presses).toEqual([]);
-  expect.soft(card.says).toBe("Mate is fixing it");
+  expect.soft(card.says).toContain("is fixing it. “CI” failed on GitHub.");
   expect(offeredCard({ ...repair, may: [] }).mergeNow).toBeUndefined();
   const future = offeredCard({ ...repair, seat: "merge", now: { ...now, word: "future" } });
   expect(future.presses.map(({ act }) => act)).toEqual(["merge"]);
@@ -1506,12 +1506,13 @@ it("WSA-FAILEDONCE: A failed check is said once on its card, beside its cross; b
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | ...(failure !== undefined && { reason: failure }), →
 it("WSA-FAILEDWHOLE: A check that failed for a reason its short words leave out says it whole on its card once, whether the reader or its Mate fixes it; breaks: the card says only that app did not build, and why is on no line of the page while its Mate works", () => {
   const why = "npm run build exited with 1: Module not found ./map.css";
-  expect.soft(failedCheck([why])).toEqual(["Check failed", undefined, why]);
-  expect.soft(failedCheck([why], "failed-mate")).toEqual(["Check failed", "Mate knows", why]);
+  const whole = `app didn’t build. ${why}`;
+  expect.soft(failedCheck([why])).toEqual(["app didn’t build", undefined, whole]);
+  expect.soft(failedCheck([why], "failed-mate")).toEqual([undefined, "Mate is fixing it.", whole]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | offers.unshift(...fixes) → offers.push(...fixes)
-it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to fix it alone, never Accept, and one its Mate repairs by itself offers neither; breaks: a version that did not build stands under a black Accept, or the card asks its Mate twice", () => {
+it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to fix it first and Check again after it, never Accept, and one its Mate repairs by itself offers neither; breaks: a version that did not build stands under a black Accept, or the card asks its Mate twice", () => {
   const turn = (
     word: string,
     moving: boolean,
@@ -1527,17 +1528,23 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to 
     return [card.presses.map(({ act, label }) => `${act}: ${label}`), card.menu ?? [], card.reply];
   };
   const fix = "ask-to-fix: Ask Mate to fix it";
-  expect.soft(turn("failed-people", false)).toEqual([[fix], [], false]);
+  expect
+    .soft(turn("failed-people", false))
+    .toEqual([
+      [fix, "accept-draft: Check again", "accept-merge: Check again and merge"],
+      [],
+      false,
+    ]);
   expect
     .soft(turn("clash-people", false))
-    .toEqual([["accept-draft: Accept", "accept-merge: Accept and merge"], [], true]);
+    .toEqual([[fix, "accept-draft: Accept", "accept-merge: Accept and merge"], [], false]);
   expect.soft(turn("failed-mate", true)).toEqual([[], ["accept-draft", "accept-merge"], true]);
   const rebuilds = ["rebuild", "rebuild-merge"] as const;
   const again = ["update-preview: Check again", "update-merge: Check again and merge"];
   expect
     .soft(turn("recheck-failed-people", false, "change", [...rebuilds]))
-    .toEqual([[fix], [], false]);
-  expect.soft(turn("clash-people", false, "change", [])).toEqual([[], [], true]);
+    .toEqual([[fix, ...again], [], false]);
+  expect.soft(turn("clash-people", false, "change", [])).toEqual([[fix], [], false]);
   expect.soft(turn("github-changes", false, "change", [])).toEqual([[], [], true]);
   const moved = offeredCard({
     ...handOffers("rebuild", "rebuild-merge", "drop"),
@@ -1607,7 +1614,7 @@ it("WSA-QUIETREADY: A card whose live press says it all adds no words, only the 
     undefined,
     { who: "mate", move: "describe", why: "checks_failed" },
   );
-  expect.soft(repaired.says).toBe("Mate knows");
+  expect.soft(repaired.working).toBe(true);
   const including = changeCard(
     {
       ...draft,
@@ -1690,7 +1697,7 @@ it("WSA-TWOSIDES: A card shows the running check and newer Draft's actual offers
   expect.soft(offeredCard(stop, build, wait).mayStop).toBe(true);
   const unread = offeredCard({ ...stop, now: { ...now, word: "future" } }, build);
   expect.soft(unread.mayStop).toBe(true);
-  expect.soft(unread.runs).toBe("Waits its turn");
+  expect.soft(unread.says).toContain("Waits its turn");
   const ended = { ...build, check: { ...build.check, says: { ...now, word: "stopped" } } };
   expect.soft(offeredCard(stop, ended, wait).mayStop).toBe(false);
   expect.soft(offeredCard(stop, { ...build, version: 2 }, wait).mayStop).toBe(false);
