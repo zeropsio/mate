@@ -355,7 +355,7 @@ it("MN-SAIDONCE: No card says beside its seat or its cross what the seat or the 
 });
 
 // witness: apps/web/src/components/zerops/process/ChangeCard.tsx | const dock = foot ?? row; → const dock = foot;
-it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own page lead with the same words in the same seat, Ask to change and Open after it, where a failure waits for the reader its one other way on in the ask's place, and its row presses the same; breaks: a failed check leads with Ask Lark to fix it on the card and Check again in the sheet, its reader finds no way to try it again, or a press leaves its place and the next one slides into it", async () => {
+it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own page lead with the same words in the same seat and Open after it, where a failure waits for the reader its one other way on between them, and its row presses the same; breaks: a failed check leads with Ask Lark to fix it on the card and Check again in the sheet, its reader finds no way to try it again, or a press leaves its place and the next one slides into it", async () => {
   device.prefersReducedMotion = "reduce";
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -397,10 +397,10 @@ it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own p
     await act(() => root.unmount());
     container.remove();
   }
-  const ask = ["Ask Lark to change it", "Every app and address"];
+  const ask = ["Every app and address"];
   const mend = (again: string) => ["Ask Lark to fix it", again, "Every app and address"];
   expect(way).toEqual({
-    making: ["Lark is making it", "Ask Lark to change it"],
+    making: ["Lark is making it"],
     checking: ["Checking", ...ask],
     failed: mend("Check again"),
     fixing: ["Lark is fixing it", ...ask],

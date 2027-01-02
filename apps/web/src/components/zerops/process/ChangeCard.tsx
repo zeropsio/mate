@@ -28,8 +28,9 @@
 import { AnimatedHeight } from "~/components/AnimatedHeight";
 import { TimelineRowKeyCtx } from "~/components/chat/keptOpens";
 import { RowHeightStepsCtx, useRowHeightSteps } from "~/components/chat/useRowHeightSteps";
-import { PROCESS_PRESS_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
+  askToChange,
   CHANGE_CARD_WORDS,
   changeCard,
   LINE_HOLDS,
@@ -56,6 +57,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/mergeAsk";
 import type { DraftlessName } from "@t3tools/client-runtime/zerops/work/workTitle";
 import {
+  MessageCircleIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   EllipsisIcon,
@@ -205,27 +207,6 @@ function drawnPresses(model: ChangeCardModel): ReadonlyArray<DrawnPress> {
 
 const NO_PRESSES: ReadonlyArray<DrawnPress> = [];
 
-/**
- * The one way back: it asks its Mate, or a piece's builder, by name to change it. At Pull request
- * it also takes the Accept back, and its tooltip says so.
- */
-const askPress = (mate: string, stop: PathStop, number: number | undefined): DrawnPress => ({
-  act: "ask-to-change",
-  label: PROCESS_PRESS_WORDS.askToChangeDraft(mate).label,
-  look: "quiet",
-  ...(stop === 1 && number !== undefined ? { does: CHANGE_CARD_WORDS.tipAskBack(number) } : {}),
-});
-
-/** What stands beside its first press: trying a failure once more, else the ask to change it. */
-const besidePress = (
-  { repair, stop }: ChangeCardModel,
-  mate: string,
-  number: number | undefined,
-): DrawnPress | undefined =>
-  repair === undefined
-    ? askPress(mate, stop, number)
-    : repair.again && { ...repair.again, look: "quiet" };
-
 /** Asking for its merge: whom to ask, by name or from the list; once asked, someone else, or take it back. */
 const mergeAskPresses = (
   ask: ProcessMergeAsk | undefined,
@@ -340,16 +321,13 @@ function MergeAskPeople({
   );
 }
 
-/** Its presses as the card and its sheet draw them: the stop's, the quiet way back beside them, then who to ask for its merge. */
+/** Its presses as the card and its sheet draw them: the stop's, then who to ask for its merge. */
 const seatPresses = (
   model: ChangeCardModel,
-  mate: string,
-  number: number | undefined,
   /** The list of whom to ask stands open: the press that opened it is gone. */
   listed: boolean,
 ): ReadonlyArray<DrawnPress> => [
   ...drawnPresses(model),
-  ...(model.reply === "free" ? [askPress(mate, model.stop, number)] : []),
   ...mergeAskPresses(model.mergeAsking, listed),
 ];
 
@@ -1227,11 +1205,8 @@ function OpenCard({
   const shown = pressing ? undefined : hovered;
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
-  const presses = seatPresses(model, builder ?? mate, number, list.order !== null);
-  // Those that move it: the ask to change it stands in its own place.
-  const movePresses = presses.filter(
-    ({ act }) => act !== "ask-to-change" && act !== "take-back-ask",
-  );
+  const presses = seatPresses(model, list.order !== null);
+  const movePresses = presses.filter(({ act }) => act !== "take-back-ask");
   // What waits on the reader stands as their own part under the crew's line, before its pieces:
   // their move, their answer and its presses, and what their last press said.
   const turn = leads && crew.waits;
@@ -1318,6 +1293,8 @@ function OpenCard({
           </HeadPress>
         </Text>
         <HeadEnd
+          ask={model.reply ? askToChange(builder ?? mate) : undefined}
+          onAsk={list.press}
           onCopyLink={number === undefined ? undefined : onCopyLink}
           onDrop={number === undefined ? undefined : onDrop}
           onMinimise={() => onMinimised(true)}
@@ -1430,8 +1407,6 @@ function OpenCard({
       <CardRow open={seated || links !== undefined}>
         <div className="min-w-0 pt-4">
           <ChangeSeat
-            ask={besidePress(model, builder ?? mate, number)}
-            mate={builder ?? mate}
             model={model}
             nowMs={nowMs}
             onHover={setHovered}
@@ -1471,12 +1446,17 @@ function OpenCard({
  * it has any. A narrow card has room for one, so there the ··· folds it too. Its presses keep to the title's first line: they never make the head taller.
  */
 function HeadEnd({
+  ask,
+  onAsk,
   onMinimise,
   runs,
   tucked,
   ways,
   ...menu
 }: {
+  /** Asks its Mate to change it: a small press before the fold, so nothing at the end moves. */
+  readonly ask: CardPress | undefined;
+  readonly onAsk: (press: CardPress) => void;
   readonly onMinimise: () => void;
   /** It runs somewhere, so it may have pages to look at. */
   readonly runs: boolean;
@@ -1501,6 +1481,23 @@ function HeadEnd({
     menu.onDrop === undefined;
   return (
     <div className="-me-1.5 flex h-6 shrink-0 items-center">
+      {ask === undefined ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={ask.label}
+                onClick={() => onAsk(ask)}
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <MessageCircleIcon aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipPopup>{ask.label}</TooltipPopup>
+        </Tooltip>
+      )}
       <span className="hidden @2xl:flex" ref={foldRef}>
         <Tooltip>
           <TooltipTrigger
@@ -1677,8 +1674,7 @@ export function ChangeCardExpanded({
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
   const list = useMergeAskList(model.mergeAsking, onPress, asksMerge);
   const listed = list.order !== null;
-  const mate = (process.part?.builder ?? process.mate).name;
-  const offered = seatPresses(model, mate, number, listed);
+  const offered = seatPresses(model, listed);
   // A change's own page has no foot: its row under the path is the one its seat and its steps use.
   const foot = useWorkSheetDock();
   const [row, setRow] = useState<HTMLElement | null>(null);
@@ -1724,9 +1720,7 @@ export function ChangeCardExpanded({
           <SheetSeat
             links={links}
             list={list}
-            mate={mate}
             model={model}
-            number={number}
             onHover={setHovered}
             presses={offered}
             pressing={pressing}
@@ -1752,8 +1746,6 @@ export function ChangeCardExpanded({
 function SheetSeat({
   links,
   model,
-  mate,
-  number,
   presses,
   list,
   pressing,
@@ -1763,8 +1755,6 @@ function SheetSeat({
   /** Where it runs, opened at the presses' end. */
   readonly links: DrawnLinks | undefined;
   readonly model: ChangeCardModel;
-  readonly mate: string;
-  readonly number: number | undefined;
   readonly presses: ReadonlyArray<DrawnPress>;
   readonly list: MergeAskList;
   readonly pressing: boolean;
@@ -1773,13 +1763,11 @@ function SheetSeat({
 }) {
   const why = heldWhy(presses, standingOf);
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
-  const seated = presses.filter(({ act }) => act !== "ask-to-change" && act !== "take-back-ask");
+  const seated = presses.filter(({ act }) => act !== "take-back-ask");
   return (
     <div className="grid min-w-0 flex-1 gap-2">
       <ChangeSeat
-        ask={besidePress(model, mate, number)}
         docked
-        mate={mate}
         model={model}
         nowMs={undefined}
         onHover={onHover}

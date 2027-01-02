@@ -9,7 +9,13 @@
  * Files). It draws what it is handed; the reads, the steps and what each press does are its
  * caller's.
  */
-import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, XIcon } from "lucide-react";
+import {
+  MessageCircleIcon,
+  ArrowLeftIcon,
+  CircleCheckIcon,
+  EllipsisIcon,
+  XIcon,
+} from "lucide-react";
 import {
   Suspense,
   createContext,
@@ -347,6 +353,8 @@ export interface WorkCardSheetProps {
   /** Several Drafts ready at once: "1/2" and the steps between them. */
   readonly walk?: ReviewQueueLine | undefined;
   readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
+  /** Asks its Mate to change it: a small press before its ··· menu. */
+  readonly ask?: { readonly label: string; readonly onPress: () => void } | undefined;
   /** Opens it wide, or back to the side: an item of its ··· menu. */
   readonly onExpand?: (() => void) | undefined;
   readonly onClose?: (() => void) | undefined;
@@ -394,6 +402,7 @@ export function WorkCardSheet({
   card,
   walk,
   menu = [],
+  ask: asks,
   onExpand,
   onClose,
   foot,
@@ -426,6 +435,12 @@ export function WorkCardSheet({
           ...menu,
         ];
   const edge = page ? "" : "px-6 max-sm:px-4";
+  const asking =
+    asks === undefined ? null : (
+      <HeadPress label={asks.label} onPress={asks.onPress}>
+        <MessageCircleIcon aria-hidden="true" />
+      </HeadPress>
+    );
   const column = (
     <>
       {/* The head: what belongs together stands 16 px apart, the way back 8 over the title it
@@ -475,9 +490,10 @@ export function WorkCardSheet({
             )}
             {page ? (
               // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
-              items.length === 0 ? null : (
-                <span className="-me-2 flex h-7 shrink-0 items-center">
-                  <WorkMenu items={items} />
+              items.length === 0 && asks === undefined ? null : (
+                <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
+                  {asking}
+                  {items.length === 0 ? null : <WorkMenu items={items} />}
                 </span>
               )
             ) : (
@@ -487,6 +503,7 @@ export function WorkCardSheet({
                     <ReviewQueueSteps queue={walk} />
                   </Suspense>
                 )}
+                {asking}
                 {items.length === 0 ? null : <WorkMenu items={items} />}
                 {onClose === undefined ? null : (
                   // A phone's sheet closes by its bar.

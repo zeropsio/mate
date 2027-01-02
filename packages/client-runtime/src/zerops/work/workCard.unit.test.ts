@@ -72,9 +72,8 @@ const cardSeen = (process: WorkProcess, who: ProcessReader, facts?: CardFacts) =
     then: card.status?.then,
     menu: card.menu?.map(({ act }) => act),
     mergeNow: card.mergeNow?.label,
-    reply: card.reply === "free",
+    reply: card.reply,
     again: card.repair?.again && `${card.repair.again.act}: ${card.repair.again.label}`,
-    ask: card.reply,
     mayStop: card.mayStop,
     links: card.links,
     run: cardRun(card),
@@ -905,7 +904,7 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return reply !== "free" && repair === undefined; → return true;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return !changeCard(process, reader).reply; → return true;
 it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft and on an accepted change that clashes with main, Ask its Mate to change it on the card's step and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; where HQ offers no Send back neither stands; breaks: the sheet offers that ask and Send back side by side, leaves its reader with no way back, or takes the Accept back where HQ does not let it", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
@@ -1444,7 +1443,12 @@ it("WSA-ONCEINSHEET: On a change's sheet every press of its card stands once: Ch
         facts: { side: "change" },
       }),
     )
-    .toEqual({ bare: ["update-preview"], seated: ["update-preview"], steps: [], menu: [] });
+    .toEqual({
+      bare: ["update-preview"],
+      seated: ["update-preview"],
+      steps: [],
+      menu: [],
+    });
   expect
     .soft(
       sheet({
@@ -1581,10 +1585,10 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs shows two presses, 
   const fix = "ask-to-fix: Ask Mate to fix it";
   expect
     .soft(turn("failed-people", false))
-    .toEqual([[fix], "accept-draft: Check again", ["accept-merge"], false]);
+    .toEqual([[fix], "accept-draft: Check again", ["accept-merge"], true]);
   expect
     .soft(turn("clash-people", false))
-    .toEqual([[fix], "accept-draft: Accept", ["accept-merge"], false]);
+    .toEqual([[fix], "accept-draft: Accept", ["accept-merge"], true]);
   expect
     .soft(turn("failed-mate", true))
     .toEqual([[], undefined, ["accept-draft", "accept-merge"], true]);
@@ -1592,8 +1596,8 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs shows two presses, 
   const again = ["update-preview: Check again", "update-merge: Check again and merge"];
   expect
     .soft(turn("recheck-failed-people", false, "change", [...rebuilds]))
-    .toEqual([[fix], again[0], ["update-merge"], false]);
-  expect.soft(turn("clash-people", false, "change", [])).toEqual([[fix], undefined, [], false]);
+    .toEqual([[fix], again[0], ["update-merge"], true]);
+  expect.soft(turn("clash-people", false, "change", [])).toEqual([[fix], undefined, [], true]);
   expect.soft(turn("github-changes", false, "change", [])).toEqual([[], undefined, [], true]);
   const moved = offeredCard({
     ...handOffers("rebuild", "rebuild-merge", "drop"),
@@ -1603,16 +1607,31 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs shows two presses, 
   expect.soft(moved.presses.map(({ act, label }) => `${act}: ${label}`)).toEqual(again);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | : "held" → : undefined
-it("WSA-ASKSTAYS: Ask to change keeps its place on a change's card from its Draft to its merge, held where HQ takes nothing back, its place taken by Check again while a failure waits for the reader, and gone once merged; breaks: it leaves and comes back along the way, and Open slides under the pointer", () => {
-  const ask = (word: string, side: "draft" | "change", ...ways: Parameters<typeof handOffers>) =>
-    offeredCard({ ...handOffers(...ways), now: { ...now, word }, facts: { side } }).ask;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ask: card.reply ? askToChange → ask: false ? askToChange
+it("WSA-ASKINCORNER: Asking its Mate to change a change is a small press in the card's and its sheet's corner, from the Draft to the merge, and no button beside the next step nor a row of the ···; breaks: a third button stands under every change for what a message in the conversation does, or the sheet, which has no conversation, loses the ask", () => {
+  const asks = (word: string, side: "draft" | "change", ...ways: Parameters<typeof handOffers>) => {
+    const { process, viewer } = offeredWork({
+      ...handOffers(...ways),
+      now: { ...now, word },
+      facts: { side },
+    });
+    const card = cardSeen(process, viewer);
+    return [
+      card.reply,
+      card.presses.some(({ act }) => act === "ask-to-change"),
+      sheetPresses(process, viewer).menu.some(({ act }) => act === "ask-to-change"),
+      sheetPresses(process, viewer).ask?.label,
+    ];
+  };
   expect({
-    ready: ask("ready", "draft", "accept", "send-back", "drop"),
-    failed: ask("failed-people", "draft", "send-back", "accept", "drop"),
-    mergeable: ask("mergeable", "change", "merge", "send-back", "drop"),
-    waits: ask("waits-base", "change", "review"),
-  }).toEqual({ ready: "free", failed: undefined, mergeable: "free", waits: "held" });
+    ready: asks("ready", "draft", "accept", "send-back", "drop"),
+    mergeable: asks("mergeable", "change", "merge", "send-back", "drop"),
+    waits: asks("waits-base", "change", "review"),
+  }).toEqual({
+    ready: [true, false, false, "Ask Mate to change it"],
+    mergeable: [true, false, false, "Ask Mate to change it"],
+    waits: [false, false, false, undefined],
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | for (const press of mends ? [] : order) { → for (const press of order) {
@@ -1635,7 +1654,7 @@ it("WSA-MENDS: While its Mate brings the merged code into a Draft its card offer
     );
   };
   const card = clashing(true);
-  expect([card.presses, card.working, card.ask]).toEqual([[], true, "free"]);
+  expect([card.presses, card.working, card.reply]).toEqual([[], true, true]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (offers.length === 0 && seat === null) offers.push(...onward); → if (false) offers.push(...onward);

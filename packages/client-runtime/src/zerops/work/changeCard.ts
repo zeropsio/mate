@@ -57,8 +57,6 @@ export const CHANGE_CARD_WORDS = {
    */
   lasts: { open: "Temporary, until it’s merged", merged: "Temporary, until main runs it" },
   more: "More",
-  /** The quiet ask beside the press; its accessible name says whom it asks. */
-  askToChange: "Ask to change",
   /** Once pressed, before the reader's message goes: what it says, or what sending it takes back. */
   sayWhat: "Say below what to change",
   takesBack: "Sending takes its Accept back",
@@ -86,9 +84,6 @@ export const CHANGE_CARD_WORDS = {
   noDraft: "No Draft yet",
   /** The ▾ beside a split press, and the head of its list: Accept options, Check again options. */
   howFar: (lead: string) => `${lead} options`,
-  /** The ask to change it at Pull request: it also takes the change's Accept back. */
-  tipAskBack: (number: number) =>
-    `Takes back its Accept and aims your next message at #${String(number)}`,
   /** Live, before the version that brought it there; again, once a roll back took it out. */
   live: { line: "Live in", again: "Live again in", untagged: "Live" },
 } as const;
@@ -174,13 +169,13 @@ export interface ChangeCardModel {
   /** Merging it by hand before HQ does by itself, where HQ offers it: a row of its ···. */
   readonly mergeNow?: CardPress | undefined;
   /**
-   * Its Mate can be asked to change it: the reader's next message says what. `held`, the ask keeps
-   * its place from the first request to the merge while it cannot be pressed.
+   * Its Mate can be asked to change it, by a small press in the card's corner: the reader's next
+   * message says what, as one written in the conversation does.
    */
-  readonly reply: "free" | "held" | undefined;
+  readonly reply: boolean;
   /**
    * A failure its Mate no longer repairs: asking the Mate is the card's first press, and `again`, the
-   * press that tries it once more, stands where Ask to change stood, which would ask the Mate twice.
+   * press that tries it once more, stands beside it.
    */
   readonly repair?: { readonly again?: CardPress | undefined } | undefined;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
@@ -528,16 +523,14 @@ function offeredCard(
       mergeAsking && !pressing
         ? { ...mergeAsking, choices: mergeAskOrder(mergeAsking.choices, facts.lastMerger) }
         : undefined,
-    // It keeps its place from the first request to the merge: held while a press runs, or while HQ
-    // takes nothing back, so what stands after it never slides.
     // Pressed, it keeps its place until the check it started takes the seat.
     ...(repair && { repair }),
     reply:
-      asks && !repair && work.at !== "merged" && work.at !== "setup"
-        ? order.includes("send-back") && !pressing
-          ? "free"
-          : "held"
-        : undefined,
+      asks &&
+      !pressing &&
+      order.includes("send-back") &&
+      work.at !== "merged" &&
+      work.at !== "setup",
     mayStop: order.includes("stop"),
     links: facts.links?.kind === "none" ? undefined : facts.links,
   };
@@ -578,7 +571,7 @@ export function changeCard(
       ? {}
       : { status }),
     ...(press === undefined ? {} : { press }),
-    reply: before && reader.asks !== false && !work.crew?.run ? "held" : undefined,
+    reply: false,
     mayStop: false,
     ...(work.at === "live" || facts.links?.kind === "none"
       ? {}
@@ -845,9 +838,14 @@ export function pathStopOf(stop: WorkStop): PathStop {
  */
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
-  const { repair, reply } = changeCard(process, reader);
-  return reply !== "free" && repair === undefined;
+  return !changeCard(process, reader).reply;
 }
+
+/** Asks its Mate, or a piece's builder, by name to change it. */
+export const askToChange = (maker: string): CardPress => ({
+  act: "ask-to-change",
+  label: PROCESS_PRESS_WORDS.askToChangeDraft(maker).label,
+});
 
 /**
  * What a sheet stands of its card's presses: the ones its seat holds, which no step offers again,
@@ -860,7 +858,12 @@ export function sheetPresses(
   facts: CardFacts = {},
   /** What the sheet stands under its steps (`sheetFootPresses`). */
   foot: ReadonlyArray<string> = [],
-): { readonly seated: ReadonlyArray<ProcessAct>; readonly menu: ReadonlyArray<CardPress> } {
+): {
+  readonly seated: ReadonlyArray<ProcessAct>;
+  readonly menu: ReadonlyArray<CardPress>;
+  /** The ask to change it, in the sheet's corner. */
+  readonly ask?: CardPress | undefined;
+} {
   const card = changeCard(process, reader, facts);
   const seated =
     process.crew?.run === undefined && card.press !== undefined && "offers" in card.press
@@ -882,6 +885,7 @@ export function sheetPresses(
   ];
   return {
     seated,
+    ask: card.reply ? askToChange((process.part?.builder ?? process.mate).name) : undefined,
     menu: menu.filter(({ act }) => !drawn.has(act) && !foot.includes(actPress(act) ?? "")),
   };
 }

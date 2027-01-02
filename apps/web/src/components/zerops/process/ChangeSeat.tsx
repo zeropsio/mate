@@ -8,11 +8,7 @@
  * together; what else there is to know stands beside them (`CardWords`), or on a narrow card beside
  * its stop.
  */
-import {
-  PROCESS_PRESS_WORDS,
-  STOP_WORDS,
-  WORK_PRESS_WORDS,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { STOP_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   CHANGE_CARD_WORDS,
   cardRun,
@@ -24,14 +20,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { releaseLine } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  MessageCircleIcon,
-  RotateCwIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -245,9 +234,7 @@ export function ChangeSeat({
   open,
   opens,
   opened = false,
-  mate,
   presses,
-  ask,
   pressing,
   standingOf,
   nowMs,
@@ -263,15 +250,8 @@ export function ChangeSeat({
   readonly opens?: ReactNode;
   /** It runs somewhere now; gone, its press stands while its room folds. */
   readonly opened?: boolean;
-  /** Who is asked to change it. */
-  readonly mate: string;
   /** The reader's presses at this stop, the one the seat takes first. */
   readonly presses: ReadonlyArray<DrawnPress>;
-  /**
-   * The press beside the first: the ask to change it, whose place stands while `model.reply` holds
-   * it, or trying a failure once more (`model.repair`).
-   */
-  readonly ask: DrawnPress | undefined;
   readonly pressing: boolean;
   readonly standingOf: ((act: ProcessAct) => PressStanding) | undefined;
   readonly nowMs: number | undefined;
@@ -314,15 +294,9 @@ export function ChangeSeat({
 
   const caret = turning === undefined && run === undefined && others.length > 0;
   const pointer = usePathPress(turning === undefined ? lead : undefined, onHover, onPress);
-  const again = model.repair?.again !== undefined;
+  const again = model.repair?.again;
   // A Draft that only clashes was never checked: its second press is its first Accept.
-  const BesideIcon = !again
-    ? MessageCircleIcon
-    : ask?.label === WORK_PRESS_WORDS.accept
-      ? CheckIcon
-      : RotateCwIcon;
-  const asks =
-    ask !== undefined && (again || model.reply === "free") && turning === undefined && !pressing;
+  const AgainIcon = again?.label === WORK_PRESS_WORDS.accept ? CheckIcon : RotateCwIcon;
   return (
     <div className="flex min-w-0 items-center" data-change-seat="">
       <span
@@ -438,31 +412,28 @@ export function ChangeSeat({
           </Menu>
         </SeatEnd>
       </span>
+      {/* A failure that waits for the reader: trying it once more, beside asking its Mate. */}
       <SeatEnd
-        open={open && (again || model.reply !== undefined)}
+        open={open && again !== undefined}
         width="w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-12"
       >
-        <PressTip does={ask?.does}>
-          <Button
-            aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
-            aria-label={
-              (again ? ask?.label : undefined) ?? PROCESS_PRESS_WORDS.askToChangeDraft(mate).label
-            }
-            className="w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-10"
-            disabled={!asks || (ask !== undefined && waitsPress(ask))}
-            onClick={() => {
-              if (ask !== undefined) onPress(ask);
-            }}
-            size="seat"
-            variant="secondary"
-          >
-            <span className="@max-md:hidden">
-              {again ? ask?.label : CHANGE_CARD_WORDS.askToChange}
-            </span>
-            {/* On a phone the three stand on one line: this one by its icon. */}
-            <BesideIcon aria-hidden="true" className="hidden @max-md:block" />
-          </Button>
-        </PressTip>
+        {again === undefined ? null : (
+          <PressTip does={again.does}>
+            <Button
+              aria-disabled={heldPress(again) || undefined}
+              aria-label={again.label}
+              className="w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-10"
+              disabled={turning !== undefined || waitsPress(again)}
+              onClick={() => onPress(again)}
+              size="seat"
+              variant="secondary"
+            >
+              <span className="@max-md:hidden">{again.label}</span>
+              {/* On a phone the three stand on one line: this one by its icon. */}
+              <AgainIcon aria-hidden="true" className="hidden @max-md:block" />
+            </Button>
+          </PressTip>
+        )}
       </SeatEnd>
       <span className={cn("flex", !open && "-ms-2")}>
         {/* Narrow, the lead press takes what room is left: with Open's kept from the first
@@ -527,7 +498,7 @@ export function CardWords({
       </Line>
     );
   const does =
-    aimed === undefined || model.reply !== "free"
+    aimed === undefined || !model.reply
       ? undefined
       : stop === 0
         ? CHANGE_CARD_WORDS.sayWhat

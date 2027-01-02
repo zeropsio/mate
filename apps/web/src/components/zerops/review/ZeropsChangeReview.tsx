@@ -1298,7 +1298,9 @@ export function ChangeReviewView({
         {relationNote}
       </>
     );
+  const ask = cardPresses?.ask;
   const sheet = {
+    ask: ask && { label: ask.label, onPress: () => onProcessPress(ask) },
     aside: wide ? filesSection : undefined,
     back:
       props.back === undefined

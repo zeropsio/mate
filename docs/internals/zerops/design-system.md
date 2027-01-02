@@ -78,8 +78,8 @@ A UI change that departs from a line of this guide edits that line in the same c
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state
   adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
   once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.
-  What only runs, and what its Mate does while nobody can press, stands flat in that seat's box, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
-  cannot be pressed (on a phone its icon), then **Open**: what can be done with the work stands together, and its path's line only says where it is.
+  What only runs, and what its Mate does while nobody can press, stands flat in that seat's box, with no edge to press. **Open** stands
+  beside it, and nothing else: asking its Mate for a change is a message, so it is a speech bubble in the head's corner, before the fold and the ···. Only a failure that waits for the reader puts **Check again** between them.
   Two edges hold it: its number, its stop's mark and its press start on the card's; its title and its stops' names on the title's. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
   good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts is Open's
   tooltip, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card beside the one
@@ -236,7 +236,7 @@ One word for each thing:
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
   Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet
-  (**Ask to change** beside a change's Accept or Merge, whose card names the maker);
+  (on a change's card and its sheet the speech bubble in the corner, these words its tooltip);
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
@@ -259,7 +259,7 @@ One word for each thing:
   without their face, in sight however far the sheet is scrolled; the change's own page keeps the same row under its path.
   The row's first place is the next step of the change, in the same words on its card, its sheet, its page and its row:
   a black press where the reader makes it, a quiet field where the Mate or a check works, a grey press where it waits
-  for what stands beside it. Ask to change and Open keep their places after it from the Draft to the merge.
+  for what stands beside it. Open keeps its place after it from the Draft to the merge.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
