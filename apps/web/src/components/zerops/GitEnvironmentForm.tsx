@@ -21,6 +21,7 @@ import {
   gitAdoptionSentence,
   gitCiAccessRows,
   gitSetupBranchValid,
+  gitSetupProposedBranch,
   gitSetupRepository,
   gitSetupRepositoryHint,
   gitSetupRepositories,
@@ -42,7 +43,8 @@ export interface GitEnvironmentFormProps {
   readonly unavailableReason?: string | undefined;
   /**
    * The repository, where it was chosen before the form (Put live's *Already live
-   * elsewhere…*): the form starts at its token, and its Back leaves the form (`onBack`).
+   * elsewhere…*): the form starts at its token, or at the branch where it is connected already,
+   * and its Back leaves the form (`onBack`).
    */
   readonly address?: string | undefined;
   readonly onBack?: () => void;
@@ -70,9 +72,12 @@ export function GitEnvironmentForm({
   const [step, setStep] = useState<"repository" | "token" | "branch">(
     chosen === undefined ? "repository" : "token",
   );
+  // A repository chosen before the form, until its connection is read.
+  const [unread, setUnread] = useState(chosen !== undefined);
   const [address, setAddress] = useState(chosen ?? "");
-  const [branch, setBranch] = useState(tier === "production" ? "main" : "staging");
-  const [readBranch, setReadBranch] = useState(branch);
+  // What the person typed, and the one of them the remote is read for; the proposal until then.
+  const [typed, setBranch] = useState<string>();
+  const [asked, setReadBranch] = useState<string>();
   const [preview, setPreview] = useState<{
     key: string;
     adoption?: ReadonlyArray<HqGitAdoption>;
@@ -96,7 +101,14 @@ export function GitEnvironmentForm({
   const repository = gitSetupRepository(repos, address, groupName);
   const remote = repository?.existing?.remote;
   const connected = repository?.connected === true;
+  const proposed = gitSetupProposedBranch(tier, remote?.via);
+  const branch = typed ?? proposed;
+  const readBranch = asked ?? proposed;
   const stopped = repository?.stopped;
+  if (unread && repository !== undefined) {
+    setUnread(false);
+    if (connected) setStep("branch");
+  }
   const asksToken = step === "token" && stopped === undefined;
   if (asksToken && opened === undefined && repository !== undefined) setOpened(repository);
   const previewKey =
@@ -427,7 +439,9 @@ export function GitEnvironmentForm({
                     {entry.branchRules === "none_on_plan" ? (
                       <p>No branch rules on this plan</p>
                     ) : null}
-                    {entry.ci ? (
+                    {/* A connection through GitHub's app has no token to add a permission to. */}
+                    {entry.ci &&
+                    repos?.find(({ name }) => name === entry.repo)?.remote?.via !== "app" ? (
                       <Text render={<ul />} variant="note" aria-label="Reads to show CI">
                         <li>Optional, to show CI:</li>
                         {gitCiAccessRows(entry.ci).map((row) => (
@@ -500,7 +514,8 @@ export function GitEnvironmentForm({
               setToken("");
               setOpened(undefined);
               // A repository chosen before the form is changed where it was chosen.
-              if (step === "repository" || (step === "token" && chosen !== undefined)) onBack?.();
+              if (step === "repository" || (chosen !== undefined && (step === "token" || !tested)))
+                onBack?.();
               else setStep(chosen === undefined ? "repository" : "token");
             }}
           >

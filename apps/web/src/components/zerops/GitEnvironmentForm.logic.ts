@@ -28,6 +28,15 @@ export function gitSetupRepositories(repos: ReadonlyArray<RepoListEntry> | undef
 }
 
 export const gitSetupBranchValid = Schema.is(HqGitBranch);
+/**
+ * The branch the form proposes. A repository connected through GitHub's app is worked in on GitHub too, and a production
+ * on its `main` would stop HQ bringing `main` there between releases.
+ */
+export const gitSetupProposedBranch = (
+  tier: "stage" | "production",
+  via: "app" | "token" | undefined,
+): string => (tier === "stage" ? "staging" : via === "app" ? "production" : "main");
+
 const gitSetupRepoNameValid = Schema.is(RepoName);
 
 /** Any changed tip, identity, branch or included roster needs the person's review again. */

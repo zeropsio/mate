@@ -2,6 +2,7 @@
 
 import { OperationStopped } from "@t3tools/client-runtime/data";
 import { CHANGED_SINCE_SEEN } from "@t3tools/client-runtime/zerops/hq";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
@@ -166,6 +167,81 @@ it("MN-TESTPINNED: The environment form tests a token against the connection its
     await press("Test");
     expect(sent[1]).toEqual([true, "2026-12-01T00:00:00Z"]);
     expect(field().value).toBe("typed");
+  });
+});
+
+// witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx | if (connected) setStep("branch"); → void 0;
+it("MN-CONNECTEDSTART: The environment form opened on a repository GitHub's app reaches starts at its branch, and never on main; breaks: a person is asked for a token nothing needs, or a production on main stops HQ bringing main to GitHub", async () => {
+  // witness: apps/web/src/components/zerops/GitEnvironmentForm.logic.ts | via === "app" ? "production" : "main" → "main"
+  // witness: apps/web/src/components/zerops/GitEnvironmentForm.tsx | ?.remote?.via !== "app" ? → ? true :
+  const mainHead = "1".repeat(40);
+  const remote = {
+    url: "https://github.com/acme/weather",
+    repositoryId: "7",
+    keptAt: "2026-12-01T00:00:00Z",
+    keptBy: "Alex",
+    expiresAt: null,
+    invalidSince: null,
+    via: "app" as const,
+    githubAppId: 4,
+  };
+  const read: string[] = [];
+  let left = 0;
+  const view = (repos: ReadonlyArray<RepoListEntry> | undefined) =>
+    createElement(Dialog, {
+      open: true,
+      onOpenChange: () => {},
+      children: createElement(
+        DialogPopup,
+        null,
+        createElement(GitEnvironmentForm, {
+          address: "github.com/acme/weather",
+          defaultName: "Kettle - production",
+          groupName: "Kettle",
+          offered: { add: true, connect: true, replace: true },
+          onAdded: () => {},
+          onBack: () => {
+            left += 1;
+          },
+          onCancel: () => {},
+          repos,
+          setup: {
+            connect: () => Promise.reject(new Error("no token was asked for")),
+            preview: async (branch) => {
+              read.push(branch);
+              return [
+                {
+                  repo: weather.name,
+                  remote: { url: remote.url, repositoryId: remote.repositoryId },
+                  branch,
+                  mainHead,
+                  remoteHead: null,
+                  changedFiles: 3,
+                  seed: false,
+                  ci: {
+                    checks: "missing" as const,
+                    statuses: "missing" as const,
+                    actions: "missing" as const,
+                  },
+                },
+              ];
+            },
+            add: async () => {},
+          },
+          takenNames: [],
+          tier: "production",
+        }),
+      ),
+    });
+  await mounted(async (render) => {
+    await render(view(undefined));
+    await render(view([{ ...weather, mainHead, remote }]));
+    expect(document.body.querySelector("input[data-secret]")).toBeNull();
+    expect(read).toEqual(["production"]);
+    expect(document.body.textContent).toContain("The first push creates production with 3 files.");
+    expect(document.body.textContent).not.toContain("Add it to the token");
+    await press("Back");
+    expect(left).toBe(1);
   });
 });
 
