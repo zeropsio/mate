@@ -57,6 +57,7 @@ import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
+import { MATES_TITLE, MatesHelp, PLACES_TITLE, PlacesHelp } from "./projectHelp";
 import { linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { LiveSays, StageSays, type LiveRelease } from "./PlaceSays";
 import { ProjectBoard } from "./ProjectBoard";
@@ -608,7 +609,8 @@ function ProjectPlaces<T>({
         )
       }
       data-zerops-surface="project-places"
-      title="Production and stage"
+      help={<PlacesHelp />}
+      title={PLACES_TITLE}
     >
       {facts.release.offered ? <ReleaseAhead groupId={groupId} /> : null}
       {/* Put live opens on an answer: what it asks is read while its press stands here. */}
@@ -790,7 +792,8 @@ function ProjectMates<T>({
       }
       count={mates.length > 1 ? mates.length : undefined}
       data-zerops-step="mates"
-      title="Mates"
+      help={<MatesHelp />}
+      title={MATES_TITLE}
     >
       <PageRows aria-label="Mates">
         {shown.map(draw)}

@@ -13,7 +13,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 export const STAGE_MISSING_WORDS = {
   name: "Stage",
   optional: "Optional",
-  why: "Try each release on Stage before it goes live.",
+  /** Where its line has room, as on the project page. */
+  optionalFor: "Optional, a shared test site or a demo",
+  why: "A shared test site or a demo, at its own address.",
   /** It opens the confirm (`AddPlaceDialog`): nothing is made before its own press. */
   add: "Add a Stage…",
   /** The same press on the project page, its plus before it. */
@@ -95,8 +97,9 @@ export function StageMissing({
 }
 
 /**
- * The project page's row for a Stage it has none of: Stage, under it that it is optional, and *Add a Stage* at the row's end; then, from the confirm's press
- * until HQ holds it, its setting-up row in the same place, which opens its steps.
+ * The project page's row for a Stage it has none of: Stage, under it that it is optional and what
+ * it is for, and *Add a Stage* at the row's end; then, from the confirm's press until HQ holds it,
+ * its setting-up row in the same place, which opens its steps.
  */
 export function FirstStageSeat({
   adding,
@@ -129,7 +132,7 @@ export function FirstStageSeat({
     );
   const words = (
     <span className="text-muted-foreground">
-      {press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optional}
+      {press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optionalFor}
     </span>
   );
   return (
@@ -137,22 +140,10 @@ export function FirstStageSeat({
       <PageRow
         end={
           press.kind === "absent" ? undefined : (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    disabled={press.kind === "held"}
-                    onClick={onAdd}
-                    size="sm"
-                    variant="secondary"
-                  />
-                }
-              >
-                <PlusIcon aria-hidden="true" />
-                {STAGE_MISSING_WORDS.addShort}
-              </TooltipTrigger>
-              <TooltipPopup>{STAGE_MISSING_WORDS.why}</TooltipPopup>
-            </Tooltip>
+            <Button disabled={press.kind === "held"} onClick={onAdd} size="sm" variant="secondary">
+              <PlusIcon aria-hidden="true" />
+              {STAGE_MISSING_WORDS.addShort}
+            </Button>
           )
         }
         lead={<PlaceTile kind="stage" />}

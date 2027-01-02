@@ -13,6 +13,7 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 import { PersonAvatar } from "../primitives";
 import { ProjectPeopleRead, useAccessChanges } from "../projects/ProjectPeople";
 import { ProjectLinksRow } from "./ProjectLinksRow";
+import { ACCESS_TITLE, AccessHelp } from "./projectHelp";
 import { peopleCount } from "./projectSetup.logic";
 
 /**
@@ -53,7 +54,8 @@ function PeopleSection({
       aria-busy={view.kind === "reading" ? "true" : undefined}
       count={counted?.count}
       data-zerops-surface="project-people"
-      title="Who has access"
+      help={<AccessHelp />}
+      title={ACCESS_TITLE}
     >
       <PageRows>
         <PageRow

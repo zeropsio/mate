@@ -39,6 +39,10 @@ A UI change that departs from a line of this guide edits that line in the same c
 - Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
   not hide normal controls or help because a person has visited before: one person uses several
   devices, and help that disappeared once seen confused people.
+- A section whose title uses a word of ours nobody can guess has a quiet ? after it (`SectionHelp`): it opens one
+  sentence a word, each with its row's mark, and a link to the docs page that says the rest. It comes while the
+  pointer is on its section or the keyboard on it, always stands under a finger, and its room is always kept. A title
+  that says itself (Code, Spend) has none, and what a person needs to choose right stands on the row, never only there.
 - A tooltip is a help on top, never the only place. A phone and a tablet have no pointer to hover with, so
   whatever only a tooltip says is missing there, and patching the phone afterwards made two interfaces out of one.
   A tooltip is not forbidden for it, nor paid for with a second press or a menu: an act that takes one press
@@ -191,7 +195,7 @@ One word for each thing:
   whose list ends with **Manage domains**, as does any whose surface does not lead there itself.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (**Stage · Optional**, **Add a Stage…**,
-  whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
+  whose tooltip says what Stage is for; the project page's row says it itself), and no row of the project page's places stands for a release nothing runs: the
   app bar's **Release** carries it. A Mate's row counts none of its changes. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.

@@ -5,3 +5,10 @@ export const ZEROPS_DOCS_URL = (
 
 /** Where the docs' part about Mate begins. */
 export const MATE_DOCS_URL = `${ZEROPS_DOCS_URL}/mate/overview`;
+
+/** What the project page's own words mean, each on the page that says the rest. */
+export const PROJECT_DOCS = {
+  places: `${ZEROPS_DOCS_URL}/mate/under-the-hood#boundaries`,
+  mates: `${ZEROPS_DOCS_URL}/mate/how-it-works#your-project`,
+  access: `${ZEROPS_DOCS_URL}/mate/team#sees`,
+} as const;
