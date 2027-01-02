@@ -23,6 +23,10 @@ import { HELD_BACK, keptComputer, writeComputerRecord } from "./attach.ts";
 import { readAll } from "./client.ts";
 import { DOOR_WORDS, type DoorHere } from "./wire.ts";
 
+/** A word as HQ frames it: its key's number and its end in five bytes, then what it says. */
+const signed = (says: object) =>
+  `w1.${Buffer.concat([Buffer.from([7, 0, 0, 0, 1]), Buffer.from(JSON.stringify(says))]).toString("base64url")}.s`;
+
 const connected = Effect.gen(function* () {
   const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "doors-"));
   const paths = computerPaths(folder);
@@ -252,7 +256,7 @@ it.live(
             Effect.succeed({
               status: 200,
               body: {
-                word: `w1.${Buffer.from(JSON.stringify({ inForce })).toString("base64url")}.s`,
+                word: signed({ inForce }),
               },
             }),
           endAttach: async () => ended++ < 0,
@@ -288,7 +292,7 @@ it.live(
         stream.respond({ ":status": 404 });
         stream.end('"unknown"');
       });
-      const word = `w1.${Buffer.from(JSON.stringify({ inForce: true })).toString("base64url")}.s`;
+      const word = signed({ inForce: true });
       const start = (post: Parameters<typeof make>[0]["post"]) =>
         make({ paths, port: 7890, watch: folder + "/absent", post });
       const doors = yield* start(() => Effect.succeed({ status: 200, body: { word } }));

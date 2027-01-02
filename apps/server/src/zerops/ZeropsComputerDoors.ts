@@ -72,10 +72,11 @@ export const browserWords = (params: URLSearchParams): string => {
   return system === undefined ? named : `${named} on ${system}`;
 };
 
-/** What HQ's word says of the organisation; the computer checks who signed it. */
+/** What HQ's word says of the organisation, after the five bytes of its key and its end; the computer checks who signed it. */
 const wordInForce = (word: string): boolean | undefined => {
   try {
-    const said = JSON.parse(Buffer.from(word.split(".")[1] ?? "", "base64url").toString("utf8"));
+    const payload = Buffer.from(word.split(".")[1] ?? "", "base64url");
+    const said = JSON.parse(payload.subarray(5).toString("utf8"));
     return typeof said.inForce === "boolean" ? said.inForce : undefined;
   } catch {
     return undefined;
