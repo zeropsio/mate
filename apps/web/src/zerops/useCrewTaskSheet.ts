@@ -381,6 +381,9 @@ export function crewTaskSheetVerdict({
     }),
     discard,
     waits: primary === undefined ? null : (acceptWaits?.line ?? null),
+    // Nobody has begun it: all there is to read is its brief, and this is the word beside it.
+    notBegun:
+      model.verdict.state === "land-not-yet" && stage !== "blocked" ? model.verdict.why : null,
   };
 }
 

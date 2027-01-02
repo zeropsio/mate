@@ -3,7 +3,8 @@
  * names it (its builder's face, "Piece 2/4", the lead who handed it out) — then where it stands: its
  * steps (Built with how long it took, then the reader's), or its reviewer's verdict; its presses at
  * the sheet's foot (Accept, and beside it what the builder's card in its conversation offers: Try it
- * and Ask <builder> to change it); and its folds: the builder's Report (open), Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as
+ * and Ask <builder> to change it); and its folds: the builder's Report (open), Checks, Brief, History (P41); ··· holds Drop it. One
+ * nobody has begun stands nowhere yet: its row says so, and its Brief, open, is the first thing under it. Accept adds it to the Mate's code as
  * one commit, nothing shipped until the Mate ships it. A verdict the block draws no step for (a clash, a failing check, work on its way
  * in) says itself in the steps' place, its own press at the foot: a clash or a failing check is the crewmate's
  * to fix, and the press hands it over with the crew's own ask.
@@ -53,6 +54,7 @@ import {
 import { CrewTryIt } from "../crew/CrewTryIt";
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
+import { TaskBrief } from "../TaskBrief";
 import { useReviewWide, WorkCardSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
 import { WorkSheetNow, WorkSheetPresses } from "./workSheetDock";
 import { ReviewFailed, ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
@@ -243,18 +245,20 @@ interface CrewTaskReviewViewProps {
 export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const { task, face, press } = props;
   const lock = props.lock ?? null;
-  const { model, fix, primary, withheld, ask, at, discard, waits } = crewTaskSheetVerdict({
-    task,
-    ownerName: face.name,
-    mateName: props.mateName,
-    conflicts: props.conflicts,
-    press,
-    pressedAt: props.pressedAt,
-    lock,
-    acceptWaits: props.acceptWaits ?? null,
-    judges: props.judges ?? null,
-    reviewsName: props.reviews?.name ?? null,
-  });
+  const { model, fix, primary, withheld, ask, at, discard, waits, notBegun } = crewTaskSheetVerdict(
+    {
+      task,
+      ownerName: face.name,
+      mateName: props.mateName,
+      conflicts: props.conflicts,
+      press,
+      pressedAt: props.pressedAt,
+      lock,
+      acceptWaits: props.acceptWaits ?? null,
+      judges: props.judges ?? null,
+      reviewsName: props.reviews?.name ?? null,
+    },
+  );
   const builder: ProcessMate = {
     id: task.owner,
     name: face.name,
@@ -323,7 +327,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const reportFold = useReviewFold(true);
   const changesFold = useReviewFold();
   const checksFold = useReviewFold();
-  const briefFold = useReviewFold();
+  const briefFold = useReviewFold(notBegun !== null);
   const historyFold = useReviewFold();
   const wide = useReviewWide();
   // What ends it, in its ··· menu: Drop it, while it is not finished and is this reader's to run.
@@ -374,7 +378,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
         )}
       </>
     );
-  const consequence = (at === undefined && judged === null) || withheld;
+  const consequence = (at === undefined && judged === null && notBegun === null) || withheld;
   return (
     <WorkCardSheet
       frame={wide?.wide === true ? "wide" : "sheet"}
@@ -387,12 +391,17 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             {props.piece === null ? null : (
               <Badge>{`Piece ${String(props.piece.at)}/${String(props.piece.of)}`}</Badge>
             )}
+            {notBegun === null ? null : (
+              <Text className="min-w-0 truncate" render={<span />} variant="meta">
+                {notBegun}
+              </Text>
+            )}
             {props.lead?.tint == null ? null : (
               <MateFace size={16} state={props.lead.face} tint={props.lead.tint} />
             )}
           </div>
           <WorkSheetNow>
-            {judged !== null ? (
+            {notBegun !== null ? null : judged !== null ? (
               <Verdict
                 head={judged.head}
                 mark={
@@ -508,12 +517,14 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
         </ReviewSection>
       )}
       <ReviewSection fold={briefFold} title="Brief">
-        <p className="text-body leading-5.5 text-pretty">{task.brief}</p>
-        {task.doneWhen.length === 0 ? null : (
-          <p className="text-body leading-5.5 text-pretty text-muted-foreground">
-            Done when: {task.doneWhen}
-          </p>
-        )}
+        <TaskBrief
+          surface={false}
+          text={
+            task.doneWhen.length === 0
+              ? task.brief
+              : `${task.brief}\n\n**Done when:** ${task.doneWhen}`
+          }
+        />
       </ReviewSection>
       {props.history.length === 0 ? null : (
         <ReviewSection count={String(props.history.length)} fold={historyFold} title="History">

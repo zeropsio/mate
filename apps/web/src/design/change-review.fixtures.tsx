@@ -233,7 +233,7 @@ function Crew({
   /** Its crew judges it and adds it by itself. */
   readonly crew?: Pick<
     Parameters<typeof CrewTaskReviewView>[0],
-    "judges" | "addsItself" | "builtMs"
+    "judges" | "addsItself" | "builtMs" | "lead"
   >;
   /** Why its last Accept was refused. */
   readonly refused?: string;
@@ -276,6 +276,16 @@ function Crew({
     />
   );
 }
+
+/** A piece's brief as a lead writes one: what to build, its parts as a list, and its limits. */
+const LONG_BRIEF = `The list of teas gets its filters, so a reader finds one without scrolling through all of them.
+
+- **Taste and price** (\`TeaFilters\` in \`src/teas/filters.tsx\`): a reader picks as many tastes as they like and one price range. Beside each choice stands how many teas it leaves.
+- **The address holds them.** A filter written to the address bar opens again from a shared link, and Back takes the last one off.
+- **Nothing found** says which filter to take off first, with a press that does it.
+- The sort by price stays as it is.
+
+Same limits as piece 1: the list's own folder only, no change to how a tea is stored. Run the tests of what you changed. Report in five lines, with one picture of the filters on a phone.`;
 
 /** Two readers judge the piece, `now` or once it is checked, and its crew adds it by itself. */
 const CREW_JUDGES = (now: boolean) =>
@@ -645,8 +655,22 @@ export const changeReviewFixtures = {
   "crew-next": {
     sheet: (
       <Crew
-        crew={CREW_JUDGES(false)}
-        over={{ state: "queued", check: null, accept: null, report: null }}
+        crew={{
+          ...CREW_JUDGES(false),
+          lead: { name: "Otto", tint: "violet", face: "idle" },
+        }}
+        over={{
+          title: "The tea list's filters",
+          state: "queued",
+          check: null,
+          accept: null,
+          report: null,
+          diffStat: null,
+          brief: LONG_BRIEF,
+          doneWhen:
+            "A reader filters the teas by taste and by price together, the count beside each filter is right, and a shared link opens the same list.",
+        }}
+        history={[{ words: "Handed to Juno", at: "2026-09-27T14:04:00.000Z" }]}
       />
     ),
   },

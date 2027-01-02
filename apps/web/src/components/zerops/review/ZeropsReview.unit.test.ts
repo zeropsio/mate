@@ -1074,6 +1074,26 @@ it("RV-ACCEPTAGAIN: An index lock offers a fresh press", () => {
   });
 });
 
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | stage !== "blocked" ? model.verdict.why : null, → stage === "blocked" ? model.verdict.why : null,
+it("RV-BRIEFFIRST: Only a piece nobody has begun is known by that alone, the word its sheet says beside its number while the brief stands open under it; one whose builder asks or builds says where it stands; breaks: a waiting piece opens on a box that says nothing is there, its brief folded under it", () => {
+  const notBegun = (state: CrewTask["state"]) =>
+    crewTaskSheetVerdict({
+      task: reviewCrewTask({ state, accept: null, check: null, report: null, diffStat: null }),
+      ownerName: "Juno",
+      mateName: "Fen",
+      conflicts: [],
+      press: { kind: "idle" },
+      pressedAt: undefined,
+      lock: null,
+      acceptWaits: null,
+    }).notBegun;
+  expect([notBegun("queued"), notBegun("blocked"), notBegun("working")]).toEqual([
+    "Juno hasn't started it",
+    null,
+    null,
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | [...note].length → note.length
 it("RV-NOTELENGTH: A Send back note is counted as HQ counts it, by characters and not by their halves, and a longer one says by how much; breaks: a pasted note loses its end without a word, or one HQ takes cannot be sent", () => {
   expect(sendBackNote("  Too dark. ")).toEqual({ note: "Too dark.", over: 0 });
