@@ -2205,7 +2205,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 step.ops.some((op) => op.op === "make") &&
                 pageKeyOf(file, step, [step]) === key,
             );
-          const seen = meant !== undefined || (!(was?.given ?? []).includes(file) && !madeSince);
+          // A change where it stands (a running call said so at its start, or its end did) was
+          // made on the page as it stood: seen, as `sawOf` takes it, whoever decides first.
+          const seen =
+            meant !== undefined ||
+            inPlace.has(file) ||
+            (!(was?.given ?? []).includes(file) && !madeSince);
           const makes = named === null || (inCopy[file]?.id ?? null) === null || !seen;
           return writes && makes && now.has(file) && now.get(file) !== meant
             ? freeName(file, new Set(now.keys()))

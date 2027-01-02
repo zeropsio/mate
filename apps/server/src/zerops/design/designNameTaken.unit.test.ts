@@ -92,9 +92,10 @@ interface Row {
   readonly ana: boolean;
   /**
    * c2 reads the page a put-in brought it (whole), or only lists the folder; or changes it where it
-   * stands (`sed -i`), its write taken before its call's end says so.
+   * stands (`sed -i`), its write taken before its call's end says so; or so while its call runs,
+   * which said at its start that it changes the page in place (`runs`).
    */
-  readonly look: "none" | "read" | "list" | "sed";
+  readonly look: "none" | "read" | "list" | "sed" | "runs";
   /** c2's copy is first made after c1's page came, not put in later. */
   readonly late?: true;
 }
@@ -155,11 +156,15 @@ const play = (row: Row) =>
     }
     // c2's next words bring c1's page into its copy.
     yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
-    if (row.look === "sed") {
+    if (row.look === "sed" || row.look === "runs") {
       const at = `${mate.copyOf("c2")}/p0.html`;
       const text = yield* fs.readFileString(at);
+      if (row.look === "runs") yield* mate.project.callRuns("c2", new Map([["shop", ["p0.html"]]]));
       // Written anew and renamed into place, as a watch sees at once.
-      yield* fs.writeFileString(`${at}.new`, text.replace("Cart one", "Cart two"));
+      yield* fs.writeFileString(
+        `${at}.new`,
+        text.replace(row.by === "person" ? "Her box" : "Cart one", "Cart two"),
+      );
       yield* fs.rename(`${at}.new`, at);
       yield* Effect.sleep("600 millis");
       yield* mate.project.callEnded(
@@ -194,7 +199,7 @@ const play = (row: Row) =>
           ],
         ]),
       );
-    if (row.look !== "sed")
+    if (row.look !== "sed" && row.look !== "runs")
       yield* fs.writeFileString(
         `${mate.copyOf("c2")}/p0.html`,
         page("Cart", "<h1>Cart two</h1>\n"),
@@ -227,7 +232,7 @@ const play = (row: Row) =>
     };
   }).pipe(Effect.scoped);
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           const seen = meant !== undefined || (!(was?.given ?? []).includes(file) && !madeSince); →           const seen = true;
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             (!(was?.given ?? []).includes(file) && !madeSince); →             true;
 it.live(
   "DG-NAMETAKEN: A conversation that writes a page at a name whose page a put-in brought it and it never read (another conversation's new page or one it renamed there, with Ana's words in it or not, Ana's own new page, the folder only listed) makes a page of its own at a free name, told its name at its next words, and the page that stood keeps its name and every word; one that read that page writes it whole, as ever; breaks: an agent's `cat >` onto a page it never saw takes away another agent's page and nobody is told",
   () =>
@@ -279,6 +284,21 @@ it.live(
   () =>
     Effect.gen(function* () {
       assert.deepStrictEqual(yield* play({ by: "make", ana: false, look: "sed" }), {
+        first: [],
+        second: ["p0.html"],
+        ana: [],
+        told: [],
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             inPlace.has(file) || →             false ||
+it.live(
+  "DG-BROUGHTINPLACE: A conversation whose copy was made before Ana's page came (a design brought in from a file: its pages come after it stands) changes that page where it stands with a call that says so as it begins (a script that reads the page and writes it back): the change stands on her page under its name, no page apart, nothing said of a name; breaks: an agent's first change of a design just brought in becomes a second page beside it, and the page never gets it",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* play({ by: "person", ana: false, look: "runs" }), {
         first: [],
         second: ["p0.html"],
         ana: [],

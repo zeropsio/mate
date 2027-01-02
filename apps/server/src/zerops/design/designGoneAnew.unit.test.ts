@@ -224,7 +224,7 @@ it.live(
   120_000,
 );
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           const seen = meant !== undefined || (!(was?.given ?? []).includes(file) && !madeSince); →           const seen = meant !== undefined || !(was?.given ?? []).includes(file);
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             (!(was?.given ?? []).includes(file) && !madeSince); →             !(was?.given ?? []).includes(file);
 it.live(
   "DG-GONEREMADE: A page another conversation took away and a third made again at that name, written whole by a conversation whose turn opened before both, is the third's page at that name: the writer's page stands apart under a free name, told so; breaks: the writer's page is diffed against the page taken away and goes into no save",
   () =>
