@@ -216,6 +216,16 @@ const askPress = (mate: string, stop: PathStop, number: number | undefined): Dra
   ...(stop === 1 && number !== undefined ? { does: CHANGE_CARD_WORDS.tipAskBack(number) } : {}),
 });
 
+/** What stands beside its first press: trying a failure once more, else the ask to change it. */
+const besidePress = (
+  { repair, stop }: ChangeCardModel,
+  mate: string,
+  number: number | undefined,
+): DrawnPress | undefined =>
+  repair === undefined
+    ? askPress(mate, stop, number)
+    : repair.again && { ...repair.again, look: "quiet" };
+
 /** Asking for its merge: whom to ask, by name or from the list; once asked, someone else, or take it back. */
 const mergeAskPresses = (
   ask: ProcessMergeAsk | undefined,
@@ -1103,7 +1113,11 @@ function useWhereItRuns(model: ChangeCardModel): {
   if (drawn !== undefined && drawn !== ran) setRan(drawn);
   const builds = useMemo(() => builtOnMain(model, ran), [model, ran]);
   const links = drawn ?? builds;
-  return { links, last: links ?? ran };
+  // A failure that waits for its reader stands no dead Open: its words say which part did not build.
+  const dead =
+    model.repair !== undefined &&
+    links?.parts.every(({ address, start }) => address === undefined && start === undefined);
+  return { links: dead ? undefined : links, last: links ?? ran };
 }
 
 /** Whether its card or its sheet says what is wrong in words. */
@@ -1416,7 +1430,7 @@ function OpenCard({
       <CardRow open={seated || links !== undefined}>
         <div className="min-w-0 pt-4">
           <ChangeSeat
-            ask={askPress(builder ?? mate, model.stop, number)}
+            ask={besidePress(model, builder ?? mate, number)}
             mate={builder ?? mate}
             model={model}
             nowMs={nowMs}
@@ -1763,7 +1777,7 @@ function SheetSeat({
   return (
     <div className="grid min-w-0 flex-1 gap-2">
       <ChangeSeat
-        ask={askPress(mate, model.stop, number)}
+        ask={besidePress(model, mate, number)}
         docked
         mate={mate}
         model={model}

@@ -8,7 +8,11 @@
  * together; what else there is to know stands beside them (`CardWords`), or on a narrow card beside
  * its stop.
  */
-import { PROCESS_PRESS_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  PROCESS_PRESS_WORDS,
+  STOP_WORDS,
+  WORK_PRESS_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   CHANGE_CARD_WORDS,
   cardRun,
@@ -20,7 +24,14 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { releaseLine } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import { ChevronDownIcon, ChevronRightIcon, MessageCircleIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  MessageCircleIcon,
+  RotateCwIcon,
+  XIcon,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -256,7 +267,10 @@ export function ChangeSeat({
   readonly mate: string;
   /** The reader's presses at this stop, the one the seat takes first. */
   readonly presses: ReadonlyArray<DrawnPress>;
-  /** The ask to change it; its place stands while `model.reply` holds it. */
+  /**
+   * The press beside the first: the ask to change it, whose place stands while `model.reply` holds
+   * it, or trying a failure once more (`model.repair`).
+   */
   readonly ask: DrawnPress | undefined;
   readonly pressing: boolean;
   readonly standingOf: ((act: ProcessAct) => PressStanding) | undefined;
@@ -300,7 +314,15 @@ export function ChangeSeat({
 
   const caret = turning === undefined && run === undefined && others.length > 0;
   const pointer = usePathPress(turning === undefined ? lead : undefined, onHover, onPress);
-  const asks = ask !== undefined && model.reply === "free" && turning === undefined && !pressing;
+  const again = model.repair?.again !== undefined;
+  // A Draft that only clashes was never checked: its second press is its first Accept.
+  const BesideIcon = !again
+    ? MessageCircleIcon
+    : ask?.label === WORK_PRESS_WORDS.accept
+      ? CheckIcon
+      : RotateCwIcon;
+  const asks =
+    ask !== undefined && (again || model.reply === "free") && turning === undefined && !pressing;
   return (
     <div className="flex min-w-0 items-center" data-change-seat="">
       <span
@@ -417,13 +439,15 @@ export function ChangeSeat({
         </SeatEnd>
       </span>
       <SeatEnd
-        open={open && model.reply !== undefined}
+        open={open && (again || model.reply !== undefined)}
         width="w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-12"
       >
         <PressTip does={ask?.does}>
           <Button
             aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
-            aria-label={PROCESS_PRESS_WORDS.askToChangeDraft(mate).label}
+            aria-label={
+              (again ? ask?.label : undefined) ?? PROCESS_PRESS_WORDS.askToChangeDraft(mate).label
+            }
             className="w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-10"
             disabled={!asks || (ask !== undefined && waitsPress(ask))}
             onClick={() => {
@@ -432,9 +456,11 @@ export function ChangeSeat({
             size="seat"
             variant="secondary"
           >
-            <span className="@max-md:hidden">{CHANGE_CARD_WORDS.askToChange}</span>
-            {/* On a phone the three stand on one line: the ask by its icon. */}
-            <MessageCircleIcon aria-hidden="true" className="hidden @max-md:block" />
+            <span className="@max-md:hidden">
+              {again ? ask?.label : CHANGE_CARD_WORDS.askToChange}
+            </span>
+            {/* On a phone the three stand on one line: this one by its icon. */}
+            <BesideIcon aria-hidden="true" className="hidden @max-md:block" />
           </Button>
         </PressTip>
       </SeatEnd>
@@ -443,7 +469,7 @@ export function ChangeSeat({
             request on, it is one width whether anything runs yet or not. */}
         <SeatEnd
           open={opened}
-          rests={!open ? "w-0" : "w-30 pointer-coarse:w-33 @2xl:w-0"}
+          rests={!open || model.repair !== undefined ? "w-0" : "w-30 pointer-coarse:w-33 @2xl:w-0"}
           width="w-30 pointer-coarse:w-33"
         >
           {opens}

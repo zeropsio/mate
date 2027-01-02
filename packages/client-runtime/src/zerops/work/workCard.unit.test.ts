@@ -73,6 +73,7 @@ const cardSeen = (process: WorkProcess, who: ProcessReader, facts?: CardFacts) =
     menu: card.menu?.map(({ act }) => act),
     mergeNow: card.mergeNow?.label,
     reply: card.reply === "free",
+    again: card.repair?.again && `${card.repair.again.act}: ${card.repair.again.label}`,
     ask: card.reply,
     mayStop: card.mayStop,
     links: card.links,
@@ -904,7 +905,7 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | changeCard(process, reader).reply !== "free" → true
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return reply !== "free" && repair === undefined; → return true;
 it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft and on an accepted change that clashes with main, Ask its Mate to change it on the card's step and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; where HQ offers no Send back neither stands; breaks: the sheet offers that ask and Send back side by side, leaves its reader with no way back, or takes the Accept back where HQ does not let it", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
@@ -1556,8 +1557,8 @@ it("WSA-FAILEDWHOLE: A check that failed for a reason its short words leave out 
   expect.soft(failedCheck([why], "failed-mate")).toEqual([undefined, "Mate is fixing it.", whole]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | offers.unshift(...fixes) → offers.push(...fixes)
-it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to fix it first and Check again after it, never Accept, and one its Mate repairs by itself offers neither; breaks: a version that did not build stands under a black Accept, or the card asks its Mate twice", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | { again: offers.shift() } → { again: undefined }
+it("WSA-DRAFTTURN: A failed check its Mate no longer repairs shows two presses, Ask Lark to fix it and Check again beside it, its other ways on in the card's ···, and one its Mate repairs by itself shows neither; breaks: a version that did not build stands under a black Accept, the card asks its Mate twice, or the press that tries it again hides in a list", () => {
   const turn = (
     word: string,
     moving: boolean,
@@ -1570,23 +1571,30 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to 
       now: { ...now, word, moving },
       facts: { side },
     });
-    return [card.presses.map(({ act, label }) => `${act}: ${label}`), card.menu ?? [], card.reply];
+    return [
+      card.presses.map(({ act, label }) => `${act}: ${label}`),
+      card.again,
+      card.menu ?? [],
+      card.reply,
+    ];
   };
   const fix = "ask-to-fix: Ask Mate to fix it";
   expect
     .soft(turn("failed-people", false))
-    .toEqual([[fix, "accept-draft: Check again", "accept-merge: Check again and merge"], [], true]);
+    .toEqual([[fix], "accept-draft: Check again", ["accept-merge"], false]);
   expect
     .soft(turn("clash-people", false))
-    .toEqual([[fix, "accept-draft: Accept", "accept-merge: Accept and merge"], [], true]);
-  expect.soft(turn("failed-mate", true)).toEqual([[], ["accept-draft", "accept-merge"], true]);
+    .toEqual([[fix], "accept-draft: Accept", ["accept-merge"], false]);
+  expect
+    .soft(turn("failed-mate", true))
+    .toEqual([[], undefined, ["accept-draft", "accept-merge"], true]);
   const rebuilds = ["rebuild", "rebuild-merge"] as const;
   const again = ["update-preview: Check again", "update-merge: Check again and merge"];
   expect
     .soft(turn("recheck-failed-people", false, "change", [...rebuilds]))
-    .toEqual([[fix, ...again], [], true]);
-  expect.soft(turn("clash-people", false, "change", [])).toEqual([[fix], [], true]);
-  expect.soft(turn("github-changes", false, "change", [])).toEqual([[], [], true]);
+    .toEqual([[fix], again[0], ["update-merge"], false]);
+  expect.soft(turn("clash-people", false, "change", [])).toEqual([[fix], undefined, [], false]);
+  expect.soft(turn("github-changes", false, "change", [])).toEqual([[], undefined, [], true]);
   const moved = offeredCard({
     ...handOffers("rebuild", "rebuild-merge", "drop"),
     now: { ...now, word: "main-moved" },
@@ -1596,7 +1604,7 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to 
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | : "held" → : undefined
-it("WSA-ASKSTAYS: Ask to change keeps its place on a change's card from its Draft to its merge, held where HQ takes nothing back and gone once merged; breaks: it leaves and comes back along the way, and Open slides under the pointer", () => {
+it("WSA-ASKSTAYS: Ask to change keeps its place on a change's card from its Draft to its merge, held where HQ takes nothing back, its place taken by Check again while a failure waits for the reader, and gone once merged; breaks: it leaves and comes back along the way, and Open slides under the pointer", () => {
   const ask = (word: string, side: "draft" | "change", ...ways: Parameters<typeof handOffers>) =>
     offeredCard({ ...handOffers(...ways), now: { ...now, word }, facts: { side } }).ask;
   expect({
@@ -1604,7 +1612,7 @@ it("WSA-ASKSTAYS: Ask to change keeps its place on a change's card from its Draf
     failed: ask("failed-people", "draft", "send-back", "accept", "drop"),
     mergeable: ask("mergeable", "change", "merge", "send-back", "drop"),
     waits: ask("waits-base", "change", "review"),
-  }).toEqual({ ready: "free", failed: "free", mergeable: "free", waits: "held" });
+  }).toEqual({ ready: "free", failed: undefined, mergeable: "free", waits: "held" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | for (const press of mends ? [] : order) { → for (const press of order) {
@@ -1750,8 +1758,7 @@ it("WSA-TWOSIDES: A card shows the running check and newer Draft's actual offers
       },
     },
   );
-  expect.soft(clashing.presses.map(({ label }) => label)).toContain("Accept");
-  expect.soft(clashing.presses.map(({ label }) => label)).not.toContain("Check again");
+  expect.soft(clashing.again).toBe("accept-draft: Accept");
   const reordered = offeredCard({ ...ready, seat: "accept-merge" }, build, wait);
   expect.soft(reordered.presses[0]?.act).toBe("accept-merge");
   const dimmed = offeredCard(

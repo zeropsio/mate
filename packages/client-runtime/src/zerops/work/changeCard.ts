@@ -178,6 +178,11 @@ export interface ChangeCardModel {
    * its place from the first request to the merge while it cannot be pressed.
    */
   readonly reply: "free" | "held" | undefined;
+  /**
+   * A failure its Mate no longer repairs: asking the Mate is the card's first press, and `again`, the
+   * press that tries it once more, stands where Ask to change stood, which would ask the Mate twice.
+   */
+  readonly repair?: { readonly again?: CardPress | undefined } | undefined;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
   readonly mayStop: boolean;
   /** Where its own code runs, from its first copy until it is live: once merged, its Mate's main (`mergedCardLinks`). */
@@ -427,6 +432,9 @@ function offeredCard(
           }),
         )
       : [];
+  // Two presses at most: the ask, and trying it once more; its other ways on are in its ···.
+  const repair = fixes.length > 0 ? { again: offers.shift() } : undefined;
+  if (repair) menu.unshift(...offers.splice(0));
   offers.unshift(...fixes);
   if (offers.length === 0 && seat === null) offers.push(...onward);
   else menu.push(...onward.filter(({ act }) => act !== "drop"));
@@ -522,8 +530,10 @@ function offeredCard(
         : undefined,
     // It keeps its place from the first request to the merge: held while a press runs, or while HQ
     // takes nothing back, so what stands after it never slides.
+    // Pressed, it keeps its place until the check it started takes the seat.
+    ...(repair && { repair }),
     reply:
-      asks && work.at !== "merged" && work.at !== "setup"
+      asks && !repair && work.at !== "merged" && work.at !== "setup"
         ? order.includes("send-back") && !pressing
           ? "free"
           : "held"
@@ -835,7 +845,8 @@ export function pathStopOf(stop: WorkStop): PathStop {
  */
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
-  return changeCard(process, reader).reply !== "free";
+  const { repair, reply } = changeCard(process, reader);
+  return reply !== "free" && repair === undefined;
 }
 
 /**
@@ -853,7 +864,9 @@ export function sheetPresses(
   const card = changeCard(process, reader, facts);
   const seated =
     process.crew?.run === undefined && card.press !== undefined && "offers" in card.press
-      ? (card.press.offers ?? []).map(({ act }) => act)
+      ? [...(card.press.offers ?? []), ...(card.repair?.again ? [card.repair.again] : [])].map(
+          ({ act }) => act,
+        )
       : [];
   const drawn = new Set<ProcessAct>([
     ...seated,
