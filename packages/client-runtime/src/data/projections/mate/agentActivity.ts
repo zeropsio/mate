@@ -44,12 +44,7 @@ import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import { mateAnswerWaitLine } from "../../../zerops/model/mateMessage.ts";
 import { matePose, type MatePoseFacts } from "../../../zerops/matePose.ts";
 import { statusLabel, statusPulses } from "../../../zerops/statusPresentation.ts";
-import {
-  limitOnRow,
-  projectMateLimit,
-  type MateLimit,
-  type MateLimitSource,
-} from "../mateLimit.ts";
+import { limitOnRow, projectMateLimit, type MateLimit } from "../mateLimit.ts";
 
 export interface ThreadStatusPill extends ThreadStatus {
   readonly label: string;

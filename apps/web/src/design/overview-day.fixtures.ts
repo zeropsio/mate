@@ -405,7 +405,7 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
   return [
     projectFixtureBaseline(
       `hq:${projectFixtureOrg}:hq-mates`,
-      rows.map(({ mate, attention, threadId, turnId, at }) => ({
+      rows.map(({ mate, attention, threadId, at }) => ({
         family: "hqMate" as const,
         id: mate.id,
         revision: { kind: "hq" as const, incarnation: "fixture", revision: 1 },

@@ -196,7 +196,7 @@ function liveMates(mates: ReadonlyArray<LiveMate>): ReadonlyArray<Commit> {
   return [
     projectFixtureBaseline(
       `hq:${projectFixtureOrg}:hq-mates`,
-      rows.map(({ mate, at, environmentId, threadId, turnId, attention }) => ({
+      rows.map(({ mate, at, environmentId, attention }) => ({
         family: "hqMate",
         id: mate.projectId,
         revision,

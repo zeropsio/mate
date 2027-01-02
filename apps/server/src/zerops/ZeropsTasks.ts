@@ -465,6 +465,16 @@ const isGiving = (
 };
 
 /**
+ * The number `run`'s giving is told to HQ by: its own, else, for a run from before HQ numbered its
+ * givings, the one kept of the frame that last spoke to it.
+ */
+const numberOf = (
+  run: { readonly principal: Principal },
+  entry: TaskEntry | undefined,
+): number | undefined =>
+  takeOf(run.principal) ?? (isGiving(run, entry, entry?.take) ? entry?.take : undefined);
+
+/**
  * The follow-ups the report answers for its giving: the refused ones, and once the task ended, each
  * heard before the conversation was read (`seq`).
  */
@@ -515,7 +525,7 @@ export const taskReportOf = (
   const base = {
     taskId,
     conversationId: view.conversationId,
-    ...takeNamed(run === undefined ? undefined : takeOf(run.principal)),
+    ...takeNamed(run === undefined ? undefined : numberOf(run, entry)),
   };
   const lastRun = isTasks(view.lastEnded, taskId) ? view.lastEnded.id : own?.runId;
   const left = entry?.undelivered?.run === lastRun ? entry?.undelivered : undefined;
@@ -1649,7 +1659,10 @@ export const make = Effect.gen(function* () {
         // Not a task this Mate took: nothing to steer.
         return Option.none<MateTaskReport>();
       }
-      const take = takeOf(run.principal);
+      const take = takeOf(run.principal) ?? number;
+      // A run with no number of its own goes on under this one.
+      if (takeOf(run.principal) === undefined && take !== undefined && entry?.take !== take)
+        yield* ledger.update(taskId, (kept) => ({ ...kept, take }));
       const known = entry?.messages?.some(
         (heard) => heard.id === message.id && heard.take === take,
       );
@@ -1784,7 +1797,7 @@ export const make = Effect.gen(function* () {
         if (requeued) return;
         return { taskId, take, state: "stopped" as const, detail: reason };
       }
-      const number = run === undefined ? undefined : takeOf(run.principal);
+      const number = run === undefined ? undefined : (takeOf(run.principal) ?? take);
       if (requeued) {
         if (held === undefined || run === undefined) return;
         const entry = yield* ledger.entry(taskId);

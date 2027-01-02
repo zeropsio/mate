@@ -19,7 +19,7 @@ import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connect
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
-import { ThreadId, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -278,11 +278,7 @@ export const mateRunningChatsAtom = Atom.family((projectId: string) =>
   Atom.make((get): ReadonlyArray<RunningMateChat> => {
     if (!get(mateAttentionAtom(projectId)).live) return [];
     const readings = new Map<string, RunningMateChat>();
-    const read = (
-      environmentId: EnvironmentId,
-      activity: ZeropsAgentActivity,
-      title: string | undefined,
-    ) => {
+    const read = (environmentId: EnvironmentId, activity: ZeropsAgentActivity, title?: string) => {
       if (runs(activity))
         readings.set(activity.threadId, {
           ref: { environmentId, threadId: activity.threadId },
@@ -299,7 +295,6 @@ export const mateRunningChatsAtom = Atom.family((projectId: string) =>
         read(
           relayed,
           rowAgentActivity(row, relayed, undefined, { nowMs: Date.now(), liveStepWords }),
-          row.subject ?? undefined,
         );
     }
     const environmentId = get(environmentOfProjectAtom(projectId));

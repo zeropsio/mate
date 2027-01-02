@@ -37,12 +37,7 @@ import {
 } from "../../engine/MateEngine.ts";
 import { rowStateOf } from "../../engine/read/conversationRow.ts";
 import { inertMateEngine } from "../../engine/testing/inertEngine.ts";
-import {
-  chatsSource,
-  engineAttentionReads,
-  engineChatOf,
-  type EngineChat,
-} from "../engineOverview.ts";
+import { chatsSource, engineAttentionReads, engineChatOf } from "../engineOverview.ts";
 import { makeMcpSetUp, tellMcpSetUp } from "../mcp/mcpSetUp.ts";
 import { TASKS_CONVERSATION_ID, taskConversationId } from "../ZeropsTasks.ts";
 import { mateAttentionOf } from "../zeropsAttentionValue.ts";
