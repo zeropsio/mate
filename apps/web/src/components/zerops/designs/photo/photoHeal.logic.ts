@@ -44,10 +44,16 @@ const TEXTURED_SAY = 0.2;
 const MISFIT = 0.35;
 /** How much more (of the light) the fitted shade may lift than the hue reading does. */
 const LIFT_MARGIN = 0.03;
+/** A place with more than this share of a colour its ring has nowhere holds a thing, not dust. */
+const STRANGE = 0.05;
+/** What a source loses for holding such colours itself: all of it, this many times over. */
+const STRANGE_COST = 40;
 /** The share of the place that must be smooth ground, off any edge, to fit one shade from it. */
 const READ_SHADE = 0.15;
 /** How far apart two hues (red and green shares of the light) may be to be the same stuff. */
 const HUE_SPREAD = 0.0004;
+/** And this far apart from everything round the place, a hue is of another thing. */
+const STRANGE_HUE = 4 * HUE_SPREAD;
 
 export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
   const n = w * h;
@@ -94,25 +100,36 @@ export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
         if (hole[y * w + x] && hole[(y + dy) * w + x + dx]) return false;
     return true;
   };
+  const strange = strangeTo(pixels, w, h, hole, { x0, y0, x1, y1 });
+  // How alike two stretches are in one reading (a colour, a gradient), as the mean square of their
+  // difference, with the source's own texture not held against it: a plain patch is no closer to
+  // rough ground than other rough ground is, and is further by all the texture it lacks.
+  const readings = [0, 1, 2, 3, 4].map((f) => {
+    const read =
+      f < 3
+        ? (i: number) => pixels[i * 4 + f]!
+        : f === 3
+          ? (i: number) => Math.SQRT2 * (lum[i + 1]! - lum[i - 1]!)
+          : (i: number) => Math.SQRT2 * (lum[i + w]! - lum[i - w]!);
+    return { read, varies: spreadOf(ring, 0, read) };
+  });
   const score = (dx: number, dy: number) => {
     let s = 0;
     const o = dy * w + dx;
-    for (const i of ring) {
-      const j = i + o;
-      for (let c = 0; c < 3; c++) {
-        const d = pixels[i * 4 + c]! - pixels[j * 4 + c]!;
-        s += d * d;
-      }
-      // Gradients: an edge must run the same way in the source.
-      const gx = lum[i + 1]! - lum[i - 1]! - (lum[j + 1]! - lum[j - 1]!);
-      const gy = lum[i + w]! - lum[i - w]! - (lum[j + w]! - lum[j - w]!);
-      s += 2 * (gx * gx + gy * gy);
+    for (const { read, varies } of readings) {
+      let apart = 0;
+      for (const i of ring) apart += (read(i) - read(i + o)) ** 2;
+      const there = spreadOf(ring, o, read);
+      s += apart / Math.max(1, ring.length) - there + Math.abs(varies - there);
     }
-    return s / Math.max(1, ring.length);
+    // Whatever stands there that is not of this ground would be brought along.
+    return s + STRANGE_COST * 255 * strange.share(dx, dy);
   };
   // A soft blemish (dust, a smudge, a shadow) leaves the texture under it: only its light is
   // put right, and nothing is brought in from elsewhere.
-  if (!source) {
+  // (Dust keeps the hue under it: a hue the ring has nowhere is a thing of its own, a barrel on
+  // snow, and needs the ground brought in.)
+  if (!source && strange.share(0, 0) <= STRANGE) {
     const soft = lightOnly(pixels, w, h, mask, hole, { x0, y0, x1, y1 });
     if (soft) return { pixels: soft, source: { dx: 0, dy: 0 } };
   }
@@ -206,6 +223,97 @@ export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
       }
   }
   return { pixels: out, source: pick };
+}
+
+/** How much a reading varies over the ring moved by `o` (its variance). */
+function spreadOf(ring: ReadonlyArray<number>, o: number, read: (i: number) => number): number {
+  let sum = 0,
+    square = 0;
+  for (const i of ring) {
+    const v = read(i + o);
+    sum += v;
+    square += v * v;
+  }
+  const n = Math.max(1, ring.length);
+  return square / n - (sum / n) ** 2;
+}
+
+/**
+ * Where the region holds a hue the place's ring has nowhere, read on a coarse grid (each cell its
+ * mean colour, so grain is not read as hue); and the share of such cells under the place, moved.
+ */
+function strangeTo(
+  pixels: Uint8Array,
+  w: number,
+  h: number,
+  hole: Uint8Array,
+  box: { x0: number; y0: number; x1: number; y1: number },
+): { readonly share: (dx: number, dy: number) => number } {
+  const side = Math.max(2, Math.round((Math.max(box.x1 - box.x0, box.y1 - box.y0) + 1) / 24));
+  const gw = Math.ceil(w / side),
+    gh = Math.ceil(h / side);
+  const hue = new Float32Array(gw * gh * 2),
+    inPlace = new Uint8Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++)
+    for (let gx = 0; gx < gw; gx++) {
+      let r = 1,
+        g = 1,
+        b = 1,
+        held = 0,
+        n = 0;
+      for (let y = gy * side; y < Math.min(h, (gy + 1) * side); y++)
+        for (let x = gx * side; x < Math.min(w, (gx + 1) * side); x++) {
+          const i = y * w + x;
+          r += pixels[i * 4]!;
+          g += pixels[i * 4 + 1]!;
+          b += pixels[i * 4 + 2]!;
+          held += hole[i]!;
+          n++;
+        }
+      const c = gy * gw + gx;
+      hue[c * 2] = r / (r + g + b);
+      hue[c * 2 + 1] = g / (r + g + b);
+      // Wholly in the place, partly, or not at all.
+      inPlace[c] = held === n ? 2 : held > 0 ? 1 : 0;
+    }
+  const ring: Array<number> = [],
+    place: Array<number> = [];
+  for (let gy = 0; gy < gh; gy++)
+    for (let gx = 0; gx < gw; gx++) {
+      const c = gy * gw + gx;
+      if (inPlace[c] === 2) place.push(c);
+      if (inPlace[c] !== 0) continue;
+      let near = false;
+      for (let dy = -2; dy <= 2 && !near; dy++)
+        for (let dx = -2; dx <= 2 && !near; dx++) {
+          const x = gx + dx,
+            y = gy + dy;
+          near = x >= 0 && y >= 0 && x < gw && y < gh && inPlace[y * gw + x] !== 0;
+        }
+      if (near) ring.push(c);
+    }
+  const strange = new Uint8Array(gw * gh);
+  for (let c = 0; c < gw * gh; c++)
+    strange[c] = ring.some(
+      (q) =>
+        (hue[c * 2]! - hue[q * 2]!) ** 2 + (hue[c * 2 + 1]! - hue[q * 2 + 1]!) ** 2 < STRANGE_HUE,
+    )
+      ? 0
+      : 1;
+  return {
+    share: (dx, dy) => {
+      if (ring.length === 0 || place.length === 0) return 0;
+      const gx = Math.round(dx / side),
+        gy = Math.round(dy / side);
+      let n = 0;
+      for (const c of place) {
+        const x = (c % gw) + gx,
+          y = ((c / gw) | 0) + gy;
+        if (x >= 0 && y >= 0 && x < gw && y < gh) n += strange[y * gw + x]!;
+      }
+      return n / place.length;
+    },
+  };
 }
 
 /**
