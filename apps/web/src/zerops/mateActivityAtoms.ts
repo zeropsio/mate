@@ -21,6 +21,7 @@ import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
+import type { EnvironmentShellState } from "@t3tools/client-runtime/state/shell";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { zeropsEnvironmentsAtom } from "../state/zerops";
@@ -42,18 +43,29 @@ const visitsAtom = Atom.make((get) => {
   return useUiStateStore.getState().threadLastVisitedAtById;
 });
 const visitOfThreadAtom = Atom.family((key: string) => Atom.make((get) => get(visitsAtom)[key]));
-/** A replacement socket keeps following its shells until it answers or fails. */
+/**
+ * Whether the page follows a Mate's own shells: once its socket answered, and through a replacement
+ * socket until that answers or fails. A new socket has only what this browser kept, which HQ's row
+ * may be newer than.
+ */
+export const followsShells = (
+  phase: EnvironmentConnectionPhase | undefined,
+  status: EnvironmentShellState["status"],
+  followed: boolean,
+): boolean =>
+  phase === "connected"
+    ? followed || status === "live"
+    : followed && (phase === "reconnecting" || phase === "connecting");
+
 const followsShell = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): boolean => {
-    const phase: EnvironmentConnectionPhase | undefined = get(zeropsEnvironmentsAtom).find(
-      (entry) => entry.environmentId === environmentId,
-    )?.connection.phase;
-    return (
-      phase === "connected" ||
-      phase === "reconnecting" ||
-      (phase === "connecting" && Option.getOrElse(get.self<boolean>(), () => false))
-    );
-  }),
+  Atom.make((get): boolean =>
+    followsShells(
+      get(zeropsEnvironmentsAtom).find((entry) => entry.environmentId === environmentId)?.connection
+        .phase,
+      get(environmentShell.stateValueAtom(environmentId)).status,
+      Option.getOrElse(get.self<boolean>(), () => false),
+    ),
+  ),
 );
 
 const environmentOfProjectAtom = Atom.family((projectId: string) =>

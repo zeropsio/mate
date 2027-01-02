@@ -6,7 +6,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { aheadShell } from "./aheadConversation";
-import { mateRunningChatsAtom } from "./mateActivityAtoms";
+import { followsShells, mateRunningChatsAtom } from "./mateActivityAtoms";
 
 const at = Date.parse("2027-01-02T09:00:00Z");
 const environmentId = EnvironmentId.make("mate-env");
@@ -82,4 +82,17 @@ it("CDS-AHEADROW: A Mate's own conversation opens under what it was asked before
   expect(shellOf("main", "main")).toEqual({ id: "main", title: "Add a login page" });
   expect(shellOf("main", "other")).toBeNull();
   expect(shellOf(null, "main")).toBeNull();
+});
+
+// witness: apps/web/src/zerops/mateActivityAtoms.ts | ? followed || status === "live" → ? true
+it("CDS-SHELLKEPT: A Mate's row says what HQ relays until the page's own socket to the Mate has answered, and keeps its own word through a replacement socket; breaks: a row whose run just ended says an older answer for a moment", () => {
+  expect([
+    followsShells("connected", "cached", false),
+    followsShells("connected", "synchronizing", false),
+    followsShells("connected", "live", false),
+    followsShells("reconnecting", "cached", false),
+    followsShells("reconnecting", "synchronizing", true),
+    followsShells("connected", "synchronizing", true),
+    followsShells("offline", "live", true),
+  ]).toEqual([false, false, true, false, true, true, false]);
 });
