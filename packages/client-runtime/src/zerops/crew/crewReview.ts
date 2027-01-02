@@ -122,9 +122,14 @@ export function crewPieceReview(
         const on = crewWaitsFor(review, snapshot.board.tasks, crewmates);
         return on === undefined ? at("next-turn") : at("waits", on.displayName);
       }
-      // Queued, or given for an earlier version of the piece: this one is not begun.
-      default:
-        return at("unbegun");
+      // Queued, or given for an earlier version of the piece: this one is not begun. One planned
+      // after another piece cannot begin before that is in, so it waits for who builds that.
+      default: {
+        const on = crewWaitsFor(review, snapshot.board.tasks, crewmates);
+        return on === undefined || on.handle === review.owner
+          ? at("unbegun")
+          : at("waits", on.displayName);
+      }
     }
   }
 }

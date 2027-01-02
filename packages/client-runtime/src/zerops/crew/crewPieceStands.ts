@@ -218,9 +218,18 @@ export const crewWordFrom = (
 ): CrewSnapshot["crewmates"][number] | undefined =>
   task.waitsForWord === true ? crewmates.find((mate) => mate.kind === "lead") : undefined;
 
+/** Whose move a piece is: who judges it once it is built, before that who builds it. */
+export const crewPieceWith = (
+  task: Pick<CrewTask, "owner" | "state" | "reviewing">,
+  crewmates: CrewSnapshot["crewmates"],
+): CrewSnapshot["crewmates"][number] | undefined => {
+  const judge = task.state === "review" ? task.reviewing?.[0] : undefined;
+  return crewmates.find((mate) => mate.handle === (judge ?? task.owner));
+};
+
 /**
- * Whom a begun piece whose crewmate has no turn waits for: who builds the piece it named, else its
- * lead's word; `undefined` for nobody. A review never waits for the piece it reviews.
+ * Whom a piece whose crewmate has no turn on it waits for: whose move the piece it comes after is,
+ * else its lead's word; `undefined` for nobody. A review never waits for the piece it reviews.
  */
 export const crewWaitsFor = (
   task: Pick<CrewTask, "dependsOn" | "reviews" | "waitsForWord">,
@@ -231,7 +240,5 @@ export const crewWaitsFor = (
     task.dependsOn.filter((id) => id !== task.reviews),
     new Map(tasks.map((each) => [each.id, each])),
   );
-  return after === undefined
-    ? crewWordFrom(task, crewmates)
-    : crewmates.find((mate) => mate.handle === after.owner);
+  return after === undefined ? crewWordFrom(task, crewmates) : crewPieceWith(after, crewmates);
 };

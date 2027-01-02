@@ -48,8 +48,8 @@ const said = (snapshot: CrewSnapshot, task = built) => {
   return answer === null ? null : [answer.now, answer.place];
 };
 
-// witness: packages/client-runtime/src/zerops/crew/crewReview.ts | case "asks-mate": → case "unknown":
-it("CA-REVIEWNOW: A built piece says its reviewer reviews it only while the reviewer is at that review; one that waits is said to wait and for whom, and one that has not begun it is said so; breaks: three pieces read as reviewed at once by a reviewer who waits for its Mate and works on none", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewReview.ts | return on === undefined || on.handle === review.owner → return on !== undefined || true
+it("CA-REVIEWNOW: A built piece says its reviewer reviews it only while the reviewer is at that review; one that waits is said to wait and for whom, one planned after another piece waits for who builds that, and one that has only not begun it is said so; breaks: three pieces read as reviewed at once by a reviewer who waits for its Mate and works on none, or a finished piece seems held up by an idle reviewer while another builder is what everybody waits for", () => {
   const held = { ...reviewer, openTaskId: review("started").id, heldForUpdate: true as const };
   expect({
     atIt: said(crew([built, review("building")])),
@@ -68,6 +68,20 @@ it("CA-REVIEWNOW: A built piece says its reviewer reviews it only while the revi
     word: said(crew([built, review("started", { dependsOn: [], waitsForWord: true })])),
     betweenTurns: said(crew([built, review("started")])),
     queued: said(crew([built, review("next")])),
+    queuedAfter: said(
+      crew([
+        built,
+        { ...built, id: "other", owner: frontend.handle, state: "working" },
+        review("next", { dependsOn: ["other"] }),
+      ]),
+    ),
+    afterItIsIn: said(
+      crew([
+        built,
+        { ...built, id: "other", owner: frontend.handle, state: "landed", standing: "in" },
+        review("next", { dependsOn: ["other"] }),
+      ]),
+    ),
     earlierVersion: said(crew([built, review("reviewed")])),
   }).toEqual({
     atIt: [true, "Erik reviews"],
@@ -80,6 +94,8 @@ it("CA-REVIEWNOW: A built piece says its reviewer reviews it only while the revi
     word: [false, "Erik waits for Lead"],
     betweenTurns: [false, "Waits for Erik"],
     queued: [false, "Waits for Erik"],
+    queuedAfter: [false, "Erik waits for Frontend"],
+    afterItIsIn: [false, "Waits for Erik"],
     earlierVersion: [false, "Waits for Erik"],
   });
 });

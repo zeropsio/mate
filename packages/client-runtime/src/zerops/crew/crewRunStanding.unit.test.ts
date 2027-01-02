@@ -454,10 +454,15 @@ it("CA-HELDWORDS: A started piece whose builder's next turn waits for its Mate's
   expect([place(true), place(false)]).toEqual(["Waits for Fen's update", "Started"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (after.owner === piece.task.owner) return null; → if (after.owner !== piece.task.owner) return null;
-it("CA-WAITSFORBUILDER: A piece held by another builder's piece names that builder, begun or not, until that one is in; one that comes after its own builder's piece names nobody; breaks: the crew's list says only that it started, or cuts off the other piece's title, and nobody can tell what holds it", () => {
-  const said = (state: CrewTask["state"], first: CrewTask["state"], owner = "nobody") => {
-    const on = task(11, first);
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | const judge = task.state === "review" ? task.reviewing?.[0] : undefined; → const judge = undefined;
+it("CA-WAITSFORBUILDER: A piece held by another piece names whose move that one is, begun or not, until it is in: who builds it, and once it is built who judges it; where that is its own crewmate it names nobody; breaks: the crew's list says only that it started, or that it waits for a builder who finished long ago, and nobody can tell what holds it", () => {
+  const said = (
+    state: CrewTask["state"],
+    first: CrewTask["state"],
+    owner = "nobody",
+    judge?: string,
+  ) => {
+    const on = task(11, first, judge === undefined ? {} : { reviewing: [judge] });
     const piece = task(12, state, { owner, dependsOn: [on.id] });
     const snapshot = crewSnapshotFixture({ ...crew([on, piece]), crewmates: [lead, builder] });
     const standing = crewRunStanding(detail(snapshot), run());
@@ -471,10 +476,14 @@ it("CA-WAITSFORBUILDER: A piece held by another builder's piece names that build
     said("working", "landed"),
     said("queued", "working"),
     said("queued", "working", builder.handle),
+    said("queued", "review", "nobody", lead.handle),
+    said("queued", "review", lead.handle, lead.handle),
   ]).toEqual([
     [waits, null],
     ["Started", null],
     ["Up next", waits],
+    ["Up next", null],
+    ["Up next", `Waits for ${lead.displayName}`],
     ["Up next", null],
   ]);
 });

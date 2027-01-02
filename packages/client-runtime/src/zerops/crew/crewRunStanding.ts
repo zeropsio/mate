@@ -29,6 +29,7 @@ import {
   crewPieceRead,
   crewPieceStands,
   crewRunWorkOf,
+  crewPieceWith,
   crewWordFrom,
 } from "./crewPieceStands.ts";
 import {
@@ -1522,10 +1523,10 @@ export function crewRunPieceWords(
     checks: checksRun(piece, snapshot, mateName, reading),
   };
 
-  /** Waits for whoever builds the piece it waits for; `null` where that is its own builder. */
-  function waitsForBuilder(after: CrewTask): string | null {
-    if (after.owner === piece.task.owner) return null;
-    const by = snapshot.crewmates.find((mate) => mate.handle === after.owner);
+  /** Waits for whose move the piece it comes after is; `null` where that is its own crewmate's. */
+  function waitsForPiece(after: CrewTask): string | null {
+    const by = crewPieceWith(after, snapshot.crewmates);
+    if ((by?.handle ?? after.owner) === piece.task.owner) return null;
     return CREW_PROCESS_WORDS.pieceWaits(by?.displayName ?? after.owner);
   }
 
@@ -1542,7 +1543,7 @@ export function crewRunPieceWords(
       return stopped || lead === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(lead.displayName);
     }
     // Only another piece holds it: whoever builds that one; else its lead's word.
-    if (piece.after !== undefined) return waitsForBuilder(piece.after);
+    if (piece.after !== undefined) return waitsForPiece(piece.after);
     const word = crewWordFrom(piece.task, snapshot.crewmates);
     return word === undefined ? null : CREW_PROCESS_WORDS.pieceWaits(word.displayName);
   }
@@ -1584,7 +1585,7 @@ export function crewRunPieceWords(
           )
         )
           return CREW_PROCESS_WORDS.pieceCopyWaits;
-        return piece.after === undefined ? null : waitsForBuilder(piece.after);
+        return piece.after === undefined ? null : waitsForPiece(piece.after);
       case "checking":
         return review?.words ?? null;
       case "builds":
