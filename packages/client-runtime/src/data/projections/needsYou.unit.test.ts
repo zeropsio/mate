@@ -1423,13 +1423,14 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts |       word: reading.now.label, →       word: title,
-it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itself says its card's word once the card is read, as while its Mate works on it, and says no motion where the card says a person's step; breaks: the menu says a change is checking in other words than its card, or while its card waits on someone", () => {
-  const motionOf = (answer: "mergeWaitsChecks" | "conflictReader" | "working") => {
+it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itself says its card's word once the card is read, as while its Mate is seen at it, and says no motion where its Mate is not at it or the card says a person's step; breaks: the menu says a change is checking in other words than its card, or while its card waits on someone", () => {
+  const motionOf = (answer: "mergeWaitsChecks" | "conflictReader" | "working", at?: string) => {
     const { store, registry } = account();
     const row = {
       ...navigationStandingLiteral(44, "Contact page", standingLiterals[answer]),
       repos: [{ repo: "shop", hasHead: true }],
       mateProjectId: projectId,
+      ...(at !== undefined && { mateWork: { at, seen: "2026-01-15T08:15:00.000Z" } }),
     };
     const placed = {
       key: "c:44",
@@ -1470,7 +1471,8 @@ it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itsel
   };
   expect(motionOf("mergeWaitsChecks")).toEqual({ busy: true, cards: true });
   expect(motionOf("conflictReader").busy).toBe(false);
-  expect(motionOf("working").busy).toBe(true);
+  expect(motionOf("working", "changing").busy).toBe(true);
+  expect(motionOf("working", "idle").busy).toBe(false);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |         change === null || letGo → change === null

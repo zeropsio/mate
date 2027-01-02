@@ -131,7 +131,7 @@ function observed(
  * HQ words every change of the project's own repository as setup. One that merges a design alone
  * holds no setup file, so its words speak of the design.
  */
-function designWords(says: Says, mate: string): Says {
+function designWords(says: Says, mate: string, atIt?: boolean): Says {
   const say = (label: string, line: string): Says => ({ ...says, label, line });
   switch (says.word) {
     case "judging":
@@ -146,7 +146,9 @@ function designWords(says: Says, mate: string): Says {
     case "refused-people":
       return say("Design needs review", "Design needs review.");
     case "refused-mate":
-      return say(`${mate} is fixing it`, `${mate} is fixing it.`);
+      return atIt === false
+        ? { ...say(`Waits for ${mate} to fix it`, `Waits for ${mate} to fix it.`), moving: false }
+        : say(`${mate} is fixing it`, `${mate} is fixing it.`);
     case "waits-setup":
       return say(says.label, "It merges by itself once the code it needs is merged.");
     case "merged":
@@ -198,14 +200,14 @@ function sideWords(
   given: Says,
   facts: Facts,
   input: ChangeAdditions,
-  context: ChangeContext,
+  context: ChangeContext & { readonly atIt: boolean | undefined },
   may: readonly ChangeOffer[],
   lead: boolean,
 ): Spoken {
   const { side, related, checks = [], by } = facts;
-  const { mate, reader, person, selectedVersion } = context;
+  const { mate, reader, person, selectedVersion, atIt } = context;
   const design = side === "setup" && context.design === true;
-  const says = design ? designWords(given, mate) : given;
+  const says = design ? designWords(given, mate, atIt) : given;
   // What HQ found wrong in the setup files says nothing of a design.
   const reason = design && facts.reason === "recipe_validation_invalid" ? undefined : facts.reason;
   const { word } = says;
@@ -226,6 +228,11 @@ function sideWords(
     const after = afters.find((one) => one && label.length + one.length + 2 <= LINE_HOLDS);
     return say(`${label}.${after ? ` ${after}` : ""}`, label);
   };
+  /** The Mate's repair, said as going on unless its work is known to stand: then it is waited for. */
+  const repairs = (doing: string, todo: string, ...afters: readonly (string | undefined)[]) =>
+    atIt === false
+      ? { ...so(`Waits for ${mate} to ${todo}`, ...afters), moving: false }
+      : so(`${mate} ${doing}`, ...afters);
   const looks = mover && !mine ? `${mover} looks at it.` : "";
   const observer = () => (looks ? say(looks) : says);
   const when = says.since && context.when?.(says.since);
@@ -279,7 +286,10 @@ function sideWords(
   // A reason HQ sends with a word is matched with it: an unknown pair keeps HQ's own answer.
   switch (reason ? `${word} ${reason}` : word) {
     case "making":
-      return so(`${mate} is making it`);
+      // HQ says this word until the Mate hands the Draft over, whether or not it is at it.
+      return atIt
+        ? so(`${mate} is making it`)
+        : { ...so(`${mate} hasn’t finished it yet`), moving: false };
     case "pushed-to":
       return actor
         ? say(
@@ -302,8 +312,9 @@ function sideWords(
     case "accept-undone":
       return so(`Changed after ${actor && actor !== "you" ? `${actor}’s ` : ""}Accept`);
     case "clash-mate":
-      return so(
-        `${mate} is fixing a clash`,
+      return repairs(
+        "is fixing a clash",
+        "fix a clash",
         draft ? "Accept comes after that." : "Then it’s checked again.",
       );
     case "clash-asks":
@@ -336,7 +347,7 @@ function sideWords(
       return selected && selected.active !== false ? selected.says : says;
     case "failed-mate":
     case "recheck-failed-mate":
-      return so(`${mate} is fixing it`, selected?.cause && `${selected.cause}.`);
+      return repairs("is fixing it", "fix it", selected?.cause && `${selected.cause}.`);
     case "failed-people":
     case "recheck-failed-people":
       return so(selected?.cause ?? says.label, looks);
@@ -379,8 +390,9 @@ function sideWords(
     case "github-checks":
       return failing ? say(`Waits for ${failing} on GitHub.`, `waits for ${failing}`) : says;
     case "github-checks-mate":
-      return so(
-        `${mate} is fixing it`,
+      return repairs(
+        "is fixing it",
+        "fix it",
         ...(context.continuingMerge
           ? [
               failing && failing !== "a check"
@@ -391,8 +403,9 @@ function sideWords(
           : [failing && `${failed}.`]),
       );
     case "github-optional-mate":
-      return so(
-        `${mate} is fixing it`,
+      return repairs(
+        "is fixing it",
+        "fix it",
         ...(failing ? [`${failed}. It isn’t required.`, "GitHub doesn’t require it."] : []),
       );
     case "github-checks-people":
@@ -402,7 +415,7 @@ function sideWords(
     case "github-refused":
       return context.canCheckRepository ? say("Fix it on GitHub.") : says;
     case "github-ahead-mate":
-      return so(`${mate} takes in a push`, "It came from GitHub.");
+      return repairs("takes in a push", "take in a push", "It came from GitHub.");
     case "github-ahead-people":
       return mine ? say(`${mate} isn’t there to take in a push on GitHub.`) : observer();
     case "github-wrong-base":
@@ -455,7 +468,7 @@ function sideWords(
     case "dropped-part":
       return landed ? say(`${landed} merged before the drop. The rest is kept.`) : says;
     case "refused-mate recipe_validation_invalid":
-      return so(`${mate} is fixing it`, "The setup files are invalid.");
+      return repairs("is fixing it", "fix it", "The setup files are invalid.");
     case "refused-people recipe_validation_invalid":
       return so("The setup files are invalid", looks);
     case "setup-mergeable":
@@ -502,13 +515,19 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
               }
             : undefined));
   const work = observation(mateWork, context);
+  // An old report of its work is no word of what it does now.
+  const atIt = context.offline ? false : work && work.at === "changing";
+  const making = facts.side === "draft" && now.word === "making";
   const ready = facts.side === "draft" && now.word === "ready";
   const clash = facts.side === "change" && (now.word === "clash-mate" || now.word === "clash-asks");
   const accepts = ({ act }: ChangeOffer) =>
     act === "accept" || act === "accept-merge" || act === "force-merge";
   const canAccept = said.may.some((item) => item.act === "accept" && "basis" in item);
   const report =
-    work && !facts.reason && (!next?.why || knownWhy.has(next.why)) && (ready || clash)
+    work &&
+    !facts.reason &&
+    (!next?.why || knownWhy.has(next.why)) &&
+    (ready || clash || (making && work.at !== "changing"))
       ? observed(now, work, context, clash, canAccept)
       : undefined;
   // The Mate's work holds every offered Accept, whichever side leads.
@@ -518,14 +537,18 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
       ? { act: item.act, not: "mate-works", line: hold.line }
       : item,
   );
-  const spoken: Spoken = report ?? sideWords(now, facts, input, context, may, true);
+  const told = { ...context, atIt };
+  // What keeps the Mate from a Draft it has not handed over leaves the Draft's own word and rests.
+  const spoken: Spoken = report
+    ? { ...report, ...(making && { word: now.word, moving: false }) }
+    : sideWords(now, facts, input, told, may, true);
   return {
     ...said,
     ...("next" in input && { next }),
     may,
     now: spoken,
     ...(beside &&
-      besideFacts && { beside: sideWords(beside, besideFacts, input, context, may, false) }),
+      besideFacts && { beside: sideWords(beside, besideFacts, input, told, may, false) }),
   };
 }
 

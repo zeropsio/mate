@@ -91,3 +91,36 @@ it("WSA-ACCEPTHOLD: An observed active Mate dims every Accept route with its rea
     said.may[3],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts | : { ...so(`${mate} hasn’t finished it yet`), moving: false }; → : so(`${mate} is making it`);
+it("WSA-ATWORK: A sentence says a Mate works on a change only while it is known to; breaks: a Draft left unfinished overnight says its Mate is making it", () => {
+  const says = (word: string, side: "draft" | "change", at?: string, offline = false) => {
+    const reading = wordsOfChange(
+      {
+        said: { ...said, now: { ...now, word, moving: true }, facts: { side }, may: [] },
+        ...(at && { mateWork: { at, seen } }),
+      },
+      { ...context, offline, time: () => "14:05" },
+    );
+    return [reading?.now.line, reading?.now.moving, reading?.now.word === word];
+  };
+  const unfinished = ["Mate hasn’t finished it yet.", false, true];
+  expect(says("making", "draft", "changing")).toEqual(["Mate is making it.", true, true]);
+  expect(says("making", "draft")).toEqual(unfinished);
+  expect(says("making", "draft", "idle")).toEqual(unfinished);
+  expect(says("making", "draft", "changing", true)).toEqual(unfinished);
+  expect(says("making", "draft", "holds")).toEqual([
+    "Waits for Mate. It is on other work here.",
+    false,
+    true,
+  ]);
+  for (const [word, doing, waits] of [
+    ["failed-mate", "Mate is fixing it.", "Waits for Mate to fix it."],
+    ["github-ahead-mate", "Mate takes in a push.", "Waits for Mate to take in a push."],
+  ] as const) {
+    expect(says(word, "change", "changing")[0]).toContain(doing);
+    expect(says(word, "change")[0]).toContain(doing);
+    expect(says(word, "change", "idle")[0]).toContain(waits);
+    expect(says(word, "change", "idle")[1]).toBe(false);
+  }
+});

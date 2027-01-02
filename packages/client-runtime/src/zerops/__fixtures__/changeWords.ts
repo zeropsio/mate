@@ -80,7 +80,7 @@ export const examples: readonly Example[] = [
     acts: ["merge"],
     expected: "It doesn’t merge by itself.",
   },
-  { word: "making", facts: draft, label: true, expected: "Mate is making it" },
+  { word: "making", facts: draft, label: true, expected: "Mate hasn’t finished it yet" },
   {
     word: "pushed-to",
     facts: { ...draft, by: "b" },

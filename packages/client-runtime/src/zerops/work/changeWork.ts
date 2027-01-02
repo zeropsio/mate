@@ -204,8 +204,8 @@ export function changeWorkProcess(
     ? offeredHold(reading, step, people.holder, presses, change.standing, change.repos, check)
     : undefined;
   const word = reading?.now.word;
-  // A Draft not handed over yet: its Work stands open, running only where a turn is known to be at it.
-  const unfinished = word === "making" && local.atWork !== "changing";
+  // A Draft not handed over yet: its Work stands open, running only while its Mate is known to be at it.
+  const unfinished = word === "making" && reading?.now.moving !== true;
   const changing =
     word === "making" ||
     (reading?.may.some((item) => "not" in item && item.not === "mate-works") ?? false);
