@@ -312,8 +312,7 @@ it("CDS-BACKWAITS: A Send back behind another act's unanswered press was not sen
     kind: "send-back-draft",
     orgId: "org",
     link,
-    expectedHeads: {},
-    expectedText: "text",
+    basis: "1.text",
   } as const;
   await turn();
   expect((await page.ops.press(next)).progress.stage).toBe("unsent");
@@ -411,8 +410,7 @@ it("CDS-BACKELSEWHERE: A Send back waits behind one another window sent, whose v
     kind: "send-back-draft",
     orgId: "org",
     link,
-    expectedHeads: { code: "new" },
-    expectedText: "text",
+    basis: "1.new",
   } as const;
   await turn();
   const first = page.ops.press(back).then(({ progress }) => progress.stage);
@@ -501,8 +499,7 @@ it("CDS-NOTESAVED: A Send back with a note is saved as one that had words, witho
     kind: "send-back-draft",
     orgId: "org",
     link,
-    expectedHeads: {},
-    expectedText: "text",
+    basis: "1.text",
     note: "private words",
   });
   await turn();

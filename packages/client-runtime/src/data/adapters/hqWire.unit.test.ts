@@ -755,7 +755,7 @@ it("AD-SETTLEOLD: A missing settlement route gives no outcome", async () => {
   ).toMatchObject({ status: 404 });
 });
 
-// witness: packages/client-runtime/src/zerops/hq/request.ts | headers.set("X-HQ-Wire", String(wire)); → headers.append("X-HQ-Wire", String(wire));
+// witness: packages/client-runtime/src/zerops/hq/request.ts | headers.set("X-HQ-Wire", String(HQ_WIRE_NUMBER)); → headers.append("X-HQ-Wire", String(HQ_WIRE_NUMBER));
 it("AD-HQWIRE: Each ordinary HQ request says this build's number once across renewal, retry and upload", async () => {
   const asks: RequestInit[] = [];
   const api = makeHqApi({

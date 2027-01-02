@@ -35,7 +35,6 @@ import {
 import * as Schema from "effect/Schema";
 import * as Equal from "effect/Equal";
 import { DeepMutable } from "effect/Types";
-import { ChangeHeads } from "@t3tools/shared/hqChanges";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { selectionWithoutEffort } from "@t3tools/shared/zeropsEffort";
 import { useEffect, useEffectEvent, useMemo, useRef } from "react";
@@ -336,15 +335,12 @@ const persistedContentFields = {
  * HQ's Send back of the revision a person asked to change, sent once their message is out
  * (`landAim`). Kept as what to send, so it is still sent where the page was reloaded meanwhile.
  */
-const sendBackTarget = {
+const ChangeSendBack = Schema.Struct({
   kind: Schema.Literal("send-back-draft"),
   orgId: Schema.String,
   link: Schema.Struct({ appId: Schema.String, number: Schema.Number }),
-};
-const ChangeSendBack = Schema.Union([
-  Schema.Struct({ ...sendBackTarget, basis: Schema.NonEmptyString }),
-  Schema.Struct({ ...sendBackTarget, expectedHeads: ChangeHeads, expectedText: Schema.String }),
-]);
+  basis: Schema.NonEmptyString,
+});
 export type ChangeSendBack = typeof ChangeSendBack.Type;
 
 const PersistedPendingSend = Schema.Struct({
@@ -354,7 +350,15 @@ const PersistedPendingSend = Schema.Struct({
   sendsBack: Schema.optionalKey(ChangeSendBack),
   messageKey: Schema.optionalKey(Schema.String),
 });
+type PersistedPendingSend = typeof PersistedPendingSend.Type;
 const isPersistedPendingSend = Schema.is(PersistedPendingSend);
+const isChangeSendBack = Schema.is(ChangeSendBack);
+
+/** A saved message keeps its words and pictures where its Send back is one HQ no longer takes. */
+function withoutOldSendBack(send: PersistedPendingSend): PersistedPendingSend {
+  const { sendsBack, ...rest } = send;
+  return sendsBack === undefined || isChangeSendBack(sendsBack) ? send : rest;
+}
 
 const PersistedComposerThreadDraftState = Schema.Struct({
   ...persistedContentFields,
@@ -1697,7 +1701,7 @@ function normalizePersistedDrafts(
     }
     const draftCandidate = draftValue as PersistedComposerThreadDraftState;
     const pendingSends = Array.isArray(draftCandidate.pendingSends)
-      ? draftCandidate.pendingSends.filter(isPersistedPendingSend)
+      ? draftCandidate.pendingSends.map(withoutOldSendBack).filter(isPersistedPendingSend)
       : [];
     const promptCandidate = typeof draftCandidate.prompt === "string" ? draftCandidate.prompt : "";
     const attachments = Array.isArray(draftCandidate.attachments)

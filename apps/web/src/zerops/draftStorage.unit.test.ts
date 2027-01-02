@@ -599,17 +599,11 @@ const sendsBack: ChangeSendBack = {
   kind: "send-back-draft",
   orgId: "org-1",
   link: { appId: "app-1", number: 7 },
-  expectedHeads: { web: "a".repeat(40) },
-  expectedText: "text-1",
+  basis: "1.basis",
 };
 
 /** Where a message aimed at a Draft stands after its page was reloaded and its Mate answered. */
-async function reloadedAimed(
-  state: string,
-  typedSince: string,
-  end: "taken" | "refused",
-  saved: ChangeSendBack = sendsBack,
-) {
+async function reloadedAimed(state: string, typedSince: string, end: "taken" | "refused") {
   let row: unknown;
   const conversation = thread(`aim-reload-${state}`);
   const kept: Array<string | null> = [];
@@ -620,7 +614,7 @@ async function reloadedAimed(
       ...{ nonPersistedImageIds: [], terminalContexts: [], reviewComments: [] },
     };
     const messageId = MessageId.make(`sent-${state}`);
-    drafts.clearComposerContent(conversation, { messageId, content, about, sendsBack: saved });
+    drafts.clearComposerContent(conversation, { messageId, content, about, sendsBack });
     if (typedSince.length > 0) drafts.setPrompt(conversation, typedSince);
     await closeAccountLifetime();
     kept.push(stored(conversation));
@@ -649,11 +643,26 @@ const nothing = { told: [], aim: null, aimSendsBack: null, waits: [] };
 // witness: apps/web/src/components/chat/savedSendRecovery.ts |     landAim(threadRef, { ...send, savedSend: send.messageId }, sendBack); →
 it("CDS-AIMRELOAD: A message aimed at a Draft whose page was reloaded before its answer sends the Draft back once its Mate has it; breaks: Ask to change reaches the Mate and HQ is never told", async () => {
   expect(await reloadedAimed("taken", "", "taken")).toEqual({ ...nothing, told: [sendsBack] });
-  const { kind, orgId, link } = sendsBack;
-  const offered = { kind, orgId, link, basis: "original" };
-  expect(await reloadedAimed("edited", "New draft", "taken", offered)).toEqual({
+  expect(await reloadedAimed("edited", "New draft", "taken")).toEqual({
     ...nothing,
-    told: [offered],
+    told: [sendsBack],
+  });
+});
+
+// witness: apps/web/src/composerDraftStore.ts | draftCandidate.pendingSends.map(withoutOldSendBack).filter( → draftCandidate.pendingSends.filter(
+it("CDS-OLDBACK: A message saved with a Send back from before offers had a basis keeps its words and asks HQ nothing; breaks: the person's unsent words are gone after the reload", async () => {
+  const conversation = thread("old-send-back");
+  const { basis: _, ...target } = sendsBack;
+  const old = { ...target, expectedHeads: { web: "a".repeat(40) }, expectedText: "text-1" };
+  const message = { messageId: "old", prompt: "Fix the worker", attachments: [], about };
+  const raw = JSON.stringify({
+    ...{ prompt: "", attachments: [] },
+    pendingSends: [{ ...message, sendsBack: old }],
+  });
+  await withStoredDrafts(version, [[conversation, raw]], async () => {
+    const draft = useComposerDraftStore.getState().getComposerDraft(conversation);
+    expect(draft?.pendingSends).toMatchObject([{ content: { prompt: "Fix the worker" }, about }]);
+    expect(draft?.pendingSends?.[0]?.sendsBack).toBeUndefined();
   });
 });
 

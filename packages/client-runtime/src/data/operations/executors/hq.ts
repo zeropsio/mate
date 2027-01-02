@@ -375,19 +375,15 @@ function changePress(
     );
   const committedOnly = (call: () => Promise<Partial<HqWriteCommit> | void>) =>
     Effect.map(write(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
-  if (intent.kind === "send-back-draft") {
-    return result(() =>
-      api.sendBack(link, {
-        requestId,
-        ...("basis" in intent
-          ? { basis: intent.basis }
-          : { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }),
-        ...(intent.note === undefined ? {} : { note: intent.note }),
-      }),
-    );
-  }
   const request = { requestId, basis: intent.basis };
   switch (intent.kind) {
+    case "send-back-draft":
+      return result(() =>
+        api.sendBack(link, {
+          ...request,
+          ...(intent.note === undefined ? {} : { note: intent.note }),
+        }),
+      );
     case "accept-revision":
       return result(() => api.acceptRevision(link, { ...request, wish: intent.wish }));
     case "stop-automatic-merge":

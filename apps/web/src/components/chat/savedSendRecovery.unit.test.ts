@@ -321,8 +321,7 @@ const sendsBack: ChangeSendBack = {
   kind: "send-back-draft",
   orgId: "org-1",
   link: { appId: "app-1", number: 7 },
-  expectedHeads: { web: "a".repeat(40) },
-  expectedText: "text-1",
+  basis: "1.basis",
 };
 
 /** What HQ is told, in order. */

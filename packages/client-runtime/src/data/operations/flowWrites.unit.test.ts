@@ -500,14 +500,7 @@ function declareProtocol(store: AccountStore, protocol: number) {
 
 function changeOperations(
   store: AccountStore,
-  respond: (
-    request: {
-      method?: string;
-      path: string;
-      body: unknown;
-    },
-    wire: string | null,
-  ) => Response,
+  respond: (request: { method?: string; path: string; body: unknown }) => Response,
   protocol: number | null = 2,
   onPress?: (press: SavedPress, event: PressEvent) => void,
 ) {
@@ -526,14 +519,11 @@ function changeOperations(
       const path = new URL(url).pathname;
       if (path === "/api/door") return Response.json({ session: "session", expiresAt });
       const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-      return respond(
-        {
-          path,
-          body,
-          ...(init?.method === undefined ? {} : { method: init.method }),
-        },
-        new Headers(init?.headers).get("X-HQ-Wire"),
-      );
+      return respond({
+        path,
+        body,
+        ...(init?.method === undefined ? {} : { method: init.method }),
+      });
     },
   });
   let requests = 0;
@@ -2077,7 +2067,7 @@ it.effect("OP-OFFERBODY: Each new write sends the captured offer and only its ch
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ? { basis: intent.basis } → ? { basis: requestId }
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const request = { requestId, basis: intent.basis }; → const request = { requestId, basis: requestId };
 it.effect(
   "OP-SAVEDBACK: A delayed Send back preserves message, identity and original subject through recovery.",
   () =>
@@ -2092,33 +2082,16 @@ it.effect(
       if (!action || !("write" in action)) return;
       if (action.write.kind !== "send-back-draft") throw new Error("Missing Send back");
       const bodies: unknown[] = [];
-      const wires: unknown[] = [];
-      const ops = changeOperations(
-        makeAccountStore(AtomRegistry.make()),
-        ({ path, body }, wire) => {
-          if (path === "/api/presses/settle") return Response.json({ became: "done" });
-          wires.push(wire);
-          bodies.push(body);
-          throw new Error("Lost answer");
-        },
-      );
+      const ops = changeOperations(makeAccountStore(AtomRegistry.make()), ({ path, body }) => {
+        if (path === "/api/presses/settle") return Response.json({ became: "done" });
+        bodies.push(body);
+        throw new Error("Lost answer");
+      });
       const requestId = yield* afterResends(
         ops.submit({ ...action.write, orgId: ORG, note: "Check the worker." }),
       );
       expect(bodies).toEqual(
         Array(5).fill({ requestId, basis: "send-back", note: "Check the worker." }),
       );
-      const pins = { expectedText: "Originally saved", expectedHeads: { web: HEAD } };
-      const legacy = changeOperations(makeAccountStore(AtomRegistry.make()), ({ body }, wire) => {
-        wires.push(wire);
-        bodies.push(body);
-        return Response.json({});
-      });
-      const saved = yield* afterResends(
-        legacy.submit({ kind: "send-back-draft", orgId: ORG, link: CHANGE_LINK, ...pins }),
-      );
-      expect(bodies.at(-1)).toEqual({ requestId: saved, ...pins });
-      // HQ takes pins only under the number they were written for.
-      expect(wires).toEqual([...Array(5).fill("20"), "17"]);
     }),
 );

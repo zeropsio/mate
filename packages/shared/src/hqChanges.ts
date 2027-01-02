@@ -1886,12 +1886,6 @@ export type HqChangeComment = typeof HqChangeComment.Type;
 export const CommentListResponse = Schema.Struct({ comments: Schema.Array(HqChangeComment) });
 export type CommentListResponse = typeof CommentListResponse.Type;
 
-/** A Draft revision as the person reviewed it: its `heads` and description `text`. */
-export interface ChangeRevisionPin {
-  readonly expectedHeads: ChangeHeads;
-  readonly expectedText: string;
-}
-
 export type AcceptChangeWish = "change" | "merge" | "force";
 export type ChangeBasis = { readonly basis: string };
 export type ChangeAccept = ChangeBasis & { readonly wish: AcceptChangeWish };
@@ -1899,7 +1893,7 @@ export type ChangeRebuild = ChangeBasis & { readonly wish?: "merge" };
 export type ChangeStop = ChangeBasis & { readonly buildId: string };
 export type ChangeAsk = ChangeBasis & { readonly userIds: ReadonlyArray<string> };
 export type ChangeDrop = ChangeBasis & { readonly endTask: boolean };
-export type SendBackNote = { readonly note?: string } & (ChangeBasis | ChangeRevisionPin);
+export type SendBackNote = ChangeBasis & { readonly note?: string };
 export type ChangePressRequest<Body = ChangeBasis> = Body & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({

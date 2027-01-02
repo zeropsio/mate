@@ -2,7 +2,6 @@ import type { MediaProvider } from "@t3tools/contracts";
 import { HqMadeUsage } from "@t3tools/shared/hqMade";
 import type { HqMediaKeyChange, HqMediaKeyRequest } from "@t3tools/shared/hqMediaKeys";
 import { hqRequest } from "./request.ts";
-import { HQ_PINS_NUMBER } from "@t3tools/shared/hqWire";
 import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
 import {
   BROWSER_SIGNED_OUT,
@@ -2141,7 +2140,6 @@ async function send(
   url: string,
   init: RequestInit,
   write = false,
-  wire?: number,
 ): Promise<HqAnswer> {
   const signal = init.signal ?? AbortSignal.timeout(write ? WRITE_TIMEOUT_MS : CALL_TIMEOUT_MS);
   const headers = new Headers(init.headers);
@@ -2152,15 +2150,12 @@ async function send(
   try {
     response = await fetch(
       url,
-      hqRequest(
-        {
-          ...init,
-          signal,
-          headers,
-          ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
-        },
-        wire,
-      ),
+      hqRequest({
+        ...init,
+        signal,
+        headers,
+        ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
+      }),
     );
   } catch (cause) {
     throw lostAnswer(write, cause);
@@ -2783,7 +2778,6 @@ export function makeHqApi(input: {
     write = false,
     browse = false,
     sessionPolicy: "normal" | "no-retry" | "existing-once" | "browser" = "normal",
-    wire?: number,
   ): Promise<HqAnswer> => {
     let renewed = false;
     for (;;) {
@@ -2809,13 +2803,7 @@ export function makeHqApi(input: {
         const headers = new Headers(init.headers);
         for (const [key, value] of Object.entries(auth)) headers.set(key, value);
         if ((write || browse) && input.isCurrent?.() === false) throw hqAccountChanged();
-        const response = await send(
-          input.fetch,
-          `${origin}${path}`,
-          { ...init, headers },
-          write,
-          wire,
-        );
+        const response = await send(input.fetch, `${origin}${path}`, { ...init, headers }, write);
         if (sessionPolicy !== "existing-once") accepted(held, token);
         else unproven.delete(held);
         return response;
@@ -2870,7 +2858,6 @@ export function makeHqApi(input: {
       true,
       false,
       "no-retry",
-      "expectedHeads" in request ? HQ_PINS_NUMBER : undefined,
     );
     // A success status without a readable receipt leaves the press's outcome unknown.
     return readReceipt(response).catch(() => {
