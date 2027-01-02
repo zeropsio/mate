@@ -205,7 +205,7 @@ it("MN-HOLDS-CHANGES: A repository's page says its open changes wait for GitHub 
 });
 
 // witness: packages/client-runtime/src/zerops/repoState.ts | state.fix === "replace-token" && state.tone !== "quiet" → state.fix === "replace-token"
-it("MN595: A repository reads GitHub disconnected where its token was refused or expired, never while the token still works and only expires soon; breaks: a connection that still pushes says it is disconnected", () => {
+it("MN-EXPIRESQUIET: A repository reads GitHub disconnected where its token was refused or expired, never while the token still works and only expires soon; breaks: a connection that still pushes says it is disconnected", () => {
   const now = Date.parse("2026-12-30T12:00:00Z");
   const says = (more: Partial<typeof token | { expiresAt: string; invalidSince: string }>) =>
     githubDisconnected(

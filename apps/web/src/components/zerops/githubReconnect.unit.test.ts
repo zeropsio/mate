@@ -317,7 +317,7 @@ function tokenStep() {
 }
 
 // witness: apps/web/src/components/zerops/github/GithubConnectPicker.tsx | const candidate = token; → const candidate = token; setToken("");
-it("MN593: A token GitHub refuses at a first connect stays typed beside the reason; breaks: its person types it again", async () => {
+it("MN-CONNECTTYPED: A token GitHub refuses at a first connect stays typed beside the reason; breaks: its person types it again", async () => {
   const step = tokenStep();
   step.address("https://gitlab.com/acme/weather");
   step.secret("typed");
@@ -329,7 +329,7 @@ it("MN593: A token GitHub refuses at a first connect stays typed beside the reas
 });
 
 // witness: apps/web/src/components/zerops/github/GithubTokenFields.tsx | return host === draft.host ? { ...draft, url } : → return true ? { ...draft, url } :
-it("MN596: A typed token belongs to the host it was typed for, so another host in the address empties it and nothing is sent until one is typed again; breaks: GitHub's token goes to another host", async () => {
+it("MN-TOKENHOST: A typed token belongs to the host it was typed for, so another host in the address empties it and nothing is sent until one is typed again; breaks: GitHub's token goes to another host", async () => {
   const github = "https://github.com/acme/weather";
   const elsewhere = "https://git.example.com/acme/weather";
   const step = tokenStep();
