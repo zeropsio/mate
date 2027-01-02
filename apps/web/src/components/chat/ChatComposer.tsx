@@ -1163,7 +1163,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
   // stay in the one editor, so they carry between modes.
   const [chosenMode, setComposerMode] = useState<ComposerMode>("chat");
-  const [taskTitle, setTaskTitle] = useState("");
+  const [taskTitle, setTaskTitleState] = useState("");
+  // The title as it stands now, for a put answered after it was changed.
+  const taskTitleRef = useRef("");
+  const setTaskTitle = useCallback((title: string) => {
+    taskTitleRef.current = title;
+    setTaskTitleState(title);
+  }, []);
   const isComposerCollapsedMobile = composerFolded({
     phone: isMobileViewport,
     heldOpen: forceExpandedOnMobile,
@@ -1411,7 +1417,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setTaskRefusal(null);
       setMadeBefore(null);
     },
-    [taskTitle],
+    [setTaskTitle, taskTitle],
   );
   // A manual task's put: its title and the text as the brief, with the text's pictures, from this
   // conversation, and no Mate turn. Put, the composer is empty and back in Chat; its trace card
@@ -1457,7 +1463,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       return;
     }
-    if (!draftStands({ prompt: draft, images }, getComposerDraft(composerDraftTarget))) {
+    const current = getComposerDraft(composerDraftTarget);
+    if (
+      !draftStands(
+        { title: taskTitle, prompt: draft, images },
+        current && { title: taskTitleRef.current, prompt: current.prompt, images: current.images },
+      )
+    ) {
       setTaskRefusal(
         "The task is on the Board without what you changed since. Put on board makes another one.",
       );

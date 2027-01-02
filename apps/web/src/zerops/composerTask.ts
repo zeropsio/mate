@@ -73,6 +73,7 @@ export function cardAfterPut(card: string, answer: HqTaskPut | null, makeCard: (
 }
 
 interface TaskContent {
+  readonly title: string;
   readonly prompt: string;
   readonly images: ReadonlyArray<{ readonly id: string }>;
 }
@@ -80,7 +81,8 @@ interface TaskContent {
 /** Whether the composer still holds what was sent: words changed while HQ answered are not on the Board. */
 export function draftStands(sent: TaskContent, current: TaskContent | null) {
   return (
-    current?.prompt === sent.prompt &&
+    current?.title === sent.title &&
+    current.prompt === sent.prompt &&
     current.images.length === sent.images.length &&
     sent.images.every((image, index) => image === current.images[index])
   );
