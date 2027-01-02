@@ -1,4 +1,4 @@
-import { hqOffer } from "@t3tools/shared/hqOffers";
+import { hqOffer, type HqDecision } from "@t3tools/shared/hqOffers";
 import type { HqProjectMay } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
@@ -13,7 +13,7 @@ import { hqOfferWords } from "../../zerops/hq/refusals.ts";
 import { readsOfState } from "../store.ts";
 import { appLinks } from "./hqArtifacts.ts";
 import { hqNavigation } from "./hqNavigation.ts";
-import { placementRights } from "./hqRights.ts";
+import { applicationRights, placementRights } from "./hqRights.ts";
 import {
   organizationOffer,
   organizationOfferStates,
@@ -121,7 +121,7 @@ it("PJ-RIGHT-WIRE: An organization whose list this build can't read keeps its re
   expect(newProjectOfOrganization.derive(unsaid, ORG)).toEqual({ kind: "unread" });
 });
 
-// witness: packages/client-runtime/src/data/projections/hqArtifacts.ts | if (may !== undefined) return rightDecision(may, "push_repo")?.allow; →
+// witness: packages/client-runtime/src/data/projections/hqArtifacts.ts | structure.may), "push_repo")?.allow; → structure.may), "add_mate")?.allow;
 it("PJ-RIGHT-MAKER: Who may write a project's links is HQ's push right, never the web's guess from who made it; breaks: a person HQ refuses is offered a link they cannot save", () => {
   const writes = (app: HqProjectMay) => appLinks.derive(reads({ org: [], app }), appKey).writes;
   expect(writes(yes("push_repo"))).toBe(true);
@@ -144,7 +144,7 @@ it("PJ-RIGHT-COMMON: A refusal HQ says once for the organization stands for ever
     expect(pressRight(press({ org: list, app: [] }, "add_mate"))).toBe("unknown");
 });
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | if (may !== undefined) return applicationRights(org ?? [], may, appFacts.putLive); →
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | : applicationRights(org, may, putLive); → : applicationRights([], [], putLive);
 it("PJ-RIGHT-SWITCH: HQ's answer decides the project, over the reader's own Zerops role either way; breaks: an Admin of Zerops whom HQ refuses is offered presses that fail, or a person HQ admits misses them", () => {
   const refused = drawn({
     org: [no("structure", "admin_required")],
@@ -220,26 +220,36 @@ it("PJ-RIGHT-GIT: Connecting a project to GitHub and everything about its remote
 });
 
 // witness: packages/client-runtime/src/data/projections/hqRights.ts | return org.value.may; → return org.value.may ?? [];
-it("PJ-RIGHT-OLD: From an HQ that sends no list the person's Zerops role decides, and where the organization's is sent a project without its own is unknown; breaks: every press disappears before HQ is released, or the old guess fills a gap in HQ's answer", () => {
+it("PJ-RIGHT-UNSAID: Before HQ says what a person may do, their membership draws the organization's doors and no project's press is drawn; once it says the organization's, a project without its own list stays unknown; breaks: a reload flashes the page as another role's, or a guess of the web's fills a gap in HQ's answer", () => {
   const before = (role: string) => {
     const from = reads({}, role);
     return {
       org: organizationOffer(from.derived(organizationOfferStates, ORG), "structure").kind,
       make: newProjectOfOrganization.derive(from, ORG).kind,
-      app: drawn({}, role).app?.structure?.allow,
+      app: drawn({}, role).app,
       writes: appLinks.derive(from, appKey).writes,
     };
   };
-  expect(before("ADMIN")).toEqual({ org: "allowed", make: "open", app: true, writes: true });
-  expect(before("READ_ONLY")).toEqual({
-    org: "refused",
-    make: "closed",
-    app: false,
-    writes: false,
-  });
+  const unsaid = { app: undefined, writes: undefined };
+  expect(before("ADMIN")).toEqual({ org: "allowed", make: "open", ...unsaid });
+  expect(before("READ_ONLY")).toEqual({ org: "refused", make: "closed", ...unsaid });
   const gap = drawn({ org: yes("structure") });
   expect(gap.app?.add_mate).toBeUndefined();
   expect(gap.app?.comment_change).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/hqRights.ts |     add_production: putLive, →     add_production: undefined,
+it("PJ-RIGHT-PUTLIVE: The Put live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and unsaid where HQ sends none; breaks: a person HQ refuses the start is offered Put live, and refused only after answering who production is for", () => {
+  const offer = (putLive: HqDecision | undefined) =>
+    hqOffer(applicationRights(yes("structure"), yes("add_stage"), putLive), "add_production");
+  const refused = {
+    allow: false,
+    reason: "Releasing needs more.",
+    code: "not_app_merger",
+  } as const;
+  expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
+  expect(offer({ allow: true }).kind).toBe("allowed");
+  expect(offer(undefined).kind).toBe("unknown");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | return state.line ?? → return
@@ -304,13 +314,12 @@ it("PJ-MATERIGHT-KEY: An environment's deploy token, redeploy and removal follow
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | org === undefined && placement.may === undefined → true
-it("PJ-MATERIGHT-OLD: From an HQ that sends no list a Mate's and an environment's rights come from the reader's grants, and one that sends the organization's fills no gap from them; breaks: a Mate's menu empties before HQ is released, or an unread project is offered a Delete", () => {
-  expect(drawn({}).ada).toMatchObject({ observe_mate: { allow: true }, detach: { allow: true } });
-  expect(drawn({}).stage).toMatchObject({ redeploy: { allow: true } });
-  const gap = drawn({ org: yes("structure") });
-  expect(gap.ada).not.toHaveProperty("detach");
-  expect(gap.stage).toEqual({});
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | environmentRights(placementMay(placements.get(projectId), id)), → ({ redeploy: { allow: true } }),
+it("PJ-MATERIGHT-UNSAID: A Mate and an environment HQ sent no list of its own offer nothing, whatever the reader's Zerops role; breaks: a project whose rights are not read is offered a Delete", () => {
+  for (const said of [drawn({}), drawn({ org: yes("structure") })]) {
+    expect(said.ada).toEqual({ set_up: { allow: true } });
+    expect(said.stage).toEqual({});
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | placement?.appId !== undefined && placement.appId !== appId ? undefined : →

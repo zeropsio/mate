@@ -16,7 +16,7 @@ import {
 import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
 import { Says } from "./says.ts";
-import { hqOffer, HQ_FOLLOW_VERB, HQ_REMOTE_WRITE_VERB } from "./hqOffers.ts";
+import { hqOffer } from "./hqOffers.ts";
 import { HqPersonFacts } from "./hqStream.ts";
 import { HqChangeLifecycleFields, leaseMayBeOf } from "./hqChanges.ts";
 import { HqMateParts } from "./hqStream.ts";
@@ -71,12 +71,7 @@ import {
   permissionVectors,
   type PermissionCall,
 } from "./zeropsPermissions.vectors.ts";
-import {
-  applicationOffers,
-  organizationOffers,
-  placementOffers,
-  type ApplicationFacts,
-} from "./zeropsOffers.ts";
+import { organizationOffers, placementOffers } from "./zeropsOffers.ts";
 import { mateReach } from "./mateReach.ts";
 import { mayCreateProjects, projectReach } from "./zeropsRoles.ts";
 
@@ -569,80 +564,6 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
 });
 
-// witness: packages/shared/src/zeropsOffers.ts |   app.putLive === undefined ? {} : { add_production: app.putLive }; →   ({});
-it("SH-PUT-LIVE-HQ: The doors' Put live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and unsaid to everyone where HQ sends none; breaks: a person HQ refuses the start is offered Put live, and refused only after answering who production is for", () => {
-  const facts: PermissionFacts = {
-    member: { roleCode: "BASIC_USER", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
-    project: (id) => (id === "mate" ? {} : undefined),
-  };
-  const offer = (putLive: ApplicationFacts["putLive"]) =>
-    hqOffer(
-      applicationOffers(facts, {
-        projectIds: ["mate"],
-        placements: [{ projectId: "mate", kind: "mate" }],
-        production: null,
-        ...(putLive === undefined ? {} : { putLive }),
-      }),
-      "add_production",
-    );
-  const refused = {
-    allow: false,
-    reason: "Releasing needs the right to merge changes and access to Production.",
-    code: "not_app_merger",
-  } as const;
-  expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
-  expect(offer({ allow: true }).kind).toBe("allowed");
-  expect(offer(undefined).kind).toBe("unknown");
-});
-
-// witness: packages/shared/src/zeropsOffers.ts |       : appPermission(facts, "push_repo", app.projectIds, creator), →       : structure,
-it("SH-FOLLOW-MEMBER: Bringing a GitHub repository's code into Mate is offered to an Owner, an Admin and whoever develops in the application, connecting GitHub to an Owner or Admin alone, and neither to a reader; breaks: a Basic user's Mate waits for an Admin to keep a public repository's code, or a reader presses what HQ refuses", () => {
-  const offered = (["OWNER", "ADMIN", "BASIC_USER", "READ_ONLY"] as const).map((roleCode) => {
-    const can = applicationOffers(
-      {
-        member: { roleCode, status: "ACTIVE", canCreateProjects: false },
-        project: (id) => (id === "mate" ? {} : undefined),
-      },
-      {
-        projectIds: ["mate"],
-        placements: [{ projectId: "mate", kind: "mate" }],
-        production: null,
-      },
-    );
-    return [hqOffer(can, HQ_FOLLOW_VERB).kind, hqOffer(can, HQ_REMOTE_WRITE_VERB).kind];
-  });
-  expect(offered).toEqual([
-    ["allowed", "allowed"],
-    ["allowed", "allowed"],
-    ["allowed", "refused"],
-    ["refused", "refused"],
-  ]);
-});
-
-// witness: packages/shared/src/zeropsPermissions.ts |     app.listed === true && →     false &&
-it("SH-P5-CREATOR: A member with no other access who made an application, listed to them while it holds no project, is offered its changes and Add Mate where they may create projects, as HQ's P5 allows; one HQ does not list them, or one holding a project they can't read, stays unseen; breaks: the Git page drops the maker's own application and New Mate stays closed although HQ lets them add one", () => {
-  const facts: PermissionFacts = {
-    member: { roleCode: "NO_ACCESS", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
-    project: (id) => (id === "p" ? {} : undefined),
-  };
-  const offers = (projectIds: ReadonlyArray<string>, listed: boolean) => {
-    const can = applicationOffers(facts, {
-      projectIds,
-      placements: projectIds.map((projectId) => ({ projectId, kind: "plain" })),
-      production: null,
-      listed,
-    });
-    return (["read_change", "comment_change", "add_mate"] as const).map((verb) => {
-      return hqOffer(can, verb).kind;
-    });
-  };
-  expect([offers([], true), offers([], false), offers(["p"], true)]).toEqual([
-    ["allowed", "allowed", "allowed"],
-    ["refused", "refused", "refused"],
-    ["refused", "refused", "refused"],
-  ]);
-});
-
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;
 it("SH9: Set up Mate on a held Mate is offered exactly to whom HQ's start admits: who may create projects and owns the project's attach, an owner or admin of the organization or an Admin grant on it; breaks: a Basic user presses it and HQ refuses, or an Admin has no way to set it up", () => {
   const table = [
@@ -657,35 +578,13 @@ it("SH9: Set up Mate on a held Mate is offered exactly to whom HQ's start admits
       member: { roleCode, status: "ACTIVE", canCreateProjects },
       project: (id) => (id === "p" ? (override === undefined ? {} : { override }) : undefined),
     };
-    const can = placementOffers(facts, { projectId: "p", kind: "mate" }, { projectIds: ["p"] });
+    const can = placementOffers(facts, { projectId: "p", kind: "mate" }, ["p"]);
     const said = hqOffer(can, "set_up");
     expect([roleCode, override, said.kind === "refused" ? said.reason : said.kind]).toEqual([
       roleCode,
       override,
       want,
     ]);
-  }
-});
-
-// witness: packages/shared/src/zeropsOffers.ts | if (kind === "plain") return { delete_project: deleteProjectPermission(facts, projectId) }; → if (false) return { delete_project: deleteProjectPermission(facts, projectId) };
-it("SH12: A Zerops project placed without a Mate offers exactly its deletion with its project, to an Admin of that Zerops project; breaks: the deletion page offers its switch to someone HQ then refuses, or withholds it from an Admin.", () => {
-  const table: ReadonlyArray<readonly [string, string, string | undefined, boolean, Decision]> = [
-    ["OWNER", "ACTIVE", undefined, true, { allow: true }],
-    ["ADMIN", "ACTIVE", undefined, true, { allow: true }],
-    ["BASIC_USER", "ACTIVE", "ADMIN", true, { allow: true }],
-    ["BASIC_USER", "ACTIVE", undefined, true, { allow: false, reason: "not_project_admin" }],
-    ["OWNER", "ACTIVE", undefined, false, { allow: false, reason: "project_gone" }],
-    ["OWNER", "INACTIVE", undefined, true, { allow: false, reason: "not_active_member" }],
-  ];
-  for (const [roleCode, status, override, listed, decision] of table) {
-    const facts: PermissionFacts = {
-      member: { roleCode, status },
-      project: (id) =>
-        id === "p" && listed ? (override === undefined ? {} : { override }) : undefined,
-    };
-    expect(
-      placementOffers(facts, { projectId: "p", kind: "plain" }, { projectIds: ["p"] }),
-    ).toEqual({ delete_project: decision });
   }
 });
 

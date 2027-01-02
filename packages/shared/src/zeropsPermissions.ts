@@ -116,44 +116,18 @@ export function createAppPermission(facts: PermissionFacts): Decision {
   return mayCreateProjects(member) ? ALLOW : refuse("cannot_create_projects");
 }
 
-/**
- * Whether the reader made this application, as far as the client can know it. HQ's rule reads the
- * application's maker (mate-hq `internal/permissions` `Target.CreatedBy`, its P5 case): one holding no
- * project is seen and pushed to by whoever made it. HQ sends no maker, but it lists an application to
- * its reader by that same rule (`tree.go` `SeesApp`), so one it lists holding no project to a member
- * whose organization role reads nothing is theirs. `listed`: HQ lists it to this reader.
- */
-export function madeByReader(
-  facts: PermissionFacts,
-  app: { readonly projectIds: ReadonlyArray<string>; readonly listed?: boolean | undefined },
-): boolean {
-  const member = activeMember(facts.member);
-  return (
-    member !== undefined &&
-    app.listed === true &&
-    app.projectIds.length === 0 &&
-    !reads(member.roleCode)
-  );
-}
-
-/**
- * Reading an application (`read_app`) or pushing to its code (`push_repo`), by its projects and
- * whether the reader made it (`creator`, `madeByReader`): its maker sees and pushes to it while it
- * holds no project.
- */
+/** Reading an application (`read_app`) or pushing to its code (`push_repo`), by its projects. */
 export function appPermission(
   facts: PermissionFacts,
   verb: "read_app" | "push_repo",
   projectIds: ReadonlyArray<string>,
-  creator = false,
 ): Decision {
   const member = activeMember(facts.member);
   if (member === undefined) return refuse("not_active_member");
-  const made = creator && projectIds.length === 0;
-  if (!made && !seesApp(facts, member, projectIds)) return refuse("app_not_seen");
+  if (!seesApp(facts, member, projectIds)) return refuse("app_not_seen");
   if (verb === "read_app") return ALLOW;
   return developsIn(facts, member, projectIds) ||
-    (projectIds.length === 0 && (works(member.roleCode) || made))
+    (projectIds.length === 0 && works(member.roleCode))
     ? ALLOW
     : refuse("not_app_developer");
 }
@@ -172,9 +146,8 @@ export function structurePermission(facts: PermissionFacts): Decision {
 export function addMatePermission(
   facts: PermissionFacts,
   projectIds: ReadonlyArray<string>,
-  creator = false,
 ): Decision {
-  const seen = appPermission(facts, "read_app", projectIds, creator);
+  const seen = appPermission(facts, "read_app", projectIds);
   if (!seen.allow) return seen;
   return mayCreateProjects(facts.member!) ? ALLOW : refuse("cannot_create_projects");
 }
@@ -275,12 +248,11 @@ export function changePermission(
   verb: "read_change" | "comment_change" | "merge_change",
   projectIds: ReadonlyArray<string>,
   mergers?: MergeLimit | null,
-  creator = false,
 ): Decision {
-  const read = appPermission(facts, "read_app", projectIds, creator);
+  const read = appPermission(facts, "read_app", projectIds);
   if (!read.allow || verb === "read_change") return read;
   if (verb === "comment_change" && projectIds.length === 0)
-    return appPermission(facts, "push_repo", projectIds, creator);
+    return appPermission(facts, "push_repo", projectIds);
   const member = facts.member!;
   if (!developsIn(facts, member, projectIds)) return refuse("not_app_developer");
   return verb === "merge_change" && mergers != null && !mergesWithin(member, mergers)
@@ -312,12 +284,6 @@ export function deployPermission(
     ? refuse("not_app_merger")
     : ALLOW;
 }
-
-/** An application's production: its Zerops project, a Git production, or none. */
-export type ReleaseProduction =
-  | { readonly kind: "zerops"; readonly projectId: string }
-  | { readonly kind: "git" }
-  | null;
 
 /**
  * Deleting a stage's or a production's Zerops project with its application: an admin of that

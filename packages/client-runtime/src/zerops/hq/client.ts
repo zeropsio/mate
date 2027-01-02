@@ -382,9 +382,9 @@ export interface HqStructure {
         readonly offers?: ReadonlyArray<string>;
       } & HqOffered
     >;
-    /** What the person may do with it: its changes, its deploys, its release (`applicationOffers`). */
+    /** What the person may do with it: its changes, its deploys, its release (`applicationRights`). */
     readonly can?: HqOffers;
-    /** While `can` is awaited: its verbs that no project decides (`applicationOffersBeforeProjects`). */
+    /** While `can` is awaited: what the organization alone decides (`applicationRightsBeforeStructure`). */
     readonly canBeforeProjects?: HqOffers;
     /** Set up Mate on one of its projects stands in for Add a Mate: no other Mate stands in it. */
     readonly setUpOffered?: true;

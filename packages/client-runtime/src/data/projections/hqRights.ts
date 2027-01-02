@@ -15,8 +15,7 @@ import type { ProjectionReads } from "../store.ts";
 
 /**
  * What HQ last said the reader may do with the organization, kept while HQ is away;
- * `undefined` before its first answer, and from an HQ that sends no list: then, and only then, the
- * web decides from Zerops itself.
+ * `undefined` before its first answer.
  */
 export function lastOrganizationMay(
   read: ProjectionReads,
@@ -30,7 +29,7 @@ export function lastOrganizationMay(
 
 /**
  * A subject's whole list (`mayWithin`). HQ leaves a list out where all of it stands on the
- * organization; `undefined` where it sends none at all.
+ * organization; `undefined` before its first answer.
  */
 export const mayOf = (
   org: HqProjectMay | undefined,

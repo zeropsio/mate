@@ -10,26 +10,16 @@ import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 import { mayWithin, projectPress, type ProjectPress } from "../../../zerops/hq/projectPress.ts";
 import { currentScope, organizationMay } from "../projectPress.ts";
 import { environmentOffersOf } from "../../../zerops/addEnvironment.ts";
-import {
-  hqStructuresScope,
-  knownStructure,
-  placementsScope,
-  type PlacementValue,
-  knownAppDeploys,
-} from "../../families/hqNavigation.ts";
+import { hqStructuresScope, knownStructure } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { applicationOffersOf, applicationPlacements } from "../hqNavigation.ts";
-import {
-  applicationFacts,
-  livePermissionFacts,
-  organizationOfferStates,
-} from "../permissionFacts.ts";
+import { applicationOffersOf } from "../hqNavigation.ts";
+import { organizationOfferStates } from "../permissionFacts.ts";
 import { releasesNow } from "../placeOperations.ts";
 import { releaseOfProject } from "./projectRelease.ts";
 
 export interface ProjectOffersRead {
-  /** HQ's offers on the application; `undefined` until the reader's Zerops read decides them. */
+  /** HQ's offers on the application; `undefined` until HQ said them. */
   readonly app: HqOffers | undefined;
   /** The organization's offers (rename, delete, structure); `undefined` while undecided. */
   readonly org: HqOffers | undefined;
@@ -94,7 +84,6 @@ export const offersOfProject = {
   name: "projectOffers",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
-    const facts = livePermissionFacts(read, orgId);
     const organization = read.derived(organizationOfferStates, orgId);
     const structure = knownStructure(read, appId);
     const subject =
@@ -103,28 +92,10 @@ export const offersOfProject = {
         : undefined;
     const org = organization.kind === "known" ? organization.can : undefined;
     const app = read.fact("hqApp", appId);
-    let can: HqOffers | undefined;
-    if (app.kind === "known") {
-      const placements = new Map<string, PlacementValue>(
-        read.members(placementsScope(orgId)).ids.flatMap((id) => {
-          const placement = read.fact("placement", id);
-          return placement.kind === "known" ? [[id, placement.value] as const] : [];
-        }),
-      );
-      const projects = applicationPlacements(appId, structure, placements);
-      can = applicationOffersOf(
-        read,
-        orgId,
-        facts,
-        structure,
-        applicationFacts(
-          knownAppDeploys(read, appId),
-          structure,
-          projects,
-          releasesNow(read, appId),
-        ),
-      );
-    }
+    const can =
+      app.kind === "known"
+        ? applicationOffersOf(read, orgId, structure, releasesNow(read, appId)?.putLive)
+        : undefined;
     const release = read.derived(releaseOfProject, { orgId, appId });
     return {
       ...projectAccess(

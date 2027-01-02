@@ -63,7 +63,7 @@ export const HqMoveRefusals = Schema.Record(
 );
 export type HqMoveRefusals = typeof HqMoveRefusals.Type;
 
-/** An application's verbs as `applicationOffers` decides the ones a fixture names. */
+/** An application's verbs, the ones a fixture names. */
 export type HqApplicationVerb =
   | "add_mate"
   | "structure"

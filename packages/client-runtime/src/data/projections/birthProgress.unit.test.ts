@@ -1,3 +1,4 @@
+import type { HqProjectMay } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { AtomRegistry } from "effect/reactivity";
@@ -144,49 +145,53 @@ it("PJ134: A bound birth HQ ended with a failure offers Delete of its project on
     services: [],
   }).forEach(store.dispatch);
   membershipInputs("READ_ONLY", true).forEach(store.dispatch);
-  seedHqNavigation(store, ORG, {
-    structure: {
-      apps: [
-        {
-          id: "app",
-          name: "Shop",
-          projects: [
-            {
-              projectId: "p1",
-              name: "Shop - Ada",
-              kind: "mate",
-              mate: { face: "rose:seal", birthId: "birth" },
-            },
-          ],
-          births: [
-            {
-              ...running,
-              projectId: "p1",
-              operation: {
-                kind: "birth",
-                phase: "import_accepted",
-                acceptedAt,
-                at: failedAt,
-                failure: {
-                  step: "import",
-                  code: "build_failed",
-                  at: failedAt,
-                  origin: "zerops_process",
-                },
+  const say = (record: HqProjectMay[number]) =>
+    seedHqNavigation(store, ORG, {
+      structure: {
+        may: [],
+        apps: [
+          {
+            id: "app",
+            name: "Shop",
+            projects: [
+              {
+                projectId: "p1",
+                name: "Shop - Ada",
+                kind: "mate",
+                may: [record],
+                mate: { face: "rose:seal", birthId: "birth" },
               },
-              state: "failed",
-              offers: ["delete_project"],
-            },
-          ],
-        },
-      ],
-      ungrouped: [],
-    },
-  });
+            ],
+            births: [
+              {
+                ...running,
+                projectId: "p1",
+                operation: {
+                  kind: "birth",
+                  phase: "import_accepted",
+                  acceptedAt,
+                  at: failedAt,
+                  failure: {
+                    step: "import",
+                    code: "build_failed",
+                    at: failedAt,
+                    origin: "zerops_process",
+                  },
+                },
+                state: "failed",
+                offers: ["delete_project"],
+              },
+            ],
+          },
+        ],
+        ungrouped: [],
+      },
+    });
+  say({ act: "edit_mate_record", not: "not_project_admin" });
   const read = store.data.project(sharedBirths, { orgId: ORG, personId: "ada" });
   const stop = registry.subscribe(read, () => registry.get(read), { immediate: true });
   expect(registry.get(read).open).toMatchObject([{ state: "failed", deletes: null }]);
-  membershipInputs("ADMIN", false, 2).forEach(store.dispatch);
+  say({ act: "edit_mate_record" });
   expect(registry.get(read).open).toMatchObject([{ state: "failed", deletes: "project" }]);
   stop();
   store.close();
@@ -229,7 +234,10 @@ it("PJ67: An adopted birth is marked adopted, so deleting it leaves its existing
   const adopted = { ...running, projectId: "p1", adopted: true };
   seedHqNavigation(store, ORG, {
     structure: {
-      apps: [{ id: "app", name: "Shop", projects: [], births: [adopted] }],
+      may: [],
+      apps: [
+        { id: "app", name: "Shop", may: [{ act: "add_mate" }], projects: [], births: [adopted] },
+      ],
       ungrouped: [],
     },
   });
@@ -274,24 +282,27 @@ it("PJ137: An adopted birth carries what HQ says its attempt left in the project
 });
 
 // witness: packages/client-runtime/src/data/projections/birthProgress.ts | const roleLive = membership.kind === "known" && read.phase(membership.scope) === "live"; → const roleLive = membership.kind === "known";
-it("PJ96: A birth offers Delete only while its person's role is read live and allows it", () => {
+it("PJ96: A birth offers Delete only while its person's role is read live and HQ lets them add a Mate", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   liveZerops({ running: [], projects: [], services: [] }).forEach(store.dispatch);
   membershipInputs("OWNER").forEach(store.dispatch);
-  seedHqNavigation(store, ORG, {
-    structure: {
-      apps: [{ id: "app", name: "Shop", projects: [], births: [running] }],
-      ungrouped: [],
-    },
-  });
+  const say = (add: HqProjectMay[number]) =>
+    seedHqNavigation(store, ORG, {
+      structure: {
+        may: [],
+        apps: [{ id: "app", name: "Shop", may: [add], projects: [], births: [running] }],
+        ungrouped: [],
+      },
+    });
+  say({ act: "add_mate" });
   const read = store.data.project(sharedBirths, { orgId: ORG, personId: "ada" });
   const stop = registry.subscribe(read, () => registry.get(read), { immediate: true });
   const actions = () => registry.get(read).open.map(({ deletes }) => deletes);
   expect(actions()).toEqual(["birth"]);
-  membershipInputs("READ_ONLY", false, 2).forEach(store.dispatch);
+  say({ act: "add_mate", not: "cannot_create_projects" });
   expect(actions()).toEqual([null]);
-  membershipInputs("OWNER", false, 3).forEach(store.dispatch);
+  say({ act: "add_mate" });
   expect(actions()).toEqual(["birth"]);
   store.dispatch({
     kind: "stream",

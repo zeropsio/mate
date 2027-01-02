@@ -6,8 +6,9 @@ import { AtomRegistry } from "effect/reactivity";
 import { liveProjects, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import {
-  hqAppReleasesScope,
   hqAppsScope,
+  hqOrganizationScope,
+  hqAppReleasesScope,
   hqStructuresScope,
   placementsScope,
 } from "../families/hqNavigation.ts";
@@ -46,6 +47,7 @@ function setup(
 ) {
   const store = makeAccountStore(AtomRegistry.make());
   const scopes = [
+    hqOrganizationScope(ORG),
     hqAppsScope(ORG),
     hqStructuresScope(ORG),
     hqAppReleasesScope(ORG),
@@ -65,6 +67,22 @@ function setup(
     scopes: scopes.map((scope) => ({ scope, generation: 1 })),
     reset: true,
     rows: [
+      // What HQ says of the structure: nothing before it knows the person.
+      {
+        family: "hqOrganization",
+        id: ORG,
+        revision: { kind: "hq", incarnation: "i", revision: 1 },
+        value: {
+          build: "",
+          viewer: { firstSignedInAt: null, founder: false },
+          may:
+            orgRole === null
+              ? []
+              : orgRole === "ADMIN"
+                ? [{ act: "structure" }]
+                : [{ act: "structure", not: "admin_required" }],
+        },
+      } as never,
       // A project the application develops in: who releases it is who develops in it.
       {
         family: "placement",

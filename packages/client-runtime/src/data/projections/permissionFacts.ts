@@ -8,15 +8,10 @@
  */
 import { hqDecisionState, type HqOffers, type HqOfferState } from "@t3tools/shared/hqOffers";
 import { isKnownRole, type MembershipFacts } from "@t3tools/shared/zeropsRoles";
-import { organizationOffers, type ApplicationFacts } from "@t3tools/shared/zeropsOffers";
+import { organizationOffers } from "@t3tools/shared/zeropsOffers";
 import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
 import { resolveMateProjectRole, viewerProjectGrant } from "../../zerops/mateAccess.ts";
-import type {
-  HqAppDeploysValue,
-  HqAppReleasesValue,
-  HqStructureValue,
-} from "../families/hqNavigation.ts";
 import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -166,40 +161,3 @@ export function decided<T>(
 ): T | undefined {
   return facts !== undefined && facts.read(projectIds) ? offers(facts) : undefined;
 }
-
-/**
- * An application as the offers read it (`ApplicationFacts`): the projects HQ holds in it, each by
- * its kind there, where it releases to — its production's project, a Git production, or none — and
- * who merges its changes where it limits that, and the reader's Put live verdict from its releases.
- */
-export function applicationFacts(
-  deploys: Pick<HqAppDeploysValue, "environments"> | undefined,
-  structure: Pick<HqStructureValue, "mergers"> | undefined,
-  placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>,
-  releases: Pick<HqAppReleasesValue, "putLive"> | undefined,
-): ApplicationFacts {
-  // An outside production is released to by nothing HQ runs: no offer reads it.
-  const production = deploys?.environments?.find(
-    (environment) => environment.tier === "production" && environment.target.kind !== "outside",
-  );
-  return {
-    projectIds: placements.map((row) => row.projectId),
-    placements,
-    // Each application read here is one HQ's structure lists to this reader (`madeByReader`).
-    listed: true,
-    ...(structure?.mergers == null ? {} : { mergers: structure.mergers }),
-    ...(releases?.putLive === undefined ? {} : { putLive: releases.putLive }),
-    production:
-      production === undefined
-        ? null
-        : production.target.kind === "zerops"
-          ? { kind: "zerops", projectId: production.target.projectId }
-          : { kind: "git" },
-  };
-}
-
-/** The projects an application's offers read: its own, and its production's. */
-export const applicationProjects = (app: ApplicationFacts): ReadonlyArray<string> =>
-  app.production?.kind === "zerops"
-    ? [...app.projectIds, app.production.projectId]
-    : app.projectIds;

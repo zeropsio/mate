@@ -1,3 +1,4 @@
+import type { HqProjectMay } from "@t3tools/shared/hqStream";
 import { readyNext, openOffer, failedNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import * as Effect from "effect/Effect";
 import { it } from "@effect/vitest";
@@ -36,11 +37,9 @@ import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { pressOn } from "./projectPress.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
-import { appLinks } from "./hqArtifacts.ts";
 import { projectOperator } from "./permissionFacts.ts";
 import { platformCapabilities, platformMembership } from "./platformCapabilities.ts";
 import { platformInventory } from "./platformInventory.ts";
-import { offersOfProject } from "./project/projectOffers.ts";
 import { listedProject, organizationProjects, projectStanding } from "./projects.ts";
 import { menuTree } from "./menuTree.ts";
 import { membersScope } from "../families/organizationMembers.ts";
@@ -81,6 +80,19 @@ const mate = {
   madeBy: null,
   standupRequestedBy: null,
 };
+/** The delivered rows with HQ's list on the organization (`org`) and the shop's (`app`). */
+const saying = (
+  from: ReadonlyArray<Row>,
+  org: HqProjectMay,
+  app: HqProjectMay = [],
+): ReadonlyArray<Row> =>
+  from.map((row) =>
+    row.family === "hqOrganization"
+      ? ({ ...row, value: { ...row.value, may: org } } as Row)
+      : row.family === "hqStructure"
+        ? ({ ...row, value: { ...row.value, may: app } } as Row)
+        : row,
+  );
 const rows: ReadonlyArray<Row> = [
   {
     family: "hqOrganization",
@@ -507,7 +519,6 @@ it("PJ39: A read-only person is offered no Mate record on a placeable project", 
 });
 
 const key = { orgId: ORG, projectId: "ada" };
-const appKey = { orgId: ORG, appId: "shop" };
 const ownScope = detailScopeOf(ORG, { family: "project", listing: "project", ownerId: "ada" });
 const grant = (roleCode: string, clientId = ORG) =>
   projectValue({ id: "ada", clientId, userRoles: [{ clientUserId: "member", roleCode }] });
@@ -552,10 +563,7 @@ it("PJ-PLACED-OPERATOR: A newly placed Mate's own grant lets its operator work b
     expect(organizationProjects.derive(reads, ORG).projects.map(({ id }) => id)).toContain("ada");
     expect(projectStanding.derive(reads, key).kind).toBe("listed");
     expect(platformCapabilities.derive(reads, { ...key, viewer }).operate).toBe(true);
-    expect({
-      operator: projectOperator.derive(reads, key),
-      observe: navigation(state).structure?.apps[0]?.projects[0]?.can?.observe_mate,
-    }).toEqual({ operator: true, observe: { allow: true } });
+    expect(projectOperator.derive(reads, key)).toBe(true);
   }
 });
 
@@ -599,24 +607,11 @@ it("PJ-PLACED-REACH: A Guest who works only in the newly placed Mate sees why Ad
   expect(platformCapabilities.derive(reads, { orgId: ORG, viewer }).reach).toBe("work");
 });
 
-// witness: packages/client-runtime/src/data/projections/permissionFacts.ts | return row.kind === "denied" || → return
-it("PJ-PLACED-APP: A Guest who works in a new Mate can publish links and comment before search lists it", () => {
-  const reads = readsOfState(
-    apply(guest, [
-      ...liveProjects(ORG, [stage]),
-      { kind: "access", family: "project", id: "stage", access: "denied" },
-      ...ownProject(),
-    ]),
-  );
-  expect(appLinks.derive(reads, appKey).writes).toBe(true);
-  expect(offersOfProject.derive(reads, appKey).app?.comment_change?.allow).toBe(true);
-});
-
 // witness: packages/client-runtime/src/data/projections/permissionFacts.ts | row.kind === "denied" || row.kind === "deleted" → row.kind !== "verifying"
 it("PJ-PLACED-UNREAD: A missing search result leaves the Mate's permission unknown until Zerops answers for it", () => {
   const waiting = apply(guest, liveProjects(ORG, [stage]));
   expect(projectOperator.derive(readsOfState(waiting), key)).toBeUndefined();
-  expect(navigation(waiting).structure?.apps[0]?.projects[0]?.can).toBeUndefined();
+  expect(navigation(waiting).structure?.apps[0]?.projects[0]?.can).toEqual({});
   for (const answer of [
     { kind: "access", scope: ownScope, family: "project", id: "ada", access: "denied" },
     { kind: "proven-deletion", scope: ownScope, family: "project", id: "ada", evidence: "GET 404" },
@@ -658,35 +653,20 @@ it("PJ-PLACED-VERIFYING: A Mate stays listed while Zerops checks its departure a
   expect(projectOperator.derive(readsOfState(back), key)).toBe(true);
 });
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | const ownFacts = projectPermissionFacts(read, orgId); → const ownFacts = facts;
-it("PJ-MATE-OWN-PROJECT: What a person may do with a Mate's record is known once its own project is read, before Zerops has listed every project of the organization, and stays unknown for a Mate whose project is not read; breaks: a Mate's Delete and Change face wait for the whole organization's project search", () => {
-  const scope = detailScopeOf(ORG, { family: "project", listing: ROUTE_PROJECT, ownerId: "ada" });
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | return placementRights(placementMay(placement, appId), kind, web); → return web && placementRights(placementMay(placement, appId), kind, web);
+it("PJ-MATE-OWN-PROJECT: What a person may do with a Mate's record is known once HQ says it, before Zerops has listed the organization's projects, and stays unknown for a Mate HQ says nothing of; breaks: a Mate's Delete and Change face wait for the whole organization's project search", () => {
   const { structure } = navigation(
-    apply(read, [
-      ...membershipInputs("ADMIN"),
-      { kind: "stream", key: scope, now: 0, event: { kind: "demand", demanded: true } },
-      { kind: "baseline-begin", scope, generation: 0 },
-      {
-        kind: "baseline-commit",
-        scope,
-        generation: 0,
-        via: "zerops-read",
-        members: ["ada"],
-        rows: [
-          {
-            family: "project",
-            id: "ada",
-            value: projectValue({ id: "ada" }),
-            revision: { kind: "zerops", version: null },
-          },
-        ],
-      },
-    ]),
+    readOf(
+      saying(rows, []).map((row) =>
+        row.family === "placement" && row.id === "ada"
+          ? ({ ...row, value: { ...row.value, may: [{ act: "edit_mate_record" }] } } as Row)
+          : row,
+      ),
+    ),
   );
   const ada = structure?.apps[0]?.projects.find(({ projectId }) => projectId === "ada");
-  expect(ada?.can?.edit_mate_record?.allow).toBe(true);
-  expect(ada?.can?.set_up).toBeUndefined();
-  expect(structure?.ungrouped.map(({ can }) => can)).toEqual([undefined]);
+  expect(ada?.can).toEqual({ edit_mate_record: { allow: true } });
+  expect(structure?.ungrouped.map(({ can }) => can)).toEqual([{}]);
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | navigation.read === "read" || → navigation.read !== "unread" ||
@@ -772,6 +752,7 @@ it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in 
         contents: { empty: false, deletingProjectIds: [] },
         projectIds: projects.map(([id]) => id),
         births: [],
+        may: [{ act: "add_mate" }],
       },
       "structure:shop",
     )!;
@@ -789,6 +770,9 @@ it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in 
           scopes: generations,
           reset: false,
           rows: [
+            ...saying(rows, [])
+              .filter(({ family }) => family === "hqOrganization")
+              .map((row) => ({ ...row, revision: next })),
             { family: "hqStructure", id: "shop", value: structure, revision: next },
             ...projects.map(([id, kind, offered]) => ({
               family: "placement" as const,
@@ -1034,7 +1018,7 @@ it("PJ-PRODMOVED: A Production another organization has now reads as moved for t
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | structure === undefined → false
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | org === undefined || may === undefined → org === undefined
 it("PJ-STRUCTURE-AWAITED: An application's offer record waits for its `structure:` record: an application HQ lists whose structure is not read yet offers and refuses nothing, and it is decided once that is read; breaks: Git says a person has no access to a project whose structure is still on its way", () => {
   const offersOf = (delivered: ReadonlyArray<Row>) =>
     navigation(
@@ -1043,32 +1027,27 @@ it("PJ-STRUCTURE-AWAITED: An application's offer record waits for its `structure
         ...membershipInputs("ADMIN"),
       ]),
     ).structure?.apps.find(({ id }) => id === "shop");
-  const awaiting = offersOf(rows.filter(({ family }) => family !== "hqStructure"));
+  const said = saying(rows, []);
+  const awaiting = offersOf(said.filter(({ family }) => family !== "hqStructure"));
   expect(awaiting?.id).toBe("shop");
   expect(awaiting?.can).toBeUndefined();
-  expect(offersOf(rows)?.can?.read_change).toEqual({ allow: true });
+  expect(offersOf(said)?.can?.read_change).toEqual({ allow: true });
 });
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | canBeforeProjects: applicationOffersBeforeProjects(ownFacts, appFacts) → canBeforeProjects: undefined
-it("PJ-OFFERS-BEFORE-PROJECTS: Before Zerops lists the organization's projects, an application says what the membership alone decides on adding a Mate, and leaves it unknown for a Guest who may create projects; the whole record takes its place; breaks: an Overview card offers a Basic user Add a Mate, then refuses it and grows", () => {
-  const appOf = (role: string, creates: boolean, listed = false) =>
-    navigation(
-      apply(read, [
-        ...(listed ? liveProjects(ORG, [{ id: "ada" }, { id: "stage" }]) : []),
-        ...membershipInputs(role, creates),
-      ]),
-    ).structure?.apps.find(({ id }) => id === "shop");
-  const early = (role: string, creates: boolean) => {
-    const app = appOf(role, creates);
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | : { canBeforeProjects: applicationRightsBeforeStructure(org, releases?.putLive) }), → : {}),
+it("PJ-OFFERS-BEFORE-STRUCTURE: Before an application's structure is read it says what HQ refuses for the whole organization on adding a Mate, and leaves a yes unknown; the whole record takes its place; breaks: an Overview card offers a Basic user Add a Mate, then refuses it and grows", () => {
+  const appOf = (delivered: ReadonlyArray<Row>) =>
+    navigation(readOf(delivered)).structure?.apps.find(({ id }) => id === "shop");
+  const no = { act: "add_mate", not: "cannot_create_projects" };
+  const early = (org: HqProjectMay) => {
+    const app = appOf(saying(rows, org).filter(({ family }) => family !== "hqStructure"));
     expect(app?.can).toBeUndefined();
     return app?.canBeforeProjects?.add_mate;
   };
   const refused = { allow: false, reason: "cannot_create_projects" };
-  expect(early("BASIC_USER", false)).toEqual(refused);
-  expect(early("BASIC_USER", true)).toEqual({ allow: true });
-  expect(early("NO_ACCESS", false)).toEqual(refused);
-  expect(early("NO_ACCESS", true)).toBeUndefined();
-  const whole = appOf("BASIC_USER", false, true);
+  expect(early([no])).toEqual(refused);
+  expect(early([])).toBeUndefined();
+  const whole = appOf(saying(rows, [no]));
   expect(whole?.can?.add_mate).toEqual(refused);
   expect(whole?.canBeforeProjects).toBeUndefined();
 });

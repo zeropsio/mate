@@ -1,7 +1,6 @@
-import { applicationOffers } from "@t3tools/shared/zeropsOffers";
-import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
+import { applicationRights } from "./hqRights.ts";
 import { addStagePress, projectAccess } from "./project/projectOffers.ts";
 import { UNREAD_PRESS } from "../../zerops/hq/projectPress.ts";
 
@@ -15,15 +14,13 @@ it("PJ315: A project page offers the organization's rename and delete to whom it
     ["READ_ONLY", true, false],
   ] as const;
   for (const [roleCode, readOnly, mine] of roles) {
-    const permissions: PermissionFacts = {
-      member: { roleCode, status: "ACTIVE", canCreateProjects: false },
-      project: (id) => (id === "stage" ? {} : undefined),
-    };
-    const app = applicationOffers(permissions, {
-      projectIds: ["stage"],
-      placements: [],
-      production: null,
-    });
+    const said = (act: string, allowed: boolean) =>
+      allowed ? { act } : { act, not: "not_project_admin" };
+    const app = applicationRights(
+      [said("structure", mine)],
+      [said("push_repo", roleCode !== "READ_ONLY"), said("add_mate", false)],
+      undefined,
+    );
     const subject = {
       may: ["app_rename", "app_deletion"].map((act) =>
         mine ? { act } : { act, not: "not_project_admin", line: who },

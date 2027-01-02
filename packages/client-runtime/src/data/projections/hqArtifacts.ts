@@ -3,16 +3,14 @@
  * make, change and turn off links there, and where this account's latest press on each link stands.
  */
 import type { HqArtifact } from "@t3tools/shared/hqArtifacts";
-import { appPermission } from "@t3tools/shared/zeropsPermissions";
 import { appLinksId, appLinksScope, type AppLinksKey } from "../families/hqArtifacts.ts";
-import { hqAppsScope, knownStructure, placementsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, knownStructure } from "../families/hqNavigation.ts";
 import { ARTIFACT_UNRESOLVED } from "../operations/hqArtifacts.ts";
 import { rightDecision } from "../../zerops/hq/projectPress.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { actionOf, type AutomationAction } from "./hqAutomation.ts";
 import { lastOrganizationMay, mayOf } from "./hqRights.ts";
-import { decided, livePermissionFacts } from "./permissionFacts.ts";
 
 /** A press on a link. */
 export type LinkVerb = "publish" | "update" | "extend" | "withdraw";
@@ -36,7 +34,7 @@ export interface AppLinksRead {
     | { readonly state: "failed"; readonly words: string };
   /**
    * Whether the reader makes, updates, extends and turns off its links: whoever may push to its
-   * repositories (`appPermission` `push_repo`, HQ's `MayPut`). `undefined` until Zerops is read.
+   * repositories, as HQ says it (`push_repo`). `undefined` until HQ said it.
    */
   readonly writes: boolean | undefined;
   /**
@@ -51,19 +49,7 @@ function linkWrites(read: ProjectionReads, { orgId, appId }: AppLinksKey): boole
   if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
   const structure = knownStructure(read, appId);
   if (structure === undefined) return undefined;
-  const may = mayOf(lastOrganizationMay(read, orgId), structure.may);
-  if (may !== undefined) return rightDecision(may, "push_repo")?.allow;
-  const projectIds =
-    structure.projectIds ??
-    read.members(placementsScope(orgId)).ids.filter((projectId) => {
-      const placement = read.fact("placement", projectId);
-      return placement.kind === "known" && placement.value.appId === appId;
-    });
-  return decided(
-    livePermissionFacts(read, orgId),
-    projectIds,
-    (facts) => appPermission(facts, "push_repo", projectIds).allow,
-  );
+  return rightDecision(mayOf(lastOrganizationMay(read, orgId), structure.may), "push_repo")?.allow;
 }
 
 const NO_ACTIONS: AppLinksRead["actions"] = {};

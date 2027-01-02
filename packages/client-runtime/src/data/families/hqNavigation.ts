@@ -634,7 +634,7 @@ export const hqBirthFamily: FamilySpec<"hqBirth"> = {
 /**
  * An application's structure (`structure:<appId>`) once read; `undefined` while it is awaited
  * (not read yet, withheld or withdrawn). Its readers draw `undefined` as awaited, never as an
- * empty structure: offers wait for it (`applicationCan`, `boardOffers`), and operation
+ * empty structure: offers wait for it (`applicationOffersOf`, `boardOffers`), and operation
  * predicates keep their receipts unresolved.
  */
 export function knownStructure(read: ProjectionReads, appId: string): HqStructureValue | undefined {
