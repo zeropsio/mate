@@ -747,7 +747,7 @@ export function AskFooter(props: AskFooterProps) {
       data-ask-footer={state.kind}
       key={face}
     >
-      <div className="grid min-w-0 gap-0.5">
+      <div className="grid min-w-0 gap-0.5 empty:hidden">
         <Line state={state} />
         {state.kind === "done" && state.told !== null ? (
           <Text render={<p />} variant="note" data-ask-told>

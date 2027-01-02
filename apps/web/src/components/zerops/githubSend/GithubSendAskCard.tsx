@@ -6,8 +6,8 @@
  * the markdown it becomes on GitHub). One main press, "Open pull request", whose progress stands
  * inside it; Not now under ··· as on every ask. With no GitHub account added yet, or at the
  * choice's Add account, the card holds the picker's own step that adds one instead. Sent, it links
- * the pull request, then who and when. A refused send stands under the choice with the press
- * offered again. Props only: the container reads the engine's record, HQ and GitHub's accounts,
+ * the pull request, then who and when. A refused send stands over the press, which is offered
+ * again. Props only: the container reads the engine's record, HQ and GitHub's accounts,
  * and presses.
  */
 import { messageWords } from "@t3tools/shared/messagePreview";
@@ -66,8 +66,14 @@ interface GithubSendAskCardProps {
 /** The faces that show what the press needs: the choice, the branch and the pull request. */
 const FORM_FACES = new Set<GithubSendCard["face"]>(["waiting", "failed", "sending"]);
 
-/** A markdown heading's line: the preview drops it so it never runs into the sentence after it. */
-const HEADING_LINE = /^\s{0,3}#{1,6}\s.*$/gmu;
+/** The description's first paragraph, without the headings over it: the preview runs no list together. */
+const openingOf = (description: string): string =>
+  messageWords(
+    description
+      .replace(/^\s{0,3}#{1,6}\s.*$/gmu, "")
+      .trim()
+      .split(/\n\s*\n/u)[0] ?? "",
+  );
 
 export function GithubSendAskCard(props: GithubSendAskCardProps) {
   const { card, readerPresses = false } = props;
@@ -134,14 +140,7 @@ export function GithubSendAskCard(props: GithubSendAskCardProps) {
         ) : null}
         {form ? (
           <div className="grid min-w-0 gap-6" data-github-send-form="">
-            <div className="grid min-w-0 gap-2">
-              {props.choice}
-              {card.refusal === null ? null : (
-                <Text render={<p />} role="alert" variant="error">
-                  {card.refusal}
-                </Text>
-              )}
-            </div>
+            <div className="grid min-w-0 gap-2">{props.choice}</div>
             <Field>
               <FieldLabel htmlFor={branchId}>Branch</FieldLabel>
               <Input
@@ -166,7 +165,7 @@ export function GithubSendAskCard(props: GithubSendAskCardProps) {
                   <ChatMarkdown cwd={undefined} text={description} variant="remark" />
                 ) : (
                   <Text className="line-clamp-2" render={<p />} variant="remark">
-                    {messageWords(description.replace(HEADING_LINE, ""))}
+                    {openingOf(description)}
                   </Text>
                 )}
                 {description === "" ? null : (
@@ -178,6 +177,11 @@ export function GithubSendAskCard(props: GithubSendAskCardProps) {
                 )}
               </div>
             </Card>
+            {card.refusal === null ? null : (
+              <Text render={<p />} role="alert" variant="error">
+                {card.refusal}
+              </Text>
+            )}
           </div>
         ) : null}
       </AskCard>
