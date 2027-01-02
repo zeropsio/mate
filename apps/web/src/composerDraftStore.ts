@@ -51,6 +51,7 @@ import {
 import { create } from "zustand";
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
+import { askOfComposers } from "./lib/newVersion";
 import { createDeferredStorage } from "./lib/storage";
 import { getDefaultServerModel } from "./providerModels";
 import { UnifiedSettings } from "@t3tools/contracts/settings";
@@ -143,6 +144,13 @@ export function saveComposerDrafts(): boolean {
   flushComposerDrafts();
   return draftsLanded;
 }
+
+/** Whether a draft holds words or files the browser's storage has no room for: a reload would lose them. */
+export const draftsUnsaved = (): boolean =>
+  Object.values(useComposerDraftStore.getState().draftsByThreadKey).some(
+    composerDraftHasUserContent,
+  ) && !saveComposerDrafts();
+askOfComposers(draftsUnsaved);
 
 // Flush pending composer draft writes before page unload to prevent data loss.
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {

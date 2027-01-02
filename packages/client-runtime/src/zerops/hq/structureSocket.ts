@@ -1,16 +1,18 @@
 /**
  * HQ's structure socket (`zeropsio/mate-hq:spec/live.md`): its address, who opens it and what it
  * says, shared by HQ's client and the boot entry's stream opened ahead (`hqStreamAhead.ts`).
- * Imports only types, so the boot entry stays small.
+ * Imports only types and the wire's number, so the boot entry stays small.
  *
  * @module zerops/hq/structureSocket
  */
 
+import { HQ_WIRE_NUMBER } from "@t3tools/shared/hqWire";
+
 import type { AddressNames } from "./addressNames.ts";
 
 /**
- * The wire generation this client speaks, sent as the socket's `wire`. Raised with a change to the
- * wire that older clients cannot read. HQ closes a socket below its lowest served generation
+ * The socket's `wire` is the page's one number, as its requests send it (`HQ_WIRE_NUMBER`). Raised
+ * with a change to the wire that older clients cannot read. HQ closes a socket below its lowest served generation
  * `4426` (`HQ_STREAM_RELOAD_CLOSE`), and raises that generation only once the web of the new one
  * is live, so the reload it asks for lands on a web it serves. Generation 2 takes the values HQ
  * pushes for the scopes with positions, with no `retry` to ask them; generation 3 reads an
@@ -32,9 +34,9 @@ import type { AddressNames } from "./addressNames.ts";
  * (`access: {changes}`), and connects or creates a GitHub repository by `POST …/connects` alone;
  * generation 15 says on an access change what it changes from (`from`), and finds a service HQ
  * stopped by its id; generation 16 names in a press that deletes, replaces or disconnects the thing
- * its person saw (`seen`, an edit's `wordsMark`, a deletion's `seenRepos`).
+ * its person saw (`seen`, an edit's `wordsMark`, a deletion's `seenRepos`); generation 20, the first the socket and
+ * the requests say alike, reads a Mate's conversations from their rows alone.
  */
-const HQ_WIRE_GENERATION = 16;
 
 /** The scope of the organization's navigation, as an address names it. */
 export const NAVIGATION_SCOPE = JSON.stringify({ kind: "navigation" });
@@ -55,7 +57,7 @@ const structureSocketUrl = (
   query: Readonly<Record<string, string>>,
   scopes: ReadonlyArray<string>,
 ): string => {
-  const asked = new URLSearchParams({ ...query, wire: String(HQ_WIRE_GENERATION) });
+  const asked = new URLSearchParams({ ...query, wire: String(HQ_WIRE_NUMBER) });
   if (unpacks) asked.set("pack", "gzip");
   // A script's browser is not one of the person's open ones: HQ leaves it out of that list.
   if (page.navigator?.webdriver) asked.set("driven", "1");

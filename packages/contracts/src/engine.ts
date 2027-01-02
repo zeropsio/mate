@@ -1600,9 +1600,8 @@ export const ConversationRow = Schema.Struct({
    */
   archived: Schema.optionalKey(Schema.Literal(true)),
   /**
-   * What a crewmate's run on is on this moment, which its crew's rows say beside its piece: the call
-   * it makes, or thinking between two. On a crewmate's row alone, while its run is on; absent on any
-   * other, and from an older server.
+   * What its run is on this moment: the call it makes; between two, thinking on a crewmate's row and
+   * absent on any other. Absent while no run is on, and from an older server.
    */
   liveStep: ForwardCompatibleOptional(ThreadLiveStep),
 });

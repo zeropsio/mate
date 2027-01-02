@@ -15,7 +15,6 @@ import {
 } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { rowKind, rowStands, standsKind } from "@t3tools/shared/conversationKind";
-import type { MateLiveView } from "@t3tools/shared/hqMates";
 import {
   maskSecrets,
   messagePreviewText,
@@ -121,7 +120,6 @@ export type AgentActivityThread = Pick<
     | null
     | undefined;
   readonly liveStep?: ThreadLiveStep | null | undefined;
-  readonly refusal?: MateLimitSource["refusal"];
 };
 
 export interface ZeropsAgentActivity {
@@ -715,7 +713,7 @@ export function activityOfNow(
  * the overview's `conversations`): the engine already says what the conversation is on, so the
  * row's state is the kind — nothing is resolved again from turn and session literals.
  */
-const isoOf = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
+export const isoOf = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
 
 /** The later of two instants, either of which may not have happened. */
 const laterOf = (a: number | null, b: number | null) =>
@@ -754,7 +752,6 @@ export function rowAgentActivity(
   environmentId: EnvironmentId,
   lastVisitedAt: string | undefined,
   { nowMs, liveStepWords, limit: held }: AgentActivityReading,
-  main?: MateLiveView["main"],
 ): ZeropsAgentActivity {
   const { state } = row;
   const threadId = ThreadId.make(row.conversationId);
@@ -836,8 +833,7 @@ export function rowAgentActivity(
     ...(row.subjectTask === true ? { askedByTask: true as const } : {}),
     ...(row.subjectNotice === true ? { askedByNotice: true as const } : {}),
     ...(row.subjectAssistant === true ? { askedByAssistant: true as const } : {}),
-    // Engine rows own state and words; their matching overview still owns the live step.
-    ...agentActivityLiveStep(main?.id === threadId ? main : {}, kind, liveStepWords),
+    ...agentActivityLiveStep(row, kind, liveStepWords),
     ...((told?.onItsOwn ?? (state.kind === "working" && state.waitsOnHelpers))
       ? {
           waitsOnHelpers: true as const,

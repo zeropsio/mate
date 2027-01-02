@@ -609,29 +609,9 @@ const identity = {
   board: { protocol: 1 },
   previews: { protocol: 3 },
 };
-const mainThread = {
-  id: "main",
-  title: "Ship it",
-  hasPendingApprovals: false,
-  hasPendingUserInput: false,
-  hasActionableProposedPlan: false,
-  interactionMode: "default",
-  backgroundLiveness: null,
-  session: null,
-  latestTurn: null,
-  latestUserMessageAt: summaryAt,
-  updatedAt: summaryAt,
-  latestUserMessagePreview: { text: "Ship it" },
-  latestMessagePreview: null,
-  planProgress: null,
-  pendingQuestion: null,
-  usagePause: null,
-  liveStep: null,
-};
 const said = {
   identity,
-  main: mainThread,
-  threads: { list: [], omitted: 0 },
+  mainConversation: "main",
   conversations: [],
   crew: { status: "off" },
   logins: {},
@@ -643,8 +623,7 @@ const said = {
 };
 const none = {
   ...said,
-  main: null,
-  threads: null,
+  mainConversation: null,
   conversations: null,
   crew: null,
   logins: null,
@@ -674,8 +653,7 @@ const summaryStates = [
     raw: said,
     overview: {
       identity,
-      main: mainThread,
-      threads: { list: [], omitted: 0 },
+      mainConversation: "main",
       conversations: [],
       crew: { status: "off" },
       logins: {},
@@ -686,7 +664,7 @@ const summaryStates = [
   {
     state: "no section said",
     raw: none,
-    overview: { identity, main: null },
+    overview: { identity, mainConversation: null },
     attention: null,
     health: null,
   },
@@ -695,8 +673,7 @@ const summaryStates = [
     raw: stored,
     overview: {
       identity,
-      main: mainThread,
-      threads: { list: [], omitted: 0 },
+      mainConversation: "main",
       conversations: [],
       crew: { status: "off" },
       logins: {},
@@ -706,7 +683,7 @@ const summaryStates = [
   },
 ];
 
-// witness: packages/client-runtime/src/data/families/hqMate.ts | if (value !== undefined && (value !== null || section === "main")) overview[section] = value; → if (value !== undefined) overview[section] = value;
+// witness: packages/client-runtime/src/data/families/hqMate.ts | (value !== null || section === "mainConversation") → true
 it("ST92: A Mate's summary reads into its menu state, its attention and its health as HQ relays them, whether every section is said live, none is said, or every section is stored while the Mate is away; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed", () => {
   for (const { state, raw, overview, attention, health } of summaryStates) {
     const read = readSummary(raw);

@@ -1,3 +1,5 @@
+import { HQ_WIRE_NUMBER } from "@t3tools/shared/hqWire";
+
 import { publicKey } from "../../zerops/hq/browserKey.ts";
 import { endIssuedSession } from "./issuedSessions.ts";
 import { makeMateTicketAhead } from "./mateTicketAhead.ts";
@@ -272,7 +274,7 @@ it("AD-APPAHEAD: An address that names an application says whose detail the page
 });
 
 // witness: packages/client-runtime/src/data/adapters/issuedSessions.ts | end.method === "DELETE" → end.method === "POST"
-it("AD-WIREBOUNDARY: The structure socket keeps its generation and a Mate logout receives no HQ header", () => {
+it("AD-WIREBOUNDARY: The structure socket says the page's one number, the same its requests say, and a Mate logout receives no HQ header; breaks: HQ refusing older pages refuses the newest one too, and it reloads without end", () => {
   const before = globalThis.fetch;
   const wires: Array<string | null> = [];
   try {
@@ -286,7 +288,9 @@ it("AD-WIREBOUNDARY: The structure socket keeps its generation and a Mate logout
       token: SESSION,
     });
     expect(wires).toEqual([null]);
-    expect(new URL(openedAhead().asked().url).searchParams.get("wire")).toBe("16");
+    expect(new URL(openedAhead().asked().url).searchParams.get("wire")).toBe(
+      String(HQ_WIRE_NUMBER),
+    );
   } finally {
     globalThis.fetch = before;
   }
@@ -348,7 +352,7 @@ it("AD-AHEADWIRE: The early ticket and HQ session end carry the same number as t
     );
     await ahead?.ticket.take("v5", SESSION);
     endIssuedSession({ url: ADDRESS + "/api/session", method: "DELETE", token: SESSION });
-    expect(wires).toEqual(["19", "19", "19", "19"]);
+    expect(wires).toEqual(["20", "20", "20", "20"]);
   } finally {
     globalThis.fetch = before;
   }

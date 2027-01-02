@@ -1,4 +1,4 @@
-import { RunId, TurnId } from "@t3tools/contracts";
+import { RunId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { engineRow } from "../__fixtures__/mateEngine.ts";
 import {
@@ -42,26 +42,9 @@ it("PJ76: A weekly usage refusal that gives only a time of day cannot invent tom
   ).toMatchObject({ resetsAt: null });
 });
 
-// witness: packages/client-runtime/src/data/projections/mateLimit.ts | source.refusal.resetsAt !== null && Date.parse(source.refusal.resetsAt) <= nowMs → source.refusal.resetsAt !== null && Date.parse(source.refusal.resetsAt) < nowMs
-it("PJ95: A parked usage refusal reads limited until its provider deadline and expired from that instant, whether HQ's overview or the Mate's session carries it", () => {
+// witness: packages/client-runtime/src/data/projections/mateLimit.ts |     source.session?.usageLimitResetAt ?? →
+it("PJ95: A usage refusal the Mate's session carries reads limited until its provider deadline and expired from that instant", () => {
   const deadline = "2026-10-08T10:00:01.000Z";
-  const refused = {
-    latestTurn: null,
-    session: null,
-    refusal: { turnId: TurnId.make("refused"), provider: "Claude", resetsAt: deadline },
-  };
-  expect(projectMateLimit(refused, Date.parse(deadline) - 1)).toEqual({
-    kind: "limited",
-    turnId: "refused",
-    provider: "Claude",
-    resetsAt: deadline,
-  });
-  expect(projectMateLimit(refused, Date.parse(deadline))).toEqual({
-    kind: "expired",
-    turnId: "refused",
-    provider: "Claude",
-    resetsAt: deadline,
-  });
   const sessionRefused = {
     latestTurn: {
       turnId: "refused",

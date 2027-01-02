@@ -201,7 +201,7 @@ it("RS5: A row's snippet is the agent's latest words with their credentials mask
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts |     ...(liveStep === undefined ? {} : { liveStep }), →     ...(liveStep === undefined ? {} : {}),
-it("RS-CREWSTEP: A crewmate's row says what its run on does this moment: the call it makes, by its tool and the file, search or command it names with credentials masked, or thinking between two; no row of the person's own conversations says it, nor one with no run on; breaks: a crew's card says for an hour that five of it are building and nothing of what they do", () => {
+it("RS-CREWSTEP: A conversation's row says what its run on does this moment: the call it makes, by its tool and the file, search or command it names with credentials masked; between two calls a crewmate's says thinking and a person's says nothing, so its reader keeps the step before, and one with no run on says none; breaks: a crew's card or a Mate's menu row says for an hour that it works and nothing of what it does", () => {
   const at = "1970-01-01T00:00:00.300Z";
   const crewmate = {
     instanceId: "claudeAgent",
@@ -231,7 +231,8 @@ it("RS-CREWSTEP: A crewmate's row says what its run on does this moment: the cal
       },
     }),
     step({ ...on, liveCall: null })?.kind,
-    step({ activeRun: run(1), liveCall: edits }),
+    step({ activeRun: run(1), liveCall: edits })?.kind,
+    step({ activeRun: run(1), liveCall: null }),
     step({ agent: crewmate, activeRun: null, liveCall: null }),
   ]).toEqual([
     {
@@ -253,6 +254,7 @@ it("RS-CREWSTEP: A crewmate's row says what its run on does this moment: the cal
       calls: [expect.objectContaining({ command: expect.not.stringContaining(token) })],
     }),
     "thinking",
+    "calls",
     undefined,
     undefined,
   ]);

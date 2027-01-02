@@ -386,7 +386,7 @@ it.effect(
           }),
         ),
       );
-      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?wire=16&pack=gzip"]);
+      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?wire=20&pack=gzip"]);
       expect(reloads).toBe(1);
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "reload_required" });
     }),
@@ -432,8 +432,8 @@ it.effect(
       );
       expect(heard).toEqual(["v1"]);
       expect(urls).toEqual([
-        "wss://hq.invalid/api/structure/ws?wire=16&pack=gzip",
-        "wss://hq.invalid/api/structure/ws?ticket=t+1&after=session&wire=16&pack=gzip",
+        "wss://hq.invalid/api/structure/ws?wire=20&pack=gzip",
+        "wss://hq.invalid/api/structure/ws?ticket=t+1&after=session&wire=20&pack=gzip",
       ]);
     }),
 );
@@ -781,12 +781,12 @@ it("AD-HQWIRE: Each ordinary HQ request says this build's number once across ren
   await api.publishArtifact("app", { files: [] }).catch(() => undefined);
   expect(asks.at(-1)?.body).toBeInstanceOf(FormData);
   expect(asks.map((init) => new Headers(init.headers).get("X-HQ-Wire"))).toEqual(
-    Array(6).fill("19"),
+    Array(6).fill("20"),
   );
   expect(asks.every((init) => init.redirect === "error")).toBe(true);
   expect(
     new Headers(hqRequest({ headers: new Headers({ "x-hq-wire": "1" }) }).headers).get("X-HQ-Wire"),
-  ).toBe("19");
+  ).toBe("20");
 });
 
 const limits = {

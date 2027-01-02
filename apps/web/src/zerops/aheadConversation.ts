@@ -7,6 +7,7 @@ import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { hqMainChatsAtom } from "../state/zerops";
 import { useMateSignIn } from "./useMateSignIn";
 import { useAtomValue } from "@effect/atom-react";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -14,8 +15,11 @@ import {
   defaultInstanceIdForDriver,
   ProjectId,
   ProviderDriverKind,
+  ThreadId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { mainRowOf } from "@t3tools/shared/hqMates";
+import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 
@@ -26,26 +30,34 @@ import { hqMatesAtom } from "../state/zerops";
 const viewNaming = Atom.family((key: string) =>
   Atom.make((get) => {
     for (const mate of get(hqMatesAtom)?.mates.values() ?? [])
-      if (mate.main && `${mate.identity?.environmentId}/${mate.main.id}` === key) return mate;
+      if (
+        mate.mainConversation != null &&
+        `${mate.identity?.environmentId}/${mate.mainConversation}` === key
+      )
+        return mate;
     return null;
   }),
 );
 // Read apart from the view, so the row is made anew only when what it draws changes.
-const mainNamed = Atom.family((key: string) => Atom.make((get) => get(viewNaming(key))?.main));
-const agentNamed = Atom.family((key: string) =>
+const rowNamed = Atom.family((key: string) =>
   Atom.make((get) => {
-    const mate = get(viewNaming(key));
-    const agent = mate?.conversations?.find(
-      (row) => String(row.conversationId) === String(mate.main?.id),
-    )?.agent;
-    return agent?.driver ?? null;
-  }),
+    const row = mainRowOf(get(viewNaming(key)));
+    return row === undefined
+      ? null
+      : {
+          id: ThreadId.make(row.conversationId),
+          title: row.subject ?? "New thread",
+          at: DateTime.formatIso(DateTime.makeUnsafe(row.at)),
+          asked: row.subject !== null,
+          driver: row.agent?.driver ?? "claudeAgent",
+        };
+  }).pipe(Atom.withEquality(sameValue)),
 );
 
 /** The row HQ holds of a conversation, in the shape of the Mate's own. */
 export const aheadShell = Atom.family((key: string) =>
   Atom.make((get): EnvironmentThreadShell | null => {
-    const main = get(mainNamed(key));
+    const main = get(rowNamed(key));
     const environmentId = get(viewNaming(key))?.identity?.environmentId;
     if (!main || environmentId === undefined) return null;
     return {
@@ -56,23 +68,21 @@ export const aheadShell = Atom.family((key: string) =>
       // As this browser last saw it, else read from the Mate: until then the picker holds its place
       // without a name.
       modelSelection: rememberedConversationModel(key) ?? {
-        instanceId: defaultInstanceIdForDriver(
-          ProviderDriverKind.make(get(agentNamed(key)) ?? "claudeAgent"),
-        ),
+        instanceId: defaultInstanceIdForDriver(ProviderDriverKind.make(main.driver)),
         model: "",
       },
       runtimeMode: DEFAULT_RUNTIME_MODE,
-      interactionMode: main.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       branch: null,
       worktreePath: null,
       latestTurn: null,
-      createdAt: main.updatedAt,
-      updatedAt: main.updatedAt,
+      createdAt: main.at,
+      updatedAt: main.at,
       archivedAt: null,
       settledOverride: null,
       settledAt: null,
       session: null,
-      latestUserMessageAt: main.latestUserMessageAt,
+      latestUserMessageAt: main.asked ? main.at : null,
       hasPendingApprovals: false,
       hasPendingUserInput: false,
       hasActionableProposedPlan: false,

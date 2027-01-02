@@ -21,13 +21,7 @@ import {
 } from "./hqMates.ts";
 import { HqMergers } from "./hqMergers.ts";
 import { HqApplicationModes } from "./hqModes.ts";
-import {
-  MateOverview,
-  OverviewCrew,
-  OverviewLogins,
-  OverviewMain,
-  OverviewThreads,
-} from "./mateLink.ts";
+import { MateOverview, OverviewCrew, OverviewLogins } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision, HqMoveTo, HqMoveRefusals, HqMoveServices } from "./hqOffers.ts";
 import { HqAppTask, HqSourceHealth, taskSourceFields } from "./hqIntake.ts";
@@ -1711,9 +1705,7 @@ const HqMateSummaryWords = Schema.Struct({
  */
 const HqMateSummarySections = {
   identity: MateSummaryIdentity,
-  main: Schema.NullOr(OverviewMain),
   mainConversation: Schema.NullOr(Schema.String),
-  threads: Schema.NullOr(OverviewThreads),
   conversations: Schema.NullOr(NavigationConversations),
   crew: Schema.NullOr(OverviewCrew),
   logins: Schema.NullOr(OverviewLogins),

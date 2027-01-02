@@ -2,7 +2,6 @@
 import {
   heldAskOf,
   rowAgentActivity,
-  threadAgentActivity,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -26,12 +25,9 @@ function toldActivity(
   const row = overview.conversations?.find(
     ({ conversationId }) => ThreadId.make(conversationId) === threadId,
   );
-  const reading = { nowMs: Date.now(), liveStepWords };
-  if (row !== undefined) return rowAgentActivity(row, environmentId, undefined, reading);
-  const { main } = overview;
-  return main?.id === threadId
-    ? threadAgentActivity({ ...main, environmentId }, undefined, reading)
-    : undefined;
+  return row === undefined
+    ? undefined
+    : rowAgentActivity(row, environmentId, undefined, { nowMs: Date.now(), liveStepWords });
 }
 
 /**
@@ -73,7 +69,7 @@ export function askNotice(
   return isMateWait(row) ? waitingNotice(row, yours) : undefined;
 }
 
-/** What rings of a Mate: a chat of its own, by its title, or its crew's ask in its row's words. */
+/** What rings of a Mate: a chat of its own, by what it was asked (empty where unknown), or its crew's ask in its row's words. */
 type Rung = { readonly name: string; readonly title: string } & (
   | { readonly kind: "crew"; readonly word: string }
   | { readonly kind: "input" | "completion"; readonly asks?: WaitNotice | undefined }
@@ -102,7 +98,7 @@ export function ringWords(ring: Rung): {
   }
   return {
     title: `${name} · ${ring.kind === "completion" ? "Thread completed" : "Thread failed"}`,
-    body: maskSecrets(ring.title),
+    body: ring.title === "" ? undefined : maskSecrets(ring.title),
     word: "Open thread",
   };
 }

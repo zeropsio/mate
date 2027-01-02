@@ -295,30 +295,12 @@ export const mateRunningChatsAtom = Atom.family((projectId: string) =>
     const relayed =
       overview?.presence.overview === "live" ? overview.identity?.environmentId : undefined;
     if (relayed !== undefined) {
-      const main = overview?.main;
-      const titles = new Map(overview?.threads?.list.map(({ id, title }) => [id, title]));
-      if (main != null) {
-        const limit = get(
-          mateLimitAtom(scopedThreadKey({ environmentId: relayed, threadId: main.id })),
-        );
-        read(
-          relayed,
-          threadAgentActivity({ ...main, environmentId: relayed }, undefined, {
-            nowMs: Date.now(),
-            limit,
-            liveStepWords,
-          }),
-          main.title,
-        );
-      }
-      for (const row of overview?.conversations ?? []) {
-        const id = ThreadId.make(row.conversationId);
+      for (const row of overview?.conversations ?? [])
         read(
           relayed,
           rowAgentActivity(row, relayed, undefined, { nowMs: Date.now(), liveStepWords }),
-          (id === main?.id ? main.title : titles.get(id)) ?? row.subject ?? undefined,
+          row.subject ?? undefined,
         );
-      }
     }
     const environmentId = get(environmentOfProjectAtom(projectId));
     if (

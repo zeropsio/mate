@@ -80,15 +80,7 @@ const engineRow: ConversationRow = {
 };
 const overview = {
   presence: { online: true, since: startedAt, overview: "live" },
-  main: {
-    ...chat,
-    latestUserMessagePreview: { text: "Publish the release notes" },
-    latestMessagePreview: null,
-    planProgress: null,
-    pendingQuestion: null,
-    usagePause: null,
-    liveStep: null,
-  },
+  mainConversation: threadId,
 } satisfies MateLiveView;
 const relayed = { ...overview, conversations: [engineRow] };
 const input: MateActivityInput = {
@@ -101,21 +93,29 @@ const input: MateActivityInput = {
   liveStepWords: (step) => ({ words: step.kind }),
 };
 
-// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | input.followed || (engineRow === undefined && main?.id !== threadId) → (engineRow === undefined && main?.id !== threadId)
-it("PJ201: A Mate reads the named conversation's words from its followed shell, then its engine row, then HQ's matching overview, then its held shell. A shell the page left gives way to HQ's words of that conversation.", () => {
-  const held = { ...shell, latestUserMessagePreview: { text: "Review the logs" } };
-  const other = { ...overview, main: { ...overview.main, id: ThreadId.make("other") } };
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | const shell = input.followed || engineRow === undefined ? input.shell : null; → const shell = engineRow === undefined ? input.shell : null;
+it("PJ201: A Mate reads the named conversation's words from its followed shell, then from its engine row, and from the shell its page left only where HQ holds no row of it; breaks: a Mate's menu row says an ask older than the one its person just sent", () => {
   const subjects = [
     projectMateActivity(input)?.subject,
     projectMateActivity({ ...input, followed: false })?.subject,
     projectMateActivity({ ...input, followed: false, overview })?.subject,
-    projectMateActivity({ ...input, followed: false, overview: other, shell: held })?.subject,
   ];
-  expect(subjects).toEqual([
-    "Update the navigation",
-    "Fix the build",
-    "Publish the release notes",
-    "Review the logs",
+  expect(subjects).toEqual(["Update the navigation", "Fix the build", "Update the navigation"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts |     ...agentActivityLiveStep(row, kind, liveStepWords), →
+it("PJ-ROWSTEP: A Mate's own conversation nobody follows reads as on the step its row names while its run is on, and keeps its dots where the row names none; breaks: the menu says only Working for a Mate whose report says what it does", () => {
+  const step = (row: Partial<ConversationRow>) =>
+    projectMateActivity({
+      ...input,
+      followed: false,
+      overview: { ...overview, conversations: [{ ...engineRow, ...row }] },
+    })?.liveStep;
+  const liveStep = { kind: "thinking", since: startedAt } as const;
+  expect([step({ liveStep }), step({}), step({ liveStep, state: { kind: "idle" } })]).toEqual([
+    { words: "thinking" },
+    undefined,
+    undefined,
   ]);
 });
 

@@ -31,7 +31,7 @@ import type { ZcpStatus } from "../ZeropsZcpStatus.ts";
 import { parseZcpStatus } from "../ZeropsZcpStatus.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
-import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
+import { mateOperatorOf, mateOverviewOf, wholeFrameBytes } from "./zeropsHqOverview.ts";
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 const decodeCrew = Schema.decodeUnknownSync(CrewSnapshot);
@@ -516,12 +516,16 @@ const RUNNING = {
   },
 };
 
-const engineOverview = (rows: ReadonlyArray<ConversationRow>, maxBytes?: number) =>
+const engineOverview = (
+  rows: ReadonlyArray<ConversationRow>,
+  maxBytes?: number,
+  threads: ReadonlyArray<EngineChat> = [chat("main")],
+) =>
   decodeOverview(
     mateOverviewOf(
       {
         identity: { ...IDENTITY, engine: { protocol: 1 } },
-        threads: [chat("main")],
+        threads,
         auth: NO_LOGINS,
         crew: CREW_OFF_SNAPSHOT,
         conversations: rows,
@@ -532,8 +536,8 @@ const engineOverview = (rows: ReadonlyArray<ConversationRow>, maxBytes?: number)
 
 // witness: apps/server/src/zerops/hqOverview/summaryOutbox.ts | if (held !== outbox.version) outbox.sections.clear(); →
 it("HO47: The overview goes up whole the first time in a server run and whenever HQ holds another version of it than the run last sent, while HQ holds the last one only its changed sections go with a raised version, and nothing changed sends no frame; breaks: every relink sends HQ the whole Mate, or HQ is sent sections of a summary it never held", () => {
-  const before = overviewOf([chat("main")]);
-  const after = overviewOf([chat("main"), chat("other")]);
+  const before = engineOverview([row("main")]);
+  const after = engineOverview([row("main"), row("other")]);
   const outbox = emptySummaryOutbox();
   expect(summaryFrameOf(before, outbox, undefined)).toEqual({
     type: "overview",
@@ -555,103 +559,20 @@ it("HO47: The overview goes up whole the first time in a server run and whenever
   });
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | latestUserMessagePreview: previewOf(thread.latestUserMessagePreview?.text), → latestUserMessagePreview: previewOf(thread.latestMessagePreview?.text),
-it("HO1: HQ shows a Mate's main chat as the Mate's own menu row does: its session, its latest turn, the person's and the agent's last words, the plan's step and what the running turn is on", () => {
-  const main = chat(
-    "main",
-    {
-      ...RUNNING,
-      updatedAt: "2026-10-02T10:00:05Z",
-      latestUserMessageAt: "2026-10-02T10:00:00Z",
-      latestUserMessagePreview: {
-        role: "user",
-        text: "Add a login page",
-        createdAt: "2026-10-02T10:00:00Z",
-      },
-      latestMessagePreview: {
-        role: "assistant",
-        text: "Reading the router",
-        createdAt: "2026-10-02T10:00:04Z",
-      },
-      planProgress: { step: "Wire the form", completedSteps: 1, totalSteps: 3 },
-      liveStep: { kind: "thinking", since: "2026-10-02T10:00:04Z" },
-      usagePause: null,
-    },
-    WORKING,
-  );
-  const overview = overviewOf([main, chat("other")]);
-  expect(overview.main).toEqual({
-    id: "main",
-    title: "main",
-    hasPendingApprovals: false,
-    hasPendingUserInput: false,
-    hasActionableProposedPlan: false,
-    interactionMode: "default",
-    backgroundLiveness: null,
-    session: { status: "running", lastError: null },
-    latestTurn: {
-      turnId: "turn-1",
-      state: "running",
-      requestedAt: "2026-10-02T10:00:00Z",
-      startedAt: "2026-10-02T10:00:01Z",
-      completedAt: null,
-    },
-    latestUserMessageAt: "2026-10-02T10:00:00Z",
-    updatedAt: "2026-10-02T10:00:05Z",
-    latestUserMessagePreview: { text: "Add a login page" },
-    latestMessagePreview: { role: "assistant", text: "Reading the router" },
-    planProgress: { step: "Wire the form" },
-    pendingQuestion: null,
-    refusal: null,
-    usagePause: null,
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | mainConversation: primary?.id ?? null, → ...(primary === undefined ? {} : { mainConversation: primary.id }),
+it("HO1: An overview says each conversation once, on its own row: it names the Mate's own conversation, or none, and repeats no conversation beside the rows; breaks: HQ refuses the whole report of a Mate nobody has asked anything yet", () => {
+  const main = row("main", {
+    state: { kind: "working", since: 1, waitsOnHelpers: false },
     liveStep: { kind: "thinking", since: "2026-10-02T10:00:04Z" },
   });
-  expect(overview.identity).toEqual(IDENTITY);
-});
-
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | completedAt: thread.latestTurn?.completedAt ?? null, → completedAt: thread.latestTurn?.startedAt ?? null,
-it("HO2: A chat the Mate finished a turn in reads idle to HQ, never done or woke, with the turn's completion beside it; a chat that asks, runs or broke reads approval, working or failed", () => {
-  const completed = {
-    turnId: "turn-9",
-    state: "completed",
-    requestedAt: "2026-10-02T09:00:00Z",
-    startedAt: "2026-10-02T09:00:01Z",
-    completedAt: "2026-10-02T09:05:00Z",
-    assistantMessageId: null,
-  };
-  const overview = overviewOf([
-    chat("asks", { hasPendingApprovals: true }, APPROVAL),
-    chat("runs", RUNNING, WORKING),
-    chat("finished", { latestTurn: completed }),
-    chat("broke", { session: { ...RUNNING.session, status: "error", lastError: "boom" } }, FAILED),
-  ]);
-  const digest = (id: string) => overview.threads.list.find((entry) => entry.id === id);
-  expect(digest("asks")?.kind).toBe("approval");
-  expect(digest("runs")?.kind).toBe("working");
-  expect(digest("broke")?.kind).toBe("failed");
-  expect(digest("finished")).toEqual({
-    id: "finished",
-    title: "finished",
-    kind: "idle",
-    turnId: "turn-9",
-    turnState: "completed",
-    completedAt: "2026-10-02T09:05:00Z",
-  });
-});
-
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | .slice(0, MATE_OVERVIEW_THREADS_MAX) → .slice(0, MATE_OVERVIEW_THREADS_MAX - 1)
-it("HO3: HQ lists every chat that is not idle, then the newest idle ones up to forty, and counts the rest", () => {
-  const at = (minute: number) => `2026-10-02T10:${String(minute).padStart(2, "0")}:00Z`;
-  const waiting = ["w1", "w2", "w3"].map((id) =>
-    chat(id, { hasPendingUserInput: true, updatedAt: at(0) }, QUESTION),
-  );
-  const resting = Array.from({ length: 45 }, (_, index) =>
-    chat(`r${String(index + 1)}`, { updatedAt: at(index + 1) }),
-  );
-  const { threads } = overviewOf([...resting, ...waiting]);
-  const newest = Array.from({ length: 37 }, (_, index) => `r${String(45 - index)}`);
-  expect(threads.list.map((entry) => entry.id)).toEqual(["w1", "w2", "w3", ...newest]);
-  expect(threads.omitted).toBe(8);
+  const said = (overview: MateOverview) => [
+    Object.keys(overview).toSorted(),
+    overview.mainConversation,
+  ];
+  const sections = ["conversations", "crew", "identity", "logins", "mainConversation"];
+  expect(said(engineOverview([main]))).toEqual([sections, "main"]);
+  expect(engineOverview([main]).conversations).toEqual([main]);
+  expect(said(engineOverview([], undefined, []))).toEqual([sections, null]);
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | if (crew === undefined) return { status: "off" }; → if (crew === undefined) return { status: "none" };
@@ -665,8 +586,8 @@ it("HO4: The crew reads off until the crew engine is heard from, and carries no 
   expect(crewOf(undefined)).toEqual({ status: "off" });
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | thread.archivedAt === null && thread.crew === undefined; → thread.archivedAt === null;
-it("HO5: A crewmate's chat is never listed among the person's chats; the crew digest shows each crewmate with its chat's kind and its login, the crew's attention, with the crew each row is of, and its ready tasks each with the title of the work it waits on, and whether the person lands", () => {
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | threadKind: chat === undefined ? null : crewmateKindOf(chat), → threadKind: null,
+it("HO5: A crewmate's chat is never the Mate's own conversation; the crew digest shows each crewmate with its chat's kind and its login, the crew's attention, with the crew each row is of, and its ready tasks each with the title of the work it waits on, and whether the person lands", () => {
   const leadsChat = chat(
     "crew-lead-1",
     {
@@ -676,7 +597,7 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
     APPROVAL,
   );
   const overview = overviewOf([chat("main"), leadsChat], CREW);
-  expect(overview.threads.list.map((entry) => entry.id)).toEqual(["main"]);
+  expect(overview.mainConversation).toBe("main");
   expect(overview.crew).toEqual({
     status: "applied",
     crewmates: [
@@ -1010,7 +931,8 @@ it("HO-READYWAITS: A crew digest's ready pieces are those its crew's own record 
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | step.calls.slice(-MATE_LIVE_STEP_BOUNDS.calls) → step.calls.slice(0, MATE_LIVE_STEP_BOUNDS.calls)
-it("HO6: A running turn's live step keeps its four newest calls, each of their words cut to what a row shows", () => {
+it("HO6: The live step on a conversation's row keeps its four newest calls, each of their words masked and cut to what a menu row shows; breaks: a credential in a command a Mate runs reaches HQ and everybody who sees the Mate's row", () => {
+  const CALL_SECRET = "sk-ant-api03-" + "x".repeat(40);
   const call = (index: number) => ({
     id: `call-${String(index)}`,
     activityKind: "tool.updated",
@@ -1018,48 +940,45 @@ it("HO6: A running turn's live step keeps its four newest calls, each of their w
     title: "Command run",
     detail: `Bash: ${"x".repeat(400)}`,
     toolName: "Bash",
-    command: "y".repeat(300),
+    command: `curl -H ${CALL_SECRET} ${"y".repeat(300)}`,
     input: Object.fromEntries(
       Array.from({ length: 6 }, (_, key) => [`key${String(key)}`, "z".repeat(200)]),
     ),
     files: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"],
     startedAt: "2026-10-02T10:00:00Z",
   });
-  const main = chat(
-    "main",
-    {
-      ...RUNNING,
-      liveStep: {
-        kind: "calls",
-        since: "2026-10-02T10:00:05Z",
-        calls: Array.from({ length: 6 }, (_, index) => call(index + 1)),
-      },
+  const works = row("main", {
+    state: { kind: "working", since: 1, waitsOnHelpers: false },
+    liveStep: {
+      kind: "calls",
+      since: "2026-10-02T10:00:05Z",
+      calls: Array.from({ length: 6 }, (_, index) => call(index + 1)),
     },
-    WORKING,
-  );
-  const step = overviewOf([main]).main?.liveStep;
+  });
+  const step = engineOverview([works]).conversations?.[0]?.liveStep;
   if (step?.kind !== "calls") throw new Error("expected calls");
   expect(step.calls.map((entry) => entry.id)).toEqual(["call-3", "call-4", "call-5", "call-6"]);
   const [first] = step.calls;
   expect(first?.detail?.length).toBe(280);
   expect(first?.command?.length).toBe(200);
+  expect(first?.command).not.toContain(CALL_SECRET);
   expect(Object.keys(first?.input ?? {})).toEqual(["key0", "key1", "key2", "key3"]);
   expect(Object.values(first?.input ?? {}).every((value) => value.length === 120)).toBe(true);
   expect(first?.files).toEqual(["a.ts", "b.ts", "c.ts"]);
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | textOf(title, MATE_TITLE_MAX) ?? "…" → cut(title.trim(), MATE_TITLE_MAX) || "…"
-it("HO7: A secret in a chat's title never leaves the Mate, in the main chat or in the list", () => {
-  const secret = "DATABASE_PASSWORD=hunter2-rotated";
-  const overview = overviewOf([chat("main", { title: `Rotate ${secret}` })]);
-  expect(overview.main?.title).not.toContain("hunter2");
-  expect(overview.threads.list[0]?.title).not.toContain("hunter2");
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | subject: textOf(row.subject, max), → subject: row.subject,
+it("HO7: A secret in what a conversation was asked never leaves the Mate", () => {
+  const asked = row("main", { subject: "Rotate DATABASE_PASSWORD=hunter2-rotated" });
+  expect(engineOverview([asked]).conversations?.[0]?.subject).toMatch(/^Rotate (?!.*hunter2)/u);
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |         .replace(/[\uD800-\uDBFF]$/, "") →         .replace(/$^/, "")
-it("HO-WHOLECHAR: A title cut where an emoji stands leaves the whole emoji out; breaks: half a character makes HQ's database refuse the Mate's whole report, and close its link, at every reconnect", () => {
-  const title = overviewOf([chat("main", { title: `${"a".repeat(118)}😀 and more` })]).main?.title;
-  expect(title).toBe(`${"a".repeat(118)}…`);
+it("HO-WHOLECHAR: An ask cut where an emoji stands leaves the whole emoji out; breaks: half a character makes HQ's database refuse the Mate's whole report, and close its link, at every reconnect", () => {
+  const asked = row("main", { subject: `${"a".repeat(MATE_LINK_TEXT_MAX - 2)}😀 and more` });
+  expect(engineOverview([asked]).conversations?.[0]?.subject).toBe(
+    `${"a".repeat(MATE_LINK_TEXT_MAX - 2)}…`,
+  );
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | .filter((login) => !login.default) → .filter((login) => login.default)
@@ -1162,45 +1081,24 @@ it("HO9: A signed-out login keeps its last signer for display and is signed in b
   });
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | let oldest = list.findLastIndex(isResting); → let oldest = list.findIndex(isResting);
-it("HO10: An overview over the link's frame bound drops idle chats, oldest first, and counts them; the main chat and every chat that is not idle stay", () => {
-  const at = (minute: number) => `2026-10-02T10:${String(minute).padStart(2, "0")}:00Z`;
-  const threads = [
-    chat("waits", { hasPendingUserInput: true, updatedAt: at(0) }, QUESTION),
-    ...Array.from({ length: 5 }, (_, index) =>
-      chat(`r${String(index + 1)}`, { updatedAt: at(index + 1) }),
-    ),
-  ];
-  const fitted = (maxBytes: number) =>
-    decodeOverview(
-      mateOverviewOf(
-        {
-          identity: IDENTITY,
-          threads,
-          conversations: [],
-          auth: NO_LOGINS,
-          crew: CREW_OFF_SNAPSHOT,
-        },
-        maxBytes,
-      ),
-    );
-  const frameBytes = (overview: MateOverview) =>
-    linkFrameBytes(JSON.stringify({ type: "overview", full: true, overview }));
-  const whole = frameBytes(fitted(Number.MAX_SAFE_INTEGER));
-
-  const tight = fitted(whole - 1);
-  expect(frameBytes(tight)).toBeLessThanOrEqual(whole - 1);
-  expect(tight.threads.list.map((entry) => entry.id)).toEqual(["waits", "r5", "r4", "r3", "r2"]);
-  expect(tight.threads.omitted).toBe(1);
-
-  // The main chat and the chats that wait are never dropped, whatever the bound.
-  const none = fitted(1);
-  expect(none.threads.list.map((entry) => entry.id)).toEqual(["waits"]);
-  expect(none.threads.omitted).toBe(5);
-  expect(none.main).not.toBeNull();
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | rows.map((row) => (other(row) ? unstepped(row) : row)) → rows.map(unstepped)
+it("HO10: An overview over the link's frame bound gives up the live steps of the other conversations first, and keeps the Mate's own step and every row whole; breaks: one busy helper's long command costs the menu what the Mate itself does, or a whole conversation", () => {
+  const works = (id: string) =>
+    row(id, {
+      state: { kind: "working", since: 1, waitsOnHelpers: false },
+      liveStep: { kind: "thinking", since: "2026-10-02T10:00:04Z" },
+    });
+  const rows = [works("main"), works("other"), row("rests")];
+  const whole = wholeFrameBytes(engineOverview(rows));
+  const tight = engineOverview(rows, whole - 1).conversations ?? [];
+  expect(tight.map((each) => [each.conversationId, each.liveStep?.kind, each.subject])).toEqual([
+    ["main", "thinking", "Task main"],
+    ["other", undefined, "Task other"],
+    ["rests", undefined, "Task rests"],
+  ]);
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | conversations: rows, → ...(rows.length === 0 ? {} : { conversations: rows }),
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | conversations: conversationsOf(input.conversations, primary?.id), → ...(input.conversations.length === 0 ? {} : { conversations: conversationsOf(input.conversations, primary?.id) }),
 it("HO46: A Mate whose engine has no conversation rows sends an empty list in its overview, so HQ can tell the engine answered", () => {
   const overview = mateOverviewOf({
     identity: { ...IDENTITY, engine: { protocol: 1 } },
@@ -1278,7 +1176,7 @@ it("HO38: HQ is told since when a conversation's run stopped answering, on that 
   expect(failed?.latestRun).not.toHaveProperty("unresponsiveSince");
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | restingRow(row) && (row.conversationId as string) !== overview.main?.id; → restingRow(row);
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | restingRow(row) && other(row); → restingRow(row);
 it("HO14: Over the frame bound, idle conversations go oldest first after the idle chats; the main chat's conversation and every one that is not idle stay", () => {
   const rows = [
     row("main", { at: 0 }),
@@ -1289,53 +1187,6 @@ it("HO14: Over the frame bound, idle conversations go oldest first after the idl
     engineOverview(rows, maxBytes).conversations?.map((each) => each.conversationId);
   expect(ids(Number.MAX_SAFE_INTEGER)).toEqual(["works", "r3", "r2", "r1", "r0", "main"]);
   expect(ids(1)).toEqual(["works", "main"]);
-});
-
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make(providerName)] → undefined
-it("HO15: A usage pause reaches HQ with its provider and its reset, or a null reset when the engine does not know it", () => {
-  const resetsAt = "2026-10-08T16:00:00Z";
-  for (const reset of [resetsAt, null]) {
-    const overview = overviewOf([
-      chat(
-        "main",
-        {
-          session: {
-            ...RUNNING.session,
-            providerName: "claudeAgent",
-            status: "ready",
-            activeTurnId: null,
-          },
-          usagePause:
-            reset === null
-              ? null
-              : {
-                  resetsAt: reset,
-                  window: "usage",
-                  held: 1,
-                  pausedAt: "2026-10-08T14:20:00Z",
-                  autoResume: true,
-                },
-        },
-        { kind: "paused" },
-      ),
-    ]);
-    expect(overview.main?.refusal).toEqual({ turnId: null, provider: "Claude", resetsAt: reset });
-    expect(overview.main?.usagePause).toEqual(reset === null ? null : { resetsAt: reset });
-  }
-});
-
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | state.kind === "paused" → state.kind === "paused" || thread.latestTurn?.state === "interrupted"
-it("HO16: The pause and refusal clear when the row leaves its pause, and a turn admitted afterwards reads working", () => {
-  const interrupted = {
-    ...RUNNING.latestTurn,
-    state: "interrupted",
-    completedAt: "2026-10-02T10:01:00Z",
-  };
-  const cleared = overviewOf([chat("main", { latestTurn: interrupted })]);
-  expect(cleared.main).toMatchObject({ refusal: null, usagePause: null });
-  const admitted = overviewOf([chat("main", RUNNING, WORKING)]);
-  expect(admitted.main).toMatchObject({ refusal: null, usagePause: null });
-  expect(admitted.threads.list[0]?.kind).toBe("working");
 });
 
 type ZcpStandUp = NonNullable<ZcpStatus["standup"]>;

@@ -4012,7 +4012,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
         "ThreadStatusFields.hasActionableProposedPlan",
       ],
     },
-    wireTypes: ["ThreadDigest"],
   },
   {
     concept: "version labels",

@@ -2119,6 +2119,6 @@ it.effect(
       );
       expect(bodies.at(-1)).toEqual({ requestId: saved, ...pins });
       // HQ takes pins only under the number they were written for.
-      expect(wires).toEqual([...Array(5).fill("19"), "17"]);
+      expect(wires).toEqual([...Array(5).fill("20"), "17"]);
     }),
 );

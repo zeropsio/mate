@@ -4,7 +4,7 @@ import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/m
 import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
-import { saveComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
+import { draftsUnsaved, saveComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
 import {
   type AskForWords,
   PRESS_ANSWER_MS,
@@ -548,4 +548,19 @@ it("RP-TAKE-NO-ROOM: With no room to remember the press the Mate is not asked an
   await page.read([footer], answers);
   expect(asked).toEqual([]);
   expect(page.box()).toBe("");
+});
+
+// witness: apps/web/src/composerDraftStore.ts | ) && !saveComposerDrafts(); → ) && saveComposerDrafts();
+it("RP-DRAFTSUNSAVED: Words in a composer hold a reload HQ asks for only while the browser's storage has no room for them; breaks: a page HQ refuses reloads and the message somebody was writing is nowhere, or no page with a draft ever reloads", () => {
+  const chat = scopeThreadRef(environmentId, ThreadId.make("unsaved"));
+  const drafts = useComposerDraftStore.getState();
+  full = "anything";
+  expect(draftsUnsaved()).toBe(false);
+  drafts.setPrompt(chat, "Fix the footer");
+  expect(draftsUnsaved()).toBe(true);
+  full = "nothing";
+  expect(draftsUnsaved()).toBe(false);
+  full = "anything";
+  drafts.setPrompt(chat, "");
+  expect(draftsUnsaved()).toBe(false);
 });

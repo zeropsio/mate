@@ -22,6 +22,7 @@ import {
   type CandidateRow,
 } from "@t3tools/client-runtime/zerops/projections";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { mainThreadOf } from "@t3tools/shared/hqMates";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -415,17 +416,20 @@ export function projectTopologyAtom(project: ProjectRef): Atom.Atom<ProjectTopol
 export const hqMainChatsAtom = Atom.make((get) => {
   const hq = get(hqMatesAtom);
   return Object.fromEntries(
-    [...(hq?.mates ?? [])].map(([id, mate]) => [
-      id,
-      {
-        read: mate.main !== undefined,
-        none: mate.main === null,
-        chat:
-          mate.identity?.environmentId === undefined || !mate.main
-            ? undefined
-            : { environmentId: mate.identity.environmentId, threadId: mate.main.id },
-      },
-    ]),
+    [...(hq?.mates ?? [])].map(([id, mate]) => {
+      const threadId = mainThreadOf(mate);
+      return [
+        id,
+        {
+          read: mate.mainConversation !== undefined,
+          none: mate.mainConversation === null,
+          chat:
+            mate.identity?.environmentId === undefined || threadId === undefined
+              ? undefined
+              : { environmentId: mate.identity.environmentId, threadId },
+        },
+      ];
+    }),
   );
 }).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
 

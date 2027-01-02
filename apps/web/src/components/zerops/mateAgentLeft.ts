@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import { mainThreadOf } from "@t3tools/shared/hqMates";
 import { accountLimits } from "@t3tools/shared/usageLimits";
 import { useCallback } from "react";
 
@@ -39,7 +40,7 @@ export function useMateAgentLeft(
   projectId: string,
 ): string | undefined {
   const environment = useEnvironment(environmentId);
-  const mainId = useAtomValue(hqMateOverviewAtom(projectId), (answer) => answer?.main?.id);
+  const mainId = useAtomValue(hqMateOverviewAtom(projectId), mainThreadOf);
   const main = useThreadShell(
     environmentId === null || mainId === undefined ? null : { environmentId, threadId: mainId },
   );

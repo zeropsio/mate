@@ -27,6 +27,7 @@ import type { OverviewProps } from "./overview.fixtures";
 import {
   knownProjectFixture,
   matePlacement,
+  mateTalk,
   projectApp,
   projectEvidence,
   projectFixtureBaseline,
@@ -418,7 +419,6 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
                 ? { signIn: "needed" as const, runsWithoutSignIn: false }
                 : {}),
             },
-            threads: { list: [], omitted: 0 },
             crew:
               mate.crew === undefined
                 ? { status: "off" as const }
@@ -436,39 +436,25 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
                     },
                   },
                 }),
-            main: {
-              id: threadId,
-              title: mate.asked ?? "The week's work",
-              hasPendingApprovals: false,
-              hasPendingUserInput: mate.asks === "input",
-              hasActionableProposedPlan: mate.asks === "planReady",
-              interactionMode: "default" as const,
-              backgroundLiveness: null,
-              session: null,
-              latestTurn: {
-                turnId,
-                state: mate.working === true ? ("running" as const) : ("completed" as const),
-                requestedAt: at,
-                startedAt: at,
-                completedAt: mate.working === true ? null : at,
-              },
-              latestUserMessageAt: at,
-              updatedAt: at,
-              latestUserMessagePreview: { text: mate.asked ?? "The week's work" },
-              latestMessagePreview: {
-                role: "assistant" as const,
-                text:
-                  mate.asks === "input"
-                    ? "Should the seasonal list replace the front page, or sit beside it?"
-                    : mate.asks === "planReady"
-                      ? "Plan: read three stations each hour, average them, and warn below 2 °C."
-                      : "Done: the list stands under the menu, and each item keeps its own page.",
-              },
-              planProgress: null,
-              pendingQuestion: null,
-              usagePause: null,
-              liveStep: null,
-            },
+            ...mateTalk({
+              projectId: mate.id,
+              asked: mate.asked ?? "The week's work",
+              said:
+                mate.asks === "input"
+                  ? "Should the seasonal list replace the front page, or sit beside it?"
+                  : mate.asks === "planReady"
+                    ? "Plan: read three stations each hour, average them, and warn below 2 °C."
+                    : "Done: the list stands under the menu, and each item keeps its own page.",
+              at,
+              does:
+                mate.asks === "input"
+                  ? "question"
+                  : mate.asks === "planReady"
+                    ? "plan"
+                    : mate.working === true
+                      ? "working"
+                      : undefined,
+            }),
           },
           attention,
           attentionState: "live" as const,

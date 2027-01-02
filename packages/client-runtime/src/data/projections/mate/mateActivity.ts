@@ -9,7 +9,12 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
+import {
+  mainRowOf,
+  mainThreadOf,
+  type MateLiveView,
+  type NavigationConversationRow,
+} from "@t3tools/shared/hqMates";
 import { rowKind, rowStands, standsKind } from "@t3tools/shared/conversationKind";
 import {
   asksPerson,
@@ -33,6 +38,7 @@ import {
   shownHqMatesAtom,
 } from "../../reads.ts";
 import {
+  isoOf,
   restingActivity,
   rowAgentActivity,
   threadAgentActivity,
@@ -53,14 +59,17 @@ export const underWay = (kind: ThreadStatusKind): boolean => UNDER_WAY.has(kind)
 /** Where Stop, unread and the mute indicator act when the viewer has no socket to the Mate. */
 export const shownMateActionTargetsAtom = Atom.make((get) =>
   Object.fromEntries(
-    Object.entries(get(shownHqMatesAtom).mates).map(([id, mate]) => [
-      id,
-      {
-        environmentId: mate.identity?.environmentId,
-        threadId: mate.main?.id,
-        completedAt: mate.main?.latestTurn?.completedAt ?? undefined,
-      },
-    ]),
+    Object.entries(get(shownHqMatesAtom).mates).map(([id, mate]) => {
+      const endedAt = mainRowOf(mate)?.latestRun?.endedAt;
+      return [
+        id,
+        {
+          environmentId: mate.identity?.environmentId,
+          threadId: mainThreadOf(mate),
+          completedAt: endedAt == null ? undefined : isoOf(endedAt),
+        },
+      ];
+    }),
   ),
 ).pipe(Atom.withEquality(sameValue));
 
@@ -201,21 +210,20 @@ function toldOf(
 
 function activitySource(input: MateActivityInput, attention: MateAttention, threadId: ThreadId) {
   const environmentId = attention.source.environmentId;
-  const main = input.overview?.main ?? null;
   const engineRow = input.overview?.conversations?.find(
     (row) => String(row.conversationId) === threadId,
   );
-  const shell =
-    input.followed || (engineRow === undefined && main?.id !== threadId) ? input.shell : null;
+  const shell = input.followed || engineRow === undefined ? input.shell : null;
   const row = shell === null ? engineRow : undefined;
-  const words = shell ?? (main?.id === threadId ? { ...main, environmentId } : undefined);
-  const anchor = main?.updatedAt ?? interruptionOf(restartQuestionOf(attention))?.restart.at;
+  const heard = mainRowOf(input.overview)?.at;
+  const anchor =
+    heard === undefined ? interruptionOf(restartQuestionOf(attention))?.restart.at : isoOf(heard);
   const thread =
-    words ??
+    shell ??
     (anchor == null ? undefined : wordlessChat(threadId, environmentId, anchor, attention));
   const read =
     row !== undefined
-      ? rowAgentActivity(row, environmentId, input.visitedAt, input, main)
+      ? rowAgentActivity(row, environmentId, input.visitedAt, input)
       : thread === undefined
         ? undefined
         : threadAgentActivity(thread, input.visitedAt, input);
@@ -224,7 +232,7 @@ function activitySource(input: MateActivityInput, attention: MateAttention, thre
     row,
     thread,
     shell,
-    known: row ? row.state.kind !== "unknown" : words !== undefined,
+    known: row ? row.state.kind !== "unknown" : shell !== null,
   };
 }
 

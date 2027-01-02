@@ -103,7 +103,8 @@ export function ThreadNotificationCoordinator() {
       const overview = told?.get(projectId);
       const read = attention[projectId];
       const titled = (threadId: string) =>
-        overview?.threads?.list.find((digest) => digest.id === threadId)?.title ?? "";
+        overview?.conversations?.find((row) => String(row.conversationId) === threadId)?.subject ??
+        "";
       if (read === undefined || read.attention === null || !read.live) continue;
       const place = {
         projectId,
