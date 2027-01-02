@@ -20,17 +20,19 @@ export interface SectionHelpProps {
   /** The section's title, as a screen reader hears the press: "About Mates". */
   readonly about: string;
   readonly words: ReadonlyArray<SectionHelpWord>;
-  /** The page that says the rest, outside Mate. */
-  readonly more: { readonly label: string; readonly href: string };
+  /** The page that says the rest, outside Mate; none while the docs have no such page. */
+  readonly more?: { readonly label: string; readonly href: string };
 }
 
 /**
- * What a section's words mean, for somebody who meets them here first: a quiet ? after its title
- * (`Section`'s `help`, `PageHeader`'s on a page) that opens one sentence a word and the page that says the rest. Only where
- * the title uses a word of ours nobody can guess; a title that says itself has none.
+ * What a section's or a page's words mean, for somebody who meets them here first: a quiet ? after
+ * its title (`Section`'s and `PageHeader`'s `help`) that opens one sentence a word and, where the docs
+ * have it, the page that says the rest. Every section and page under a project has one, in the same
+ * place, so a person knows where to look.
  *
- * It shows while the pointer is anywhere on its section (`group/section`), under the keyboard's focus and while it is
- * open, and always under a finger. Its room is always kept, so nothing moves as it comes.
+ * It shows while the pointer is on what it explains (its section, or for a page's title the whole
+ * page), under the keyboard's focus and while it is open, and always under a finger. Its room is
+ * always kept, so nothing moves as it comes.
  */
 export function SectionHelp({ about, words, more }: SectionHelpProps) {
   const label = `About ${about}`;
@@ -54,12 +56,14 @@ export function SectionHelp({ about, words, more }: SectionHelpProps) {
               </li>
             ))}
           </ul>
-          <span className="flex text-body">
-            <InlineButton render={<a href={more.href} rel="noreferrer" target="_blank" />}>
-              {more.label}
-              <ArrowUpRightIcon aria-hidden="true" />
-            </InlineButton>
-          </span>
+          {more === undefined ? null : (
+            <span className="flex text-body">
+              <InlineButton render={<a href={more.href} rel="noreferrer" target="_blank" />}>
+                {more.label}
+                <ArrowUpRightIcon aria-hidden="true" />
+              </InlineButton>
+            </span>
+          )}
         </div>
       </PopoverPopup>
     </Popover>
@@ -71,4 +75,4 @@ export function SectionHelp({ about, words, more }: SectionHelpProps) {
  * (`scripts/openings-ledger.json`), and a mark nobody has asked for yet should weigh next to nothing.
  */
 const MARK =
-  "-ms-0.5 ps-px pt-px text-3xs font-medium opacity-0 transition-[opacity,background-color,color] duration-150 ease-out-strong before:absolute before:inset-0 before:m-auto before:size-3.25 before:rounded-full before:border before:border-current group-hover/section:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:text-2xs pointer-coarse:opacity-100 pointer-coarse:before:size-3.75 motion-reduce:transition-none";
+  "-ms-0.5 ps-px pt-px text-3xs font-medium opacity-0 transition-[opacity,background-color,color] duration-150 ease-out-strong before:absolute before:inset-0 before:m-auto before:size-3.25 before:rounded-full before:border before:border-current group-hover/section:opacity-100 in-data-[slot=page-header]:group-hover/page:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:text-2xs pointer-coarse:opacity-100 pointer-coarse:before:size-3.75 motion-reduce:transition-none";

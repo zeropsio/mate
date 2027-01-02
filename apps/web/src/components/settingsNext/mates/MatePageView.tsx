@@ -3,6 +3,7 @@
  * and made of cards of rows (`PageRows`): its own page (`?tab=mates&mate=<key>`) and the line of
  * every page below it. Pure, so the design flow draws them with fixtures.
  */
+import { MatePageHelp } from "~/components/zerops/project/projectHelp";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import {
   KeyRoundIcon,
@@ -120,6 +121,7 @@ export function MatePageView(props: MatePageViewProps) {
             <PersonAvatar name={props.owner.name} picture={props.owner.picture} size={24} />
           )
         }
+        help={<MatePageHelp />}
         name={props.name}
         press={
           props.openConversation === undefined ? undefined : (

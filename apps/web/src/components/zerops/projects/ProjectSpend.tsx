@@ -3,6 +3,7 @@
  * each place cost of the same figure, which Places says (`useProjectSpend`); and the bars a day
  * whose tooltip splits the day into compute (Zerops) and model tokens (the organization's key).
  */
+import { SpendHelp } from "../project/projectHelp";
 import { dayWords, hostTimeZone } from "@t3tools/shared/dateWords";
 import {
   agentUsage,
@@ -448,6 +449,7 @@ function ProjectSpendView({
       }
       aria-busy={series === undefined ? "true" : undefined}
       data-zerops-surface="project-spend"
+      help={<SpendHelp />}
       title="Spend"
     >
       <Card size="md">

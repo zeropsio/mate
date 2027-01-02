@@ -11,7 +11,7 @@ import {
   PlugIcon,
   PlusIcon,
 } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { CopyButton } from "~/components/ui/copy-button";
@@ -21,7 +21,7 @@ import { LogoTile } from "~/components/ui/logo-tile";
 import { PageBody } from "~/components/ui/page";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import { PageTop } from "~/components/settingsNext/PageTop";
+import { PageTop, type PageTopProps } from "~/components/settingsNext/PageTop";
 import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
 import type { AddressesPlaceKind } from "./addresses.logic";
 
@@ -69,7 +69,7 @@ export interface AddressesPageProps {
   readonly onWrite: AddressesContext["onWrite"];
   readonly nowMs: number;
   /** The page's own line over it, its name and its way back: *Add a domain* is its press. */
-  readonly top?: { readonly name: string; readonly back: ReactElement } | undefined;
+  readonly top?: (Pick<PageTopProps, "back" | "help"> & { readonly name: string }) | undefined;
 }
 
 type IpMode = { readonly kind: "list" } | { readonly kind: "ipv4" };
@@ -267,7 +267,7 @@ export function AddressesPage({
   return (
     <PageBody data-addresses-page={projectId}>
       {top !== undefined ? (
-        <PageTop back={top.back} name={top.name} press={add} />
+        <PageTop back={top.back} help={top.help} name={top.name} press={add} />
       ) : add === undefined ? null : (
         // Under a page whose own line is not this one's, the press heads what it adds to.
         <span className="flex justify-end">{add}</span>

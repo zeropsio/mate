@@ -46,12 +46,12 @@ export default definePlayground({
     }),
   usage: {
     do: [
-      "Give it to a section whose title uses a word of ours that nobody can guess.",
+      "Give it to every section and page under a project, always right after the title.",
       "Say each word in one sentence, with the mark its row wears.",
       "Link the one page that says the rest.",
     ],
     dont: [
-      "Put it on every section: a title that says itself has none.",
+      "Say the title again: explain what stands under it.",
       "Keep in it what a person needs to choose right: that stands on the row.",
       "Say in it why a press will not go, or what is wrong.",
     ],

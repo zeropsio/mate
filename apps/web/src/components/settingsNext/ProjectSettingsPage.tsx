@@ -1,4 +1,5 @@
 import { pressWhy, type ProjectPress } from "@t3tools/client-runtime/data";
+import { PressesHelp } from "~/components/zerops/project/projectHelp";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -52,7 +53,7 @@ export function ProjectOwnSettings({
   const open = useMemo(() => openMains(repos, rules), [repos, rules]);
   return (
     <PageBody data-zerops-surface="project-settings-page">
-      <PageTop back={backToProject(groupId)} name="Project settings" />
+      <PageTop back={backToProject(groupId)} help={<PressesHelp />} name="Project settings" />
       <PageRows>
         <PageRow
           end={

@@ -9,7 +9,14 @@ export const MATE_DOCS_URL = `${ZEROPS_DOCS_URL}/mate/overview`;
 /** What a project's own words mean, each on the page that says the rest. */
 export const PROJECT_DOCS = {
   places: `${ZEROPS_DOCS_URL}/mate/under-the-hood#boundaries`,
-  mates: `${ZEROPS_DOCS_URL}/mate/how-it-works#your-project`,
+  words: `${ZEROPS_DOCS_URL}/mate/how-it-works#your-project`,
   access: `${ZEROPS_DOCS_URL}/mate/team#sees`,
   board: `${ZEROPS_DOCS_URL}/mate/how-it-works#how-work-moves`,
+  presses: `${ZEROPS_DOCS_URL}/mate/how-it-works#presses`,
+  spend: `${ZEROPS_DOCS_URL}/mate/usage#infrastructure`,
+  code: `${ZEROPS_DOCS_URL}/mate/git`,
+  vault: `${ZEROPS_DOCS_URL}/mate/secrets#scope`,
+  domains: `${ZEROPS_DOCS_URL}/mate/domains#dns`,
+  copies: `${ZEROPS_DOCS_URL}/mate/which-address#main-preview`,
+  agents: `${ZEROPS_DOCS_URL}/mate/agents#connect`,
 } as const;

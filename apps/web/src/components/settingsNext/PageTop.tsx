@@ -9,13 +9,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { PageHeader } from "~/components/ui/page-header";
 
-export function PageTop({
-  name,
-  back,
-  by,
-  help,
-  press,
-}: {
+export interface PageTopProps {
   /** The page in words that say whose it is: "Production’s domains"; `undefined` while unread. */
   readonly name: string | undefined;
   /** The page above it, as a link element (`BackToProject` for a page right under the project). */
@@ -26,7 +20,9 @@ export function PageTop({
   readonly help?: ReactNode;
   /** The one thing done here; none for somebody it would refuse. */
   readonly press?: ReactNode;
-}) {
+}
+
+export function PageTop({ name, back, by, help, press }: PageTopProps) {
   return (
     // 32 px over what it names, where the page's sections stand 48 px apart (`PageBody`).
     <div className="-mb-4 min-w-0">

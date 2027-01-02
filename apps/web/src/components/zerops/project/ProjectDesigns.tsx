@@ -17,6 +17,7 @@
  * A card's picture comes after the page has opened, and only for a card in sight
  * (`ProjectDesignPicture`). Until then the list's own waiting sheet stands.
  */
+import { DesignsHelp } from "./projectHelp";
 import { lazy, Suspense, useCallback, useMemo, useState, type ReactElement } from "react";
 
 import { PlusIcon } from "lucide-react";
@@ -151,6 +152,7 @@ export function ProjectDesigns(props: {
       }
       count={designs.count > 1 ? designs.count : undefined}
       data-zerops-step="designs"
+      help={<DesignsHelp />}
       title="Designs"
     >
       {/* One row of five equal cells, the page's own 12 px between them, the first and the last
@@ -219,9 +221,14 @@ function NoDesigns({ newDesign }: { readonly newDesign: ReactElement }) {
       data-zerops-step="designs"
       onOpenChange={setShown}
       open={shown}
-      render={<section aria-label="Designs" className="flex min-w-0 flex-col" />}
+      render={<section aria-label="Designs" className="group/section flex min-w-0 flex-col" />}
     >
-      <SectionHeader action={shown ? undefined : newDesign} folds title="Designs" />
+      <SectionHeader
+        action={shown ? undefined : newDesign}
+        folds
+        help={<DesignsHelp />}
+        title="Designs"
+      />
       <CollapsiblePanel>
         <Card className="mt-3" variant="well">
           <EmptyState

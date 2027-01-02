@@ -1,4 +1,5 @@
 import type { PlaceRowsRead } from "@t3tools/client-runtime/data/projections/place";
+import { DomainsHelp, VaultHelp } from "~/components/zerops/project/projectHelp";
 import type { ReactElement, ComponentProps } from "react";
 
 import { Loading } from "~/components/ui/loading";
@@ -89,7 +90,7 @@ function PlaceDomains({
         kind: page.row.kind === "production" ? "production" : "stage",
       }}
       projectId={page.projectId}
-      top={{ name: title, back }}
+      top={{ name: title, back, help: <DomainsHelp /> }}
     />
   );
 }
@@ -128,7 +129,7 @@ function PlaceVault({
         look="page"
         offerOf={values.offerOf}
         project={{ orgId, projectId: known.projectId }}
-        top={{ name: title, back }}
+        top={{ name: title, back, help: <VaultHelp /> }}
         who={{ kind: "environment", name: known.row.name }}
       />
     </div>

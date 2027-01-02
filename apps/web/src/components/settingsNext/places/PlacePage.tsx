@@ -5,6 +5,7 @@ import {
   type PlaceRowsRead,
   type PlaceSpendRead,
 } from "@t3tools/client-runtime/data/projections/place";
+import { PlacesHelp } from "~/components/zerops/project/projectHelp";
 import { Navigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { KeyRoundIcon, Settings2Icon, SignpostIcon } from "lucide-react";
@@ -258,7 +259,12 @@ export function PlacePageView({
 }) {
   const top =
     row === undefined ? null : (
-      <PageTop back={backToProject(groupId)} name={row.name} press={work?.opens} />
+      <PageTop
+        back={backToProject(groupId)}
+        help={<PlacesHelp />}
+        name={row.name}
+        press={work?.opens}
+      />
     );
   if (row === undefined)
     return (

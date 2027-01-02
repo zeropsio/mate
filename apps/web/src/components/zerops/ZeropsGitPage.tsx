@@ -1,4 +1,5 @@
 /** The organization Git overview renders the shared project and repository decisions. */
+import { CodeHelp } from "./github/CodeHelp";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   gitOverviewGroups,
@@ -400,6 +401,7 @@ function ProjectCode({
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
+        help={<CodeHelp />}
         title={name}
         tag={<GitStandingBadge standing={standing} />}
         line={group?.listed ? gitGroupFacts(group) : undefined}

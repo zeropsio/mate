@@ -8,11 +8,12 @@
  * last of each stopped and which may have landed are the place door's answer (`placeWrites`), so a
  * page left and opened again still shows them (`usePlaceWrites`).
  */
+import type { PageTopProps } from "~/components/settingsNext/PageTop";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { Projection } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
-import { useMemo, type ReactElement } from "react";
+import { useMemo } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { usePlaceWrites } from "~/zerops/usePlaceAddresses";
@@ -87,7 +88,7 @@ export function PlaceAddressesPage({
   readonly intent?: "add-domain" | undefined;
   readonly domain?: string | undefined;
   /** The page's own line: its name and way back, with *Add a domain* as its press. */
-  readonly top?: { readonly name: string; readonly back: ReactElement } | undefined;
+  readonly top?: (Pick<PageTopProps, "back" | "help"> & { readonly name: string }) | undefined;
 }) {
   const key = useMemo(() => ({ orgId, projectId }), [orgId, projectId]);
   // The place alone keys the page: the link's intent and domain seed what the person holds (the

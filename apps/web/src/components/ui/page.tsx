@@ -35,7 +35,7 @@ const PAGE_BLOCKS = "flex min-w-0 flex-col gap-12";
  * them only 4 px, so their words start 16 px in, where every page's do. `belowBar` is a page right
  * under a bar of its own on a phone: it starts 8 px under it.
  */
-const pageVariants = cva(cn(PAGE_BLOCKS, "mx-auto w-full pb-12 sm:px-6"), {
+const pageVariants = cva(cn("group/page", PAGE_BLOCKS, "mx-auto w-full pb-12 sm:px-6"), {
   defaultVariants: { width: "page", inset: "page", belowBar: false },
   variants: {
     width: pageWidths,
@@ -77,7 +77,7 @@ function Page({ className, render, width, inset, belowBar = false, ...props }: P
  */
 function PageBody({ className, render, ...props }: useRender.ComponentProps<"div">) {
   const defaultProps = {
-    className: cn(PAGE_BLOCKS, className),
+    className: cn("group/page", PAGE_BLOCKS, className),
     "data-slot": "page-body",
   };
   return useRender({

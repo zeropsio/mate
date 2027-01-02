@@ -4,6 +4,7 @@
  * press opens the Board. The drawing is a picture there: the whole card is the one press. Where HQ cannot say the work, a row in its words leads
  * there.
  */
+import { BoardHelp } from "../projectAutomation/BoardHelp";
 import { workWay, type WorkWayRead } from "@t3tools/client-runtime/data/projections/work";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { Link } from "@tanstack/react-router";
@@ -37,7 +38,7 @@ export function ProjectBoard({
   const way = useProjection(workWay, orgId === null ? null : { orgId, appId: groupId }, READING);
   const board = <Link params={{ groupId }} to="/group/$groupId/board" />;
   return (
-    <Section data-zerops-step="board" title={MATE_BAR_WORDS.taskBoard}>
+    <Section data-zerops-step="board" help={<BoardHelp />} title={MATE_BAR_WORDS.taskBoard}>
       {way.kind === "unavailable" ? (
         <PageRows>
           <PageRow

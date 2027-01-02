@@ -138,7 +138,7 @@ export function AccessSection({
     { asks: requests.available, invites: invitation.open !== undefined },
   );
   return (
-    <PageBody className="group/section" data-zerops-surface="project-access-page">
+    <PageBody data-zerops-surface="project-access-page">
       <PageTop
         back={backToProject(groupId)}
         help={<AccessHelp />}

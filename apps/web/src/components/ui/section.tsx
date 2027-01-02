@@ -89,9 +89,12 @@ function SectionHeader({
     panel && !group ? "gap-1.5" : "gap-2",
     !lined && !actionWraps && "max-sm:flex-wrap max-sm:gap-y-1",
   );
-  // Plain words end in an ellipsis; a flex box itself only clips them.
+  // Words alone are the heading's own. Beside a mark the heading is a flex box, which only clips
+  // plain words, so a box of their own ends them in an ellipsis.
+  const alone =
+    typeof title === "string" && (mark === undefined || mark === null || mark === false);
   const words =
-    typeof title === "string" ? (
+    typeof title === "string" && !alone ? (
       <span className={cn("min-w-0 truncate", wrapTitle)}>{title}</span>
     ) : (
       title
@@ -178,7 +181,10 @@ function SectionHeader({
           ? "m-0 min-w-0 truncate text-emphasis font-semibold text-foreground"
           : panel
             ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
-            : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-emphasis text-foreground leading-5",
+            : cn(
+                "m-0 min-w-0 truncate font-semibold text-emphasis text-foreground leading-5",
+                !alone && "flex items-center gap-2",
+              ),
         panel && leading !== null && "flex items-center gap-1.5",
         wrapTitle,
       )}

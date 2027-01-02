@@ -1,4 +1,5 @@
 /** A project's code rows link to each repository's page and say what is wrong with its remote. */
+import { CodeHelp } from "./CodeHelp";
 import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
@@ -73,7 +74,7 @@ export function ProjectCode({
     orgName: session?.activeOrganization?.name,
   };
   return (
-    <Section data-zerops-surface="project-repositories" title="Code">
+    <Section data-zerops-surface="project-repositories" help={<CodeHelp />} title="Code">
       <PageRows data-zerops-surface="git-remotes">
         {listed === undefined ? (
           <div aria-busy="true">

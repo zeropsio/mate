@@ -9,6 +9,7 @@
  * is that environment's project. Either way a save restarts the running services that read what
  * it wrote, once each, at HQ (`useRestartReadersAtHq`).
  */
+import type { PageTopProps } from "~/components/settingsNext/PageTop";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   hidesValue,
@@ -21,7 +22,7 @@ import {
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { FileCodeIcon } from "lucide-react";
-import { useCallback, useMemo, useRef, type ComponentType, type ReactElement } from "react";
+import { useCallback, useMemo, useRef, type ComponentType } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
@@ -133,7 +134,7 @@ export function ProjectVaultPanel({
   readonly offerOf?: VaultPanelBodyProps["offerOf"];
   /** The vault's own page (`page`), its line over it where the page draws it there. */
   readonly look?: "panel" | "page";
-  readonly top?: { readonly name: string | undefined; readonly back: ReactElement } | undefined;
+  readonly top?: Pick<PageTopProps, "name" | "back" | "help"> | undefined;
 }) {
   const projectId = project?.projectId ?? null;
   const shown = useProjectVault(projectId);

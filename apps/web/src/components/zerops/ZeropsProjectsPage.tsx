@@ -1,4 +1,5 @@
 import { PressBeside } from "./place/PressBeside";
+import { ProjectsHelp } from "./projects/ProjectsHelp";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
@@ -448,6 +449,7 @@ function ZeropsProjectsHeader({
         // on a phone it is the bar's line, beside the menu's button.
         className={inBar ? "min-w-0 flex-1" : "@container -mt-2"}
         data-zerops-project-scope="true"
+        help={<ProjectsHelp />}
         summary={
           filters === null && freshness === null ? undefined : (
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">

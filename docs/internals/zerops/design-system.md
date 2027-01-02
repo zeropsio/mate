@@ -39,10 +39,12 @@ A UI change that departs from a line of this guide edits that line in the same c
 - Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
   not hide normal controls or help because a person has visited before: one person uses several
   devices, and help that disappeared once seen confused people.
-- A section or a page whose title or rows use words of ours nobody can guess (the Board's Drafts) has a quiet ? after its title (`SectionHelp`): it opens one
-  sentence a word, each with its row's mark, and a link to the docs page that says the rest. It comes while the
-  pointer is on its section or the keyboard on it, always stands under a finger, and its room is always kept. A title
-  that says itself (Code, Spend) has none, and what a person needs to choose right stands on the row, never only there.
+- Every section of the project page, every page under a project, the Task Board, the code and the Overview have a
+  quiet ? after their title (`SectionHelp`), always in that place, so a person knows where to look: it opens one
+  sentence a word, with its row's mark where the row has one, and a link to the docs page that says the rest, where
+  there is one. It comes while the pointer is on what it explains or the keyboard on it, always stands under a finger,
+  and its room is always kept. A word is explained in the same sentence wherever it stands (`projectHelp.tsx`). What a
+  person needs to choose right stands on the row, never only there.
 - A tooltip is a help on top, never the only place. A phone and a tablet have no pointer to hover with, so
   whatever only a tooltip says is missing there, and patching the phone afterwards made two interfaces out of one.
   A tooltip is not forbidden for it, nor paid for with a second press or a menu: an act that takes one press

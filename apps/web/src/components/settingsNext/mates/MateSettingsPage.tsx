@@ -15,7 +15,7 @@ import { MATE_MOVED_AWAY_LINE, MOVED_AWAY } from "@t3tools/client-runtime/zerops
 import type { EnvironmentId } from "@t3tools/contracts";
 import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
-import { Suspense, useState, type ComponentProps, type ReactNode } from "react";
+import { Suspense, useState, type ComponentProps, type ReactNode, type ReactElement } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 
@@ -39,7 +39,15 @@ import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { MateMainPreview, MateWorkRow } from "~/components/zerops/place/MateMainPreview";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives";
-import { ACCESS_TITLE, AccessHelp } from "~/components/zerops/project/projectHelp";
+import {
+  ACCESS_TITLE,
+  AccessHelp,
+  AgentsHelp,
+  DomainsHelp,
+  PersonaHelp,
+  PressesHelp,
+  VaultHelp,
+} from "~/components/zerops/project/projectHelp";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
@@ -124,6 +132,15 @@ const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
 const backToMate = (groupId: string, mate: string) => (
   <Link {...mateSettingsLocation(groupId, mate)} />
 );
+
+/** What each page's words mean; *Who came in* says what it is in a line of its own. */
+const SUB_PAGE_HELP: Partial<Record<MateSubPage, ReactElement>> = {
+  agents: <AgentsHelp />,
+  persona: <PersonaHelp />,
+  addresses: <DomainsHelp />,
+  vault: <VaultHelp />,
+  settings: <PressesHelp />,
+};
 
 /**
  * A Mate's page under its project, or one of its pages below it: it finds the Mate a saved link
@@ -469,6 +486,7 @@ function ExistingMatePage({
   const top = (page: MateSubPage) => (press: ReactNode) => (
     <PageTop
       back={backToMate(groupId, mateKey)}
+      help={SUB_PAGE_HELP[page]}
       name={mateSubPageTitle(page, name)}
       press={press}
     />
@@ -599,7 +617,11 @@ function ExistingMatePage({
           offerOf={values.offerOf}
           onWritten={(change) => recordVaultWrite(projectId, change)}
           project={{ orgId, projectId }}
-          top={{ name: mateSubPageTitle("vault", name), back: backToMate(groupId, mateKey) }}
+          top={{
+            name: mateSubPageTitle("vault", name),
+            back: backToMate(groupId, mateKey),
+            help: <VaultHelp />,
+          }}
           who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
         />
       </div>

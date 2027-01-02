@@ -27,7 +27,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { EllipsisIcon, KeyRoundIcon, PlusIcon, TextIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
 import { untoldWords, type VaultSave, type VaultSaved } from "~/zerops/vaultRestartsAtHq";
@@ -43,7 +43,7 @@ import {
   PanelSearch,
   PanelTools,
 } from "../../sidePanel/PanelPageParts";
-import { PageTop } from "../../settingsNext/PageTop";
+import { PageTop, type PageTopProps } from "../../settingsNext/PageTop";
 import { PageRow, PageRows, PlainRows } from "../../settingsNext/pageRows";
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
@@ -174,7 +174,7 @@ export interface VaultPanelBodyProps {
    */
   readonly look?: "panel" | "page";
   /** A page's own line over it, its name and way back: *Add a value* is its press. */
-  readonly top?: { readonly name: string | undefined; readonly back: ReactElement } | undefined;
+  readonly top?: Pick<PageTopProps, "name" | "back" | "help"> | undefined;
 }
 
 /**
@@ -661,6 +661,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     props.top !== undefined ? (
       <PageTop
         back={props.top.back}
+        help={props.top.help}
         name={props.top.name}
         press={writable.length === 0 ? undefined : addPress}
       />
