@@ -19,7 +19,7 @@ import {
   workAlreadyThere,
 } from "../zerops/board/boardAsk.logic";
 import { taskLife } from "../zerops/board/taskLife.logic";
-import { TaskSourcesView } from "../zerops/projectAutomation/TaskSourcesPage";
+import { TasksFromView, useSourcesReadOnReturn } from "../zerops/automation/TasksFrom";
 import { sourceRows } from "../zerops/projectAutomation/projectAutomation.logic";
 import {
   AppChannelView,
@@ -745,7 +745,7 @@ it("TI-SCHEDULELOST: Of two admins who edit one proposal and both press Add sche
     });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/TaskSourcesPage.tsx | if (previous.current === open) return; → if (previous.current !== open) return;
+// witness: apps/web/src/components/zerops/automation/TasksFrom.tsx | if (previous.current === open) return; → if (previous.current !== open) return;
 it("TI-SOURCEENTRY: A Discord channel changed elsewhere reaches both the opened form and the list on return.", async () => {
   let current = "help";
   const nothing = () => {};
@@ -761,28 +761,26 @@ it("TI-SOURCEENTRY: A Discord channel changed elsewhere reaches both the opened 
       slackConnected: true,
       discordConnected: true,
     });
-    return createElement(TaskSourcesView, {
-      sources,
-      onBoard: nothing,
-      admin: {
-        onReadAgain: (kind) => {
-          if (kind === "discord") setName(current);
-        },
-        onEdit: nothing,
-        onOpenSettings: nothing,
-        onTakeFrom: nothing,
+    const admin = {
+      onReadAgain: (kind: string) => {
+        if (kind === "discord") setName(current);
       },
-      form: open
-        ? {
-            kind: "discord",
-            body: createElement(AppChannelView, {
-              source: "discord",
-              controls: controls(held, { kind: "idle" }),
-            }),
-            onBack: nothing,
-          }
-        : undefined,
-    });
+      onEdit: nothing,
+      onTakeFrom: nothing,
+    };
+    // The Automation page reads its sources again as it comes back from a form, or goes to one.
+    useSourcesReadOnReturn(open ? "discord" : undefined, admin.onReadAgain);
+    return open
+      ? createElement(AppChannelView, {
+          source: "discord",
+          controls: controls(held, { kind: "idle" }),
+        })
+      : createElement(TasksFromView, {
+          sources,
+          admin,
+          board: createElement("a"),
+          waiting: 0,
+        });
   }
   await inPage(async (host, show) => {
     await show(createElement(Page, { open: false }));

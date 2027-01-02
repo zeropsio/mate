@@ -92,7 +92,6 @@ it("MN-ACCEPT-READ-FIRST: A row of the Board whose task waits for an Owner's app
                 asks: new Map([["t:9", { kind: "approve", since: "2026-11-27T12:00:00Z" }]]),
               }),
             },
-            spend: null,
             onReadAgain: nothing,
             onOpen: nothing,
             verbs,

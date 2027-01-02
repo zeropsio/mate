@@ -22,7 +22,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useOrgTaskSource, type TaskSourceControls } from "~/zerops/useTaskSourceSettings";
-import { monthSpend } from "@t3tools/client-runtime/data";
+import { MONTHLY_BUDGET_STOP, monthSpend } from "@t3tools/client-runtime/data";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -780,6 +780,9 @@ export function TaskLimitsView({ controls }: { readonly controls: Controls<"hqTa
   );
 }
 
+/** Whose the month's budget is, for a member HQ tells no amount. */
+const BUDGET_SET_BY = "An Owner or Admin sets it.";
+
 /**
  * What all the organization's automated Mates may spend in a calendar month (UTC), and what they
  * spent so far: once spent, HQ starts no task and stops those at work.
@@ -814,7 +817,10 @@ export function MonthlyBudgetView({ controls }: { readonly controls: Controls<"h
       fields={["monthlyBudgetUsd"]}
       line={
         spend?.reached === true ? (
-          <AttentionLine>Spent: no task starts until next month or a higher budget</AttentionLine>
+          <AttentionLine>{MONTHLY_BUDGET_STOP}</AttentionLine>
+        ) : spend?.spent === null ? (
+          // A member is told whether the month is spent, never an amount.
+          BUDGET_SET_BY
         ) : undefined
       }
       mark={<WalletIcon />}

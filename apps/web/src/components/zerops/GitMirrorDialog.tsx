@@ -35,12 +35,15 @@ export function GitMirrorDialog({
   appName,
   repo: named,
   onClose,
+  returnTo,
 }: {
   readonly appId: string;
   readonly appName: string;
   /** The code repository; absent: the project's only one, else asked first. */
   readonly repo?: string | undefined;
   readonly onClose: () => void;
+  /** Where GitHub's install page comes back to, for the repository; absent: the project's page. */
+  readonly returnTo?: ((repo: string) => string) | undefined;
 }) {
   // The application's repositories, read while the dialog is open.
   const orgId = useAccountOrgId();
@@ -118,6 +121,7 @@ export function GitMirrorDialog({
             onConnected={onClose}
             project={appId}
             repo={repo}
+            {...(returnTo === undefined ? {} : { returnTo: returnTo(repo) })}
           />
         )}
       </DialogPopup>

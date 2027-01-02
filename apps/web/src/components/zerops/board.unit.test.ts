@@ -29,7 +29,7 @@ import {
   taskSheetChange,
   taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
-import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
+import type { RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
 import { ASK_CHANGED_WORDS } from "@t3tools/client-runtime/zerops/hq";
@@ -209,11 +209,11 @@ it("MN-REPAIR: A failed task whose key was refused or whose limit is spent leads
     limit: ["repair", "The key was refused"],
     others: [
       null,
-      "The key was refused. An Owner or Admin replaces the key in Settings › Automation.",
+      "The key was refused. An Owner or Admin replaces the key on the project’s Automation page.",
     ],
     othersLimit: [
       null,
-      "The key was refused. An Owner or Admin raises the limit in Settings › Automation.",
+      "The key was refused. An Owner or Admin raises the limit on the project’s Automation page.",
     ],
     repaired: ["retry", "The key was refused"],
   });
@@ -746,20 +746,6 @@ it("MN153: The Board's keyboard stands on the row it was moved to last, else the
     top: activeTask(shown, null, null, -1),
     bottom: activeTask(shown, "c", null, 1),
   }).toEqual({ fresh: "a", opened: "b", moved: "c", gone: "b", down: "c", top: "a", bottom: "c" });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts |   if (input.working || (input.task !== null && input.task.done !== true)) return "working"; →   if (input.working) return "working";
-it("MN567: A face in the Board's head shows its automated Mate free to take the next task only when it is: one at work, on a task, or asking never reads free; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason", () => {
-  const cases = [
-    { working: false, task: null, mark: "idle" },
-    { working: false, task: { done: true as const }, mark: "idle" },
-    { working: false, task: {}, mark: "working" },
-    { working: true, task: null, mark: "working" },
-    { working: false, task: { waiting: true }, mark: "needs" },
-  ] as const;
-  for (const { mark, ...input } of cases) {
-    expect(poolMateMark(input), JSON.stringify(input)).toBe(mark);
-  }
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = taskWorkChange(task); → const change = task.pullRequest === null ? taskWorkChange(task) : null;

@@ -2,7 +2,7 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { BoardTaskOffer, MonthSpend } from "@t3tools/client-runtime/data";
+import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { FlowPullRequest, LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
@@ -11,8 +11,7 @@ import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 
-import type { SourceKind } from "../automation/sourceKinds";
-import type { RowPress, SourceRow } from "./projectAutomation.logic";
+import type { RowPress } from "./projectAutomation.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { TakeMenu } from "./takeMenu.logic";
 import type { Board, BoardRow, BoardStages, WordsPress } from "./taskBoard.logic";
@@ -74,8 +73,6 @@ export interface BoardView {
     | { readonly state: "none" };
   /** The application whose Board it is; absent where a harness draws one. */
   readonly appId?: string | undefined;
-  /** The organization's spend this month against its budget (`monthSpend`); `null` unknown. */
-  readonly spend: MonthSpend | null;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;
@@ -152,16 +149,6 @@ interface BoardLiveHistory {
   /** Older versions may follow the ones offered: the menu offers to read them. */
   readonly versionsMore: boolean;
   readonly onShowEarlierVersions: () => void;
-}
-
-/** What an Owner or Admin does with the sources, on the Board's page. */
-export interface SourceControls {
-  /** A kind of source chosen from *Add*: its form. */
-  readonly onTakeFrom: (kind: SourceKind) => void;
-  /** A source's row, pressed: its form, where its Stop and its Delete are. */
-  readonly onEdit: (row: SourceRow) => void;
-  readonly onReadAgain: (source: Exclude<SourceKind, "github">) => void;
-  readonly onOpenSettings: () => void;
 }
 
 /**

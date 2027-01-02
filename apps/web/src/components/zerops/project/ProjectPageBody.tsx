@@ -21,7 +21,6 @@ import { firstDeployLine, firstDeployTone } from "@t3tools/client-runtime/zerops
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { usePlaceLines } from "../system/usePlaceLines";
-import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowFace } from "~/zerops/mateRowFallback";
@@ -37,23 +36,18 @@ import { useReleaseMoment } from "~/hooks/useHourClock";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import { PRODUCTION_OUTSIDE_MATE, type ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
+import { drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   cardReady,
   keyGapOnLine,
   placeLabel,
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
-import { comingMateLine } from "../projects/projectsView.logic";
-import type {
-  ComingBirthRow,
-  ProjectsFlowGroup,
-  ZeropsProjectsFlowProps,
-} from "../projects/ZeropsProjectsFlow";
+import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView } from "../system";
 import { MovedPlaceRow, ProjectPlaceRow } from "./ProjectPlaceRow";
 import { AutomationSection } from "../automation/AutomationSection";
-import { ProjectMateRow } from "./ProjectMateRow";
+import { projectMateRow } from "./ProjectMateRows";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
@@ -764,18 +758,7 @@ function ProjectMates<T>({
   const folds = !unfolded && mates.length > FOLD_PAST;
   const shown = folds ? mates.filter((mate) => !quiet(mate)) : mates;
   const folded = folds ? mates.filter(quiet) : [];
-  const draw = (mate: FlowMateEntry<T>) =>
-    mate.kind === "coming" ? (
-      <ComingMate
-        birth={props.renderComingBirth?.(mate.mate.projectId)}
-        key={comingKeyOf(entry.group, mate.mate.projectId)}
-        mate={mate}
-      />
-    ) : (
-      <Fragment key={props.getKey(mate.item)}>
-        {props.renderMate(mate.item, { layout: "page-row", row: ProjectMateRow })}
-      </Fragment>
-    );
+  const draw = (mate: FlowMateEntry<T>) => projectMateRow(entry, props, mate);
   return (
     <>
       <Section
@@ -871,39 +854,6 @@ function AddMate({ onAdd, why }: { readonly onAdd: () => void; readonly why: str
       <TooltipTrigger render={<span className="flex" />}>{press}</TooltipTrigger>
       <TooltipPopup>{why}</TooltipPopup>
     </Tooltip>
-  );
-}
-
-/** A Mate being created: waking, named, how far its birth has got; its row opens the birth's page. */
-function ComingMate<T>({
-  mate,
-  birth,
-}: {
-  readonly mate: Extract<FlowMateEntry<T>, { kind: "coming" }>;
-  readonly birth: ComingBirthRow | undefined;
-}) {
-  const stopped = birth?.stopped ?? false;
-  const line = birth?.line ?? comingMateLine(mate.coming);
-  return (
-    // Under way it is busy; stopped, nothing is coming until someone continues it.
-    <div aria-busy={stopped ? undefined : true} data-zerops-surface="mate-coming">
-      <PageRow
-        end={
-          <>
-            {drawn(birth?.menu) ? birth?.menu : null}
-            {birth?.onOpen === undefined ? null : <RowOpens />}
-          </>
-        }
-        lead={
-          <span className="relative flex size-8 items-center justify-center">
-            <ComingMateFace coming={mate.coming} size={40} />
-          </span>
-        }
-        line={<span className={cn(stopped && "text-status-attention-text")}>{line}</span>}
-        onPress={birth?.onOpen}
-        title={mate.mate.name}
-      />
-    </div>
   );
 }
 

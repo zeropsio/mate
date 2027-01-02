@@ -43,7 +43,8 @@ export interface SettingsSearch extends RepositoryQuery {
 
 /**
  * Overview is the project's canonical address. Detail keys belong to their tab. GitHub's way back
- * (`mirror`) lands on the project's page, which lists its code.
+ * (`mirror`) lands on the project's page, which lists its code, or on the Automation page's GitHub
+ * issues form where the trip left from there.
  */
 export function settingsSearch(raw: Record<string, unknown>, groupId?: string): SettingsSearch {
   const tabSearch = settingsTabSearch(raw);
@@ -52,7 +53,7 @@ export function settingsSearch(raw: Record<string, unknown>, groupId?: string): 
   const seen = raw["connect-seen"];
   // The route validates the envelope before its component can check the project id.
   return {
-    ...(groupId === undefined ? tabSearch : {}),
+    ...(groupId === undefined || tabSearch.tab === "automation" ? tabSearch : {}),
     mirror: raw.mirror,
     ...(typeof raw.repo === "string" && raw.repo.length > 0 ? { repo: raw.repo } : {}),
     ...(typeof seen === "string" ? { "connect-seen": seen } : {}),
@@ -130,6 +131,11 @@ export function automationLocation(groupId: string, source?: SourceKind) {
     params: { groupId },
     search: { tab: "automation", ...(source === undefined ? {} : { source }) },
   } as const;
+}
+
+/** The project's Automation page as an in-app path: where the key and the limits are set from the Board. */
+export function automationHref(groupId: string): string {
+  return `/group/${encodeURIComponent(groupId)}/settings?tab=automation`;
 }
 
 /** A repository in our Git under the project, on Changes while it has open changes. */

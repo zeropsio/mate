@@ -1813,6 +1813,35 @@ export const projectHomeFixtures = {
   "overview-kettle": kettle({}),
   ...automationStates("overview", {}),
   ...automationStates("automation", { tab: "automation" }),
+  // A source's form, the Automation page's next level: the schedules, and Slack while the
+  // organization has it no longer connected, which the form connects first.
+  "automation-form": kettle(
+    { tab: "automation", source: "schedule" },
+    false,
+    noOpenRelease,
+    undefined,
+    undefined,
+    [],
+    "running",
+  ),
+  "automation-form-github": kettle(
+    { tab: "automation", source: "github" },
+    false,
+    noOpenRelease,
+    undefined,
+    undefined,
+    [],
+    "nomates",
+  ),
+  "automation-slack-missing": kettle(
+    { tab: "automation", source: "slack" },
+    false,
+    noOpenRelease,
+    undefined,
+    undefined,
+    [],
+    "lost",
+  ),
   // The Board's own sample: its page's card counts what the Board draws (Project Board, O-backlog).
   "overview-board": {
     ...kettle({}),

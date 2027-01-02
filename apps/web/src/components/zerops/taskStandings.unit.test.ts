@@ -494,7 +494,7 @@ it("MN-RETRYWAITS: A failed task whose Try again waits says what it waits for an
     developer: [
       null,
       "Waits for budget",
-      "This month's budget is spent. An Owner or Admin raises the limit in Settings › Automation.",
+      "This month's budget is spent. An Owner or Admin raises the limit on the project’s Automation page.",
     ],
     owner: [null, "Waits for budget", "This month's budget is spent."],
     told: [null, "Waits for its Mate", "Nova has not begun."],

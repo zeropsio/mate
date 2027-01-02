@@ -28,7 +28,7 @@ import { Card } from "../ui/card";
 import { Fact, Facts } from "../ui/facts";
 import { Text } from "../ui/text";
 import { useAutomatedMateCount } from "../zerops/projectAutomation/ProjectAutomation";
-import { SourceForm, sourceFormTitle } from "../zerops/projectAutomation/TaskSourcesPage";
+import { SourceForm, sourceFormTitle } from "../zerops/automation/SourceForm";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "../ui/sheet";
 import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { AppSchedulesView, ScheduleDetails } from "../zerops/projectAutomation/sourceForms";
@@ -167,8 +167,8 @@ function ScheduleAskCard({
 }
 
 /**
- * Edit… on a schedule ask: the Board's schedule form as a sheet over the chat (rule E), the same
- * form its Task sources page draws.
+ * Edit… on a schedule ask: the project's schedule form as a sheet over the chat (rule E), the same
+ * form its Automation page draws.
  */
 export function ScheduleFormSheet({
   onClose,

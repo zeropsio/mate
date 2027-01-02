@@ -108,6 +108,21 @@ export default {
       shows: "automation",
     },
     {
+      id: "automation-form",
+      label: "Kettle · Automation page, the schedules' form open",
+      shows: "automation",
+    },
+    {
+      id: "automation-form-github",
+      label: "Kettle · Automation page, the GitHub issues form open",
+      shows: "automation",
+    },
+    {
+      id: "automation-slack-missing",
+      label: "Kettle · Automation page, Slack's form while Slack is not connected",
+      shows: "automation",
+    },
+    {
       id: "overview-board",
       label: "Postcards · its Task Board: five tasks, a Draft and three changes checked",
       shows: "overview",

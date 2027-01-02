@@ -467,7 +467,7 @@ export interface BoardResponse {
   readonly may: boolean;
 }
 
-/** What is repaired in Settings before a failed task can be tried again. */
+/** What is repaired on the project's Automation page before a failed task can be tried again. */
 export interface BoardRepair {
   readonly kind: "key" | "limit";
   /** Who repairs it, to a reader who cannot; absent: the reader can. */
@@ -478,11 +478,11 @@ export interface BoardRepair {
 export const REPAIR_WORDS = {
   key: {
     press: "Replace API key",
-    asked: "An Owner or Admin replaces the key in Settings › Automation.",
+    asked: "An Owner or Admin replaces the key on the project’s Automation page.",
   },
   limit: {
     press: "Raise the limit",
-    asked: "An Owner or Admin raises the limit in Settings › Automation.",
+    asked: "An Owner or Admin raises the limit on the project’s Automation page.",
   },
 } as const;
 

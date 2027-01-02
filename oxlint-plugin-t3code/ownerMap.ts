@@ -119,6 +119,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A project's Mates as its pages draw them: the overview's own row for a listed one, its birth's
+    // for one being made, so the project page and its Automation page say each Mate one way.
+    concept: "a project's Mates' rows",
+    owner: [`${WEB}/components/zerops/project/ProjectMateRows.tsx`],
+    answer: ["projectMateRow", "AutomatedMatesCard"],
+    derive: [],
+  },
+  {
     // Who works a project's tasks by themselves, what feeds them, the month they spend, and the one
     // thing that stops them: the menu, the overview, the Board and the project's pages say one answer.
     concept: "a project's Automation",
@@ -133,6 +141,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ProjectSourcesRead",
       "usePool",
       "PoolMate",
+      "useAutomatedProjects",
+      "AutomatedProject",
+      "useOrgRunAdmin",
+      "useSourceFormReads",
+      "ProjectSourcesRead",
+      "ProjectAutomationRead",
       "automationStanding",
     ],
     derive: [],

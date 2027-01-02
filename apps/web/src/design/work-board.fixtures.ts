@@ -486,8 +486,6 @@ export function workBoard(
       groupId: APP,
       work: picked?.work.key ?? null,
       onWork: () => {},
-      sources: null,
-      onSources: () => {},
       mates: [],
       onMates: () => {},
     },

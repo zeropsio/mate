@@ -106,6 +106,7 @@ import {
   REPAIR_WORDS,
   TAKEN_TASK_PRESSES,
 } from "./taskBoard.logic";
+import { automationHref } from "../../settingsNext/settingsNext.logic";
 
 const RESTS: RowPress = { kind: "idle" };
 const NO_VERSIONS: ReadonlyArray<LiveVersion> = [];
@@ -422,9 +423,9 @@ export function VerbPress({
         </Button>
       );
     case "repair":
-      return row.repair === undefined ? null : (
+      return row.repair === undefined || board.appId === undefined ? null : (
         <OpenPress
-          href={AUTOMATION_SETTINGS}
+          href={automationHref(board.appId)}
           label={REPAIR_WORDS[row.repair.kind].press}
           onOpen={board.onOpen}
           size={size}
@@ -681,9 +682,6 @@ function RowWords({ look }: { readonly look: RowLook }) {
     </Tooltip>
   );
 }
-
-/** Where the key and the limits of automated Mates are set. */
-const AUTOMATION_SETTINGS = "/settings/automation";
 
 /**
  * The presses a row offers: Take, and every move that is the reader's, so a row that waits on them
@@ -1363,7 +1361,7 @@ export function BoardLanes({
    * What stands over the lanes, whatever they hold: the way their work goes once they are read
    * (`BoardWayFacts`), `null` until then, its room held.
    */
-  readonly head?: ((way: BoardWayFacts | null | undefined) => ReactNode) | undefined;
+  readonly head?: ((way: BoardWayFacts | null) => ReactNode) | undefined;
   /**
    * New task as it stands at a place (`NewTaskAt`): at the Backlog's head, where the task it puts
    * lands, or as the one press of a Board with no task.

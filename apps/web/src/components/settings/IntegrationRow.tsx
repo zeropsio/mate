@@ -141,11 +141,14 @@ export function IntegrationAction({
   onToggle,
   disabled = false,
   closeWords = "Cancel",
+  primary = false,
   children,
 }: {
   readonly open: boolean;
   readonly onToggle: () => void;
   readonly disabled?: boolean;
+  /** It is the one way on: the ink's own press until it opens. */
+  readonly primary?: boolean;
   readonly closeWords?: string | null;
   readonly children: ReactNode;
 }) {
@@ -163,7 +166,7 @@ export function IntegrationAction({
       disabled={disabled}
       onClick={onToggle}
       size="sm"
-      variant={open ? "ghost" : "secondary"}
+      variant={open ? "ghost" : primary ? "primary" : "secondary"}
     >
       {open ? closeWords : children}
     </Button>

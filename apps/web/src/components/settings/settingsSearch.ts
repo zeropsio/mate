@@ -110,7 +110,9 @@ export const AUTOMATION_ROWS = {
     id: "automation-model-key",
     title: "Key",
     surface: "settings-org-ai-key",
-    searchTerms: ["model key automated mates nebius token factory api key opencode organization"],
+    searchTerms: [
+      "runs on model key automated mates nebius token factory api key opencode organization",
+    ],
   }),
   github: automationRow({
     id: "automation-github",
@@ -122,32 +124,32 @@ export const AUTOMATION_ROWS = {
     id: "automation-slack",
     title: "Slack",
     surface: "settings-slack",
-    searchTerms: ["automated mates tasks channel workspace"],
+    searchTerms: ["connections automated mates tasks channel workspace"],
   }),
   discord: automationRow({
     id: "automation-discord",
     title: "Discord",
     surface: "settings-discord",
-    searchTerms: ["automated mates tasks channel server"],
+    searchTerms: ["connections automated mates tasks channel server"],
   }),
   model: automationRow({
     id: "automation-model",
     title: "Model",
     surface: "settings-automated-model",
-    searchTerms: ["automated mates model nebius glm deepseek qwen price cheap"],
+    searchTerms: ["runs on automated mates model nebius glm deepseek qwen price cheap"],
   }),
   limits: automationRow({
     id: "automation-limits",
     title: "One task stops after",
     surface: "settings-task-limits",
-    searchTerms: ["limits per task automated mates minutes cost"],
+    searchTerms: ["may spend limits per task automated mates minutes cost"],
   }),
   budget: automationRow({
     id: "automation-budget",
     title: "A month's budget",
     rowTitle: "A month",
     surface: "settings-monthly-budget",
-    searchTerms: ["monthly budget automated mates spent spend money"],
+    searchTerms: ["may spend monthly budget automated mates spent spend money"],
   }),
 } as const;
 

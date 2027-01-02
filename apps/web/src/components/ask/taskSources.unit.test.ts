@@ -32,7 +32,7 @@ import {
   AppIntakeView,
   AppWebhooksView,
 } from "../zerops/projectAutomation/sourceForms";
-import { TaskSourcesView } from "../zerops/projectAutomation/TaskSourcesPage";
+import { TasksFromView } from "../zerops/automation/TasksFrom";
 
 const known = <T>(held: T) => ({ state: "known", held, stale: false, checking: false }) as const;
 const nothing = () => {};
@@ -60,7 +60,12 @@ const sources = (patch: Partial<SourceReads>) =>
   });
 const list = (patch: Partial<SourceReads>) =>
   renderToStaticMarkup(
-    createElement(TaskSourcesView, { sources: sources(patch), admin: undefined, onBoard: nothing }),
+    createElement(TasksFromView, {
+      sources: sources(patch),
+      admin: undefined,
+      board: createElement("a"),
+      waiting: 0,
+    }),
   );
 /** What the reader sees of a source heard last, and of one never heard, on a row and in its form. */
 const LAST_HEARD = "Last heard Dec 30";

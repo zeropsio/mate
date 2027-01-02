@@ -118,7 +118,14 @@ function ProjectSettings({
           sub={search.sub}
         />
       ) : null}
-      {tab === "automation" ? <AutomationPage groupId={groupId} source={search.source} /> : null}
+      {tab === "automation" ? (
+        <AutomationPage
+          connectReturned={connectReturned}
+          groupId={groupId}
+          key={connectReturned?.key}
+          source={search.source}
+        />
+      ) : null}
       {tab === "access" ? (
         <AccessSection accessChanges={accessChanges} groupId={groupId} requests={requests} />
       ) : null}
@@ -210,9 +217,10 @@ function useConnectReturn(groupId: string, search: SettingsSearch) {
     void navigate({
       to: "/group/$groupId/settings",
       params: { groupId },
-      search: {},
+      // Back to the GitHub issues form it left from, or the project's page.
+      search: search.tab === "automation" ? { tab: "automation", source: "github" } : {},
       replace: true,
     });
-  }, [github, groupId, mirror, navigate, repo, seen]);
+  }, [github, groupId, mirror, navigate, repo, search.tab, seen]);
   return returned;
 }

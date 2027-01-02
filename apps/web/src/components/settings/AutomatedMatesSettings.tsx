@@ -16,7 +16,7 @@ import { Spinner } from "../ui/spinner";
 import { aiKeyLine } from "./automatedMatesSettings.logic";
 import { settingDay } from "./automationParts";
 import { type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
-import { IntegrationAction, IntegrationRow } from "./IntegrationRow";
+import { AttentionLine, IntegrationAction, IntegrationRow } from "./IntegrationRow";
 import { AUTOMATION_ROWS } from "./settingsSearch";
 import { OrganizationKeyForm } from "./OrganizationKeyForm";
 import { AppIntakeView } from "../zerops/projectAutomation/sourceForms";
@@ -53,8 +53,14 @@ export function OrganizationKeyView({
   onRemove,
   onAgain,
   nameOf = NOBODY_NAMED,
+  stops = false,
 }: {
   readonly provider: (typeof OPENCODE_KEY_PROVIDERS)[number];
+  /**
+   * Its absence is what stops the automated Mates where it is drawn (a project's Automation): its
+   * line in the attention ink, *Add key* the one way on.
+   */
+  readonly stops?: boolean;
   readonly read: ComponentProps<typeof OrganizationKeyForm>["read"];
   readonly onSet: (provider: string, value: string) => void;
   readonly onRemove: (provider: string) => void;
@@ -84,6 +90,8 @@ export function OrganizationKeyView({
       MODEL_KEY_REACH
     ) : set ? (
       `${provider.name} · ${aiKeyLine(view, settingDay, nameOf)}`
+    ) : stops && known ? (
+      <AttentionLine>{`Your ${provider.name} key pays for the open models automated Mates run.`}</AttentionLine>
     ) : (
       `Your ${provider.name} key pays for the open models automated Mates run.`
     );
@@ -112,6 +120,7 @@ export function OrganizationKeyView({
                 setEditing(!editing);
               }}
               open={editing}
+              primary={stops && !set}
             >
               {set ? "Replace" : "Add key"}
             </IntegrationAction>

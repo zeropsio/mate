@@ -1,6 +1,6 @@
 /**
- * A project's Automation section, in words: its pool of automated Mates — each with what it is
- * on — and the sources its tasks come from, one row each, from what is read of them.
+ * Where a project's tasks come from, in words: one row a source, from what is read of it, and
+ * what its form says where the organization's connection it needs is missing.
  */
 import { sourceReading, type SourceStanding } from "../../settings/automatedMatesSettings.logic";
 import type {
@@ -10,7 +10,6 @@ import type {
 } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChannelView, HqScheduleRule, HqSlackChannels } from "@t3tools/shared/hqIntake";
-import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
 import {
@@ -19,35 +18,6 @@ import {
   type slackRefusal,
 } from "../../settings/taskSourcesSettings.logic";
 import type { SourceKind } from "../automation/sourceKinds";
-import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.logic";
-
-/**
- * An automated Mate's face in the Board's head, which says whether HQ would hand it the next task:
- * asking while its task waits on a person, awake while it works or is on a task, and idle only
- * when it is free.
- */
-export function poolMateMark(input: {
-  readonly working: boolean;
-  readonly task: {
-    readonly waiting?: boolean | undefined;
-    readonly done?: true | undefined;
-  } | null;
-}): MateMarkState {
-  if (input.task?.waiting === true && !input.working) return "needs";
-  if (input.working || (input.task !== null && input.task.done !== true)) return "working";
-  return "idle";
-}
-
-/** What an automated Mate of the pool is on, as its row in the menu says it. */
-export function poolMateLine(automation: MateAutomationLine, working: boolean): string {
-  return mateAutomatedLine(automation, working ? "working" : "idle").text;
-}
-
-/** The sources' group on the Board's page: its name, and what it says while it holds none. */
-export const SOURCES_WORDS = {
-  name: "Task sources",
-  none: "None yet. A source puts tasks on this Board by itself. Pick where they should come from:",
-} as const;
 
 /** What every source's row says. */
 interface SourceWords {
@@ -57,8 +27,6 @@ interface SourceWords {
   readonly title: string;
   /** Where or when: its repository, "Slack", "Every Monday 09:00"; `null` where its title says all. */
   readonly detail: string | null;
-  /** How many of its tasks wait for a Mate ("1 waiting"); `null` where none do, or it does not say. */
-  readonly meta: string | null;
 }
 
 /** One source's row: what it is, where or when, and the form its press opens. */
@@ -149,7 +117,6 @@ export function sourceRows(reads: SourceReads): {
       label: intake.label,
       reading: onRow(sourceReading(intake)),
       detail: intake.repo,
-      meta: "waiting" in intake && intake.waiting > 0 ? `${String(intake.waiting)} waiting` : null,
     });
   const channel = (
     kind: "slack" | "discord",
@@ -163,7 +130,6 @@ export function sourceRows(reads: SourceReads): {
         source: kind,
         title: couldntRead(`its ${kind === "slack" ? "Slack" : "Discord"} channel`, setting.words),
         detail: null,
-        meta: null,
       });
     if (setting.state !== "known" || setting.held.channel === null) return;
     rows.push({
@@ -171,7 +137,6 @@ export function sourceRows(reads: SourceReads): {
       kind,
       title: `#${setting.held.channel.channel}`,
       detail: kind === "slack" ? "Slack" : "Discord",
-      meta: null,
       disconnected: connected === false,
       ...(connected === false
         ? {}
@@ -195,7 +160,6 @@ export function sourceRows(reads: SourceReads): {
       source: "webhook",
       title: couldntRead("its webhooks", reads.webhooks.words),
       detail: null,
-      meta: null,
     });
   if (reads.webhooks.state === "known")
     for (const hook of reads.webhooks.held)
@@ -204,7 +168,6 @@ export function sourceRows(reads: SourceReads): {
         kind: "webhook",
         title: hook.name,
         detail: "Webhook",
-        meta: null,
         reading: onRow(sourceReading(hook, "webhook")),
       });
   if (reads.schedules.state === "failed")
@@ -214,7 +177,6 @@ export function sourceRows(reads: SourceReads): {
       source: "schedule",
       title: couldntRead("its schedules", reads.schedules.words),
       detail: null,
-      meta: null,
     });
   if (reads.schedules.state === "known")
     for (const schedule of reads.schedules.held)
@@ -225,7 +187,6 @@ export function sourceRows(reads: SourceReads): {
         title: schedule.name,
         detail: scheduleWhen(schedule.rule),
         reading: onRow(scheduleReading(schedule)),
-        meta: null,
       });
   const reading =
     intake === undefined ||
@@ -239,17 +200,17 @@ export function sourceRows(reads: SourceReads): {
 }
 
 /**
- * What a channel's form says in place of itself where the organization has not connected the app
- * it needs: where to connect it. `null` once connected, or while that is not known.
+ * What a channel's form says over the organization's connection where the app it needs is not
+ * connected: that it connects first, there. `null` once connected, or while that is not known.
  */
 export function connectionMissing(
   kind: SourceKind,
   connected: { readonly slack: boolean | undefined; readonly discord: boolean | undefined },
 ): string | null {
   if (kind === "slack" && connected.slack === false)
-    return "Slack isn't connected to your organization yet. Connect it in Settings › Automation, then pick a channel here.";
+    return "Slack isn't connected to your organization yet. Connect it here, then pick a channel.";
   if (kind === "discord" && connected.discord === false)
-    return "Discord isn't connected to your organization yet. Connect it in Settings › Automation, then pick a channel here.";
+    return "Discord isn't connected to your organization yet. Connect it here, then pick a channel.";
   return null;
 }
 

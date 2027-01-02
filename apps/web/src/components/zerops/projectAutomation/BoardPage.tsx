@@ -1,18 +1,15 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
  * the Board over it (`ProjectPagePill`), whose Task Board press, pressed in, goes back to where the
- * reader came from (`useCloseBoard`); then the Board's head (`BoardWay`): its title, whose work
- * it shows, all of it or some Mates', over one well holding the way that work goes and the pool where an automated Mate works it
- * (`PoolLine`). Task sources is a press at the title's end
- * (`SourcesPress`) to its page (`?sub=sources`), where the same place, Board, or Esc gives the lanes
- * back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`), New task at its
- * Backlog. The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
+ * reader came from (`useCloseBoard`); then the Board's head (`BoardWay`): its title with the press
+ * to the project's Automation (`AutomationPress`), whose work it shows, all of it or some Mates',
+ * over one well holding the way that work goes. Then the whole Board (`ProjectAutomationView`), New
+ * task at its Backlog. The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's (the one the chat opens) after, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its head
  * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
- * its row.
- */
+ * its row. */
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -28,7 +25,7 @@ import {
 
 import { flowReleaseOf, liveVersions } from "@t3tools/client-runtime/zerops";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { changeWorkKey, taskWorkKey, workReference } from "@t3tools/shared/hqWork";
 
 import { useProjectFlows } from "~/zerops/projectFlows";
@@ -43,8 +40,7 @@ import { githubHoldLocation } from "../gitMirror.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTaskOver } from "./NewBoardTask";
-import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
-import { sourcesToggle, type SourcesAt } from "./boardSearch";
+import { ProjectAutomationView, useAppBoard } from "./ProjectAutomation";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
@@ -52,11 +48,12 @@ import { mainHistoryLinks, taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 import { useBoardHistory } from "~/zerops/useBoardHistory";
-import { placePageLocation } from "../../settingsNext/settingsNext.logic";
+import { automationLocation, placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { boardMates, boardOfMate } from "./boardMate.logic";
-import { BoardWay, SourcesPress } from "./BoardWay";
+import { AutomationPress, BoardWay } from "./BoardWay";
+import { useProjectAutomation } from "../automation/useProjectAutomation";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
@@ -65,8 +62,6 @@ export function BoardPage({
   groupId,
   work,
   onWork,
-  sources,
-  onSources,
   mates: picks,
   onMates,
 }: {
@@ -79,23 +74,19 @@ export function BoardPage({
   readonly work: string | null;
   /** Picks a work, by its Work key, or none, in the address. */
   readonly onWork: (work: string | null) => void;
-  /** The Task sources page from the address, its form open for one kind; `null`: the Board. */
-  readonly sources: SourcesAt;
-  /** Opens the Task sources page, one kind's form on it, or the Board again (`null`). */
-  readonly onSources: (next: SourcesAt) => void;
 }) {
-  const toggle = sourcesToggle(sources);
   const name = useProjectName(groupId);
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
   const orgId = useAccountOrgId();
-  const { onGithub, shown: repositories } = useProjection(
+  const { shown: repositories } = useProjection(
     projectRepositories,
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,
   );
-  const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
+  const { board, waits } = useAppBoard(groupId);
+  const { standing } = useProjectAutomation(groupId);
   // The Merged lane's heading offers the next release while one waits or is on its way, or says
   // in HQ's words why none is offered.
   const release = useReleaseOffer(groupId, flow?.productionRelease);
@@ -238,12 +229,17 @@ export function BoardPage({
             board={view}
             wide={wide}
             list={
-              <ProjectAutomation
+              <ProjectAutomationView
                 board={shown.board}
                 changes={shown.changes}
-                groupId={groupId}
                 head={(way) => (
                   <BoardWay
+                    automation={
+                      <AutomationPress
+                        link={<Link {...automationLocation(groupId)} />}
+                        standing={standing}
+                      />
+                    }
                     mates={mates}
                     merged={release.carries ?? null}
                     onPick={onMates}
@@ -253,36 +249,10 @@ export function BoardPage({
                     }}
                     picked={picks}
                     places={places}
-                    pool={
-                      // Its room is held until the pool and the lanes are read: which Mates are free
-                      // is said once, never taken back. Where no automated Mate works the Board,
-                      // nothing stands there, read or not.
-                      poolKnown && pool.length === 0 ? undefined : !poolKnown ||
-                        view.read.state === "reading" ||
-                        changes.read.state === "reading" ? (
-                        <PoolLineHeld />
-                      ) : (
-                        <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
-                      )
-                    }
-                    sources={
-                      <SourcesPress onPress={() => onSources(toggle.next)} open={toggle.pressed} />
-                    }
                     way={way}
                   />
                 )}
-                name={name}
                 newTask={newTask.press}
-                onGithub={onGithub}
-                sourcesPage={
-                  sources === null
-                    ? undefined
-                    : {
-                        kind: sources.kind,
-                        onKind: (kind) => onSources({ kind }),
-                        onBoard: () => onSources(null),
-                      }
-                }
               />
             }
             change={task === null && picked?.change != null ? { number: picked.change } : undefined}
@@ -318,7 +288,7 @@ export function BoardPageView({
   wide,
   onClose,
 }: {
-  /** The Board's list under its head, with its task sources. */
+  /** The Board's list under its head. */
   readonly list: ReactNode;
   readonly board: BoardView;
   /** A change picked that no task on the Board made. */

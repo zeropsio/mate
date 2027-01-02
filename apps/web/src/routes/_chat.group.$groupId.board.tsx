@@ -9,7 +9,7 @@ const keepDepth = (from: HistoryState): HistoryState => ({ boardDepth: from.boar
 
 function BoardRoute() {
   const { groupId } = Route.useParams();
-  const { work, sub, source, mate } = Route.useSearch();
+  const { work, mate } = Route.useSearch();
   const navigate = Route.useNavigate();
   // The Mates whose work alone it shows stay through every sheet and page.
   const mates = useMemo(() => searchMates(mate), [mate]);
@@ -23,8 +23,6 @@ function BoardRoute() {
         void navigate({
           search: {
             ...(work === undefined ? {} : { work }),
-            ...(sub === undefined ? {} : { sub }),
-            ...(source === undefined ? {} : { source }),
             ...(next.length === 0 ? {} : { mate: next.join(",") }),
           },
           replace: true,
@@ -39,17 +37,6 @@ function BoardRoute() {
           state: keepDepth,
         });
       }}
-      onSources={(next) => {
-        // The Task sources page and each form are pages of their own: Back returns through them.
-        void navigate({
-          search:
-            next === null
-              ? shows
-              : { sub: "sources", ...(next.kind === null ? {} : { source: next.kind }), ...shows },
-          state: (from) => ({ boardDepth: (from.boardDepth ?? 0) + 1 }),
-        });
-      }}
-      sources={sub === "sources" ? { kind: source ?? null } : null}
       work={work ?? null}
     />
   );
@@ -58,8 +45,8 @@ function BoardRoute() {
 /**
  * An application's Board on its own page: the address a link to its tasks opens (the project
  * page's Board and its rows, the menu's, a task waiting for its putter's answer), with the work
- * picked in `?work=`, so a reload, Back or Forward lands on its sheet again, or its Task sources
- * page in `?sub=sources`, and the Mates whose work alone it shows in `?mate=` (`boardSearch`).
+ * picked in `?work=`, so a reload, Back or Forward lands on its sheet again, and the Mates whose
+ * work alone it shows in `?mate=` (`boardSearch`).
  */
 export const Route = createFileRoute("/_chat/group/$groupId/board")({
   validateSearch: boardSearch,

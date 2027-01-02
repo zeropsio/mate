@@ -73,8 +73,16 @@ const HELP: Readonly<Record<SettingsPagePath, PageHelp>> = {
     },
     words: [
       { name: "Automated Mate", line: AUTOMATED_MATE_SAYS },
-      { name: "Key", line: "From your model provider. Every automated Mate runs on it." },
-      { name: "Limits", line: "How much one task and one month may cost before they stop." },
+      {
+        name: "Connections",
+        line: "GitHub, Slack and Discord, connected once for every project.",
+      },
+      { name: "Runs on", line: "The model, and your provider’s key every automated Mate runs on." },
+      { name: "May spend", line: "How much one task and one month may cost before they stop." },
+      {
+        name: "Projects",
+        line: "The projects that use it. Where their tasks come from is set on each one’s page.",
+      },
     ],
   },
   "/settings/voice": KEYS,

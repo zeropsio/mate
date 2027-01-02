@@ -1,34 +1,22 @@
 /**
- * An application's Board on its page: its box and every lane, read from HQ and
- * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
- * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
- * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
- * one more. Its head names its pool (`PoolLine`): the automated Mates, which are free, and the
- * organization's spend this month against its budget; the Mates themselves, and adding one, are
- * the project page's, with its other Mates. Project Settings shares the task source forms.
- *
- * An Owner or Admin sets up task sources. Other readers see the GitHub source.
- */
+ * An application's Board on its page: its box and every lane, read from HQ and read again by the
+ * data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`). Where its tasks come
+ * from, and who takes them by themselves, is the project's Automation page. */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
-import { appName } from "@t3tools/shared/hqGithub";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
-import { monthSpend, shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
+import { shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
-import { Suspense, useContext, useMemo, useState, type ReactNode } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
 
 import { openCodeChanges } from "~/components/chat/draftlessPanel";
 
 import { usePool, type PoolMate } from "../automation/useProjectAutomation";
-import { useAppIntake } from "~/zerops/useAutomationSettings";
 import {
   useAppTaskSource,
   useAppTaskStops,
   useBoardTaskWrites,
-  useGithubApp,
-  useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
 import { useReleaseStanding, useStageStanding } from "~/zerops/useAppWork";
-import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   useBoardOffers,
   useOpenTaskConversation,
@@ -40,89 +28,39 @@ import { useAppNeedsYou, type AppNeedsYou } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrewOnTask } from "~/zerops/crew/useBoardCrewGive";
-import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
-import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePutBackInLine } from "~/zerops/useComposerTask";
 import { useAccountOrgId } from "~/zerops/accountData";
-import { useOrgRight } from "~/zerops/useHqOffers";
-import { slackRefusal } from "../../settings/taskSourcesSettings.logic";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 
-import { appLazy } from "../../../lib/appChunks";
-import { Button } from "../../ui/button";
-import { Loading } from "../../ui/loading";
-import { appReaching } from "../../settings/automationSettings.logic";
-import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/ChangeRow.logic";
 import { BoardLanes, type BoardWayFacts } from "./BoardList";
 import type { NewTaskAt } from "./NewBoardTask";
-import { TaskSourcesView } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
-import {
-  connectionMissing,
-  poolMateLine,
-  poolMateMark,
-  sourceRows,
-  webhookDisplay,
-} from "./projectAutomation.logic";
-import type { SourceKind } from "../automation/sourceKinds";
-import { SpendMeterLine } from "./SpendMeterLine";
 import { useTaskFacts } from "./useTaskFacts";
 import { useTaskTake } from "./useTaskTake";
 import { boardOf, taskRowPress, taskWordsPress, type BoardRow } from "./taskBoard.logic";
 import { saveKeptWords, wordsDraftOf } from "./wordsDraft";
 
-/** A source's form is drawn on a press, never on the first screen: its code comes in the background. */
-const sourceForms = () => import("./sourceForms");
-const AppIntakeView = appLazy(() =>
-  sourceForms().then((forms) => ({ default: forms.AppIntakeView })),
-);
-const AppChannelView = appLazy(() =>
-  sourceForms().then((forms) => ({ default: forms.AppChannelView })),
-);
-const AppWebhooksView = appLazy(() =>
-  sourceForms().then((forms) => ({ default: forms.AppWebhooksView })),
-);
-const AppSchedulesView = appLazy(() =>
-  sourceForms().then((forms) => ({ default: forms.AppSchedulesView })),
-);
-
-/** Where the organization's connections are set: Settings › Automation. */
-const AUTOMATION_SETTINGS = "/settings/automation" as const;
-
 /**
- * An application's Board and its pool, as both its pages read them: HQ's tasks of it, the pool of
- * its automated Mates and what each is on — `poolKnown` once the listing is read whole, so a pool
- * of none is known to be none — and the way into a pool Mate.
+ * An application's Board, as both its pages read them: HQ's tasks of it, each Mate's face on it, a
+ * pool Mate's too, and what waits on the reader.
  */
 export function useAppBoard(groupId: string): {
   readonly board: BoardView;
   readonly waits: AppNeedsYou;
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly poolKnown: boolean;
-  readonly onOpenMate: (projectId: string) => void;
 } {
-  const { pool, complete } = usePool(groupId);
-  const openMate = useOpenMate();
+  const { pool } = usePool(groupId);
   const waits = useAppNeedsYou(groupId);
   const board = useTaskBoard(groupId, pool);
-  return {
-    board,
-    waits,
-    pool,
-    poolKnown: pool.length > 0 || complete,
-    onOpenMate: (projectId) => {
-      openMate({ projectId });
-    },
-  };
+  return { board, waits };
 }
 
 /**
  * An application's Board at a glance, for its card on the Overview: what is under way (Drafts)
  * and what nobody has started (Backlog), each task the row the Board makes of it (`boardOf`), from
  * HQ's tasks of the application as the card read them, and nothing the other lanes need: where a
- * merged change went, the spend, the reader's offers.
+ * merged change went, the reader's offers.
  */
 export interface BoardGlance {
   readonly progress: ReadonlyArray<BoardRow>;
@@ -149,91 +87,6 @@ export function useBoardGlance(groupId: string, tasks: BoardTasks): BoardGlance 
   };
 }
 
-/** Where the Board's Task sources page stands: its form open for one kind, or the list. */
-export interface SourcesPage {
-  readonly kind: SourceKind | null;
-  readonly onKind: (kind: SourceKind | null) => void;
-  readonly onBoard: () => void;
-}
-
-/**
- * The Board's list, or its Task sources page where the address opens it (`sourcesPage`). An Owner
- * or Admin opens each source's form there; other readers see the sources HQ lets them read.
- */
-export function ProjectAutomation({
-  groupId,
-  name,
-  onGithub,
-  board,
-  changes,
-  sourcesPage,
-  head,
-  newTask,
-}: {
-  readonly groupId: string;
-  /** The project's name; undefined while the listing has not named it. */
-  readonly name: string | undefined;
-  /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
-  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
-  readonly onGithub: ReadonlyArray<string> | undefined;
-  readonly board: BoardView;
-  readonly changes?: BoardChangesView | undefined;
-  readonly sourcesPage?: SourcesPage | undefined;
-  /** What stands over the lanes (`BoardLanes`' head), and over the sources page without the drawing. */
-  readonly head?: ((way: BoardWayFacts | null | undefined) => ReactNode) | undefined;
-  /** New task as it stands at a place (`BoardLanes`). */
-  readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
-}) {
-  if (sourcesPage === undefined)
-    return <ProjectAutomationView board={board} changes={changes} head={head} newTask={newTask} />;
-  return (
-    <div className="grid min-w-0 gap-12">
-      {head?.(undefined)}
-      <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />
-    </div>
-  );
-}
-
-function ProjectSources({
-  groupId,
-  name,
-  onGithub,
-  page,
-}: {
-  readonly groupId: string;
-  readonly name: string | undefined;
-  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
-  readonly onGithub: ReadonlyArray<string> | undefined;
-  readonly page: SourcesPage;
-}) {
-  const automation = useOrgRight("structure");
-  const intake = useAppIntake(groupId);
-  if (!automation) {
-    const { rows, withheld } = sourceRows({
-      intake: intake.read.intake,
-      slack: WITHHELD,
-      discord: WITHHELD,
-      webhooks: WITHHELD,
-      schedules: WITHHELD,
-      slackConnected: undefined,
-      discordConnected: undefined,
-    });
-    if (intake.read.intake === undefined) return <Loading label="Reading task sources" />;
-    return (
-      <TaskSourcesView admin={undefined} onBoard={page.onBoard} sources={{ rows, withheld }} />
-    );
-  }
-  return (
-    <AdminSources
-      groupId={groupId}
-      intake={intake}
-      name={name ?? "This project"}
-      page={page}
-      onGithub={onGithub}
-    />
-  );
-}
-
 /**
  * How many automated Mates the project has, for what is offered to run on them; `null` while the
  * listing, read only in part, may still hold one.
@@ -249,13 +102,10 @@ function useAutomatedMatePool(groupId: string) {
   return { mates: pool, complete };
 }
 
-const WITHHELD = { state: "withheld" } as const;
-
 /**
  * The application's Board: HQ's tasks of it, read while the section is drawn (and again by the
- * data layer as its Board revision or its pool's tasks move), live rows moving with navigation; the
- * organization's spend this month; who and which Mate each task names; and what the reader may do
- * with each task (`boardOffers`) — Take into one of their own Mates, Release, Done, Stop (asked in
+ * data layer as its Board revision or its pool's tasks move), live rows moving with navigation;
+ * who and which Mate each task names; and what the reader may do with each task (`boardOffers`) — Take into one of their own Mates, Release, Done, Stop (asked in
  * its panel first) — each task's writes its own record (`appTaskWrites`), the one its conversation
  * reads too.
  */
@@ -274,7 +124,6 @@ function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView
   );
   const released = useReleaseStanding(groupId);
   const onStage = useStageStanding(groupId);
-  const limits = useOrgTaskSource("hqTaskLimits");
   const nowMs = useNowMs();
   const navigate = useNavigate();
   const offers = useBoardOffers(groupId);
@@ -382,7 +231,6 @@ function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView
           : setting.state === "withheld"
             ? { state: "none" }
             : { state: "reading" },
-    spend: limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null,
     onReadAgain: tasks.again,
     onOpen: (route) => {
       void navigate({ href: route });
@@ -468,259 +316,7 @@ function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView
   };
 }
 
-function AdminSources({
-  groupId,
-  name,
-  onGithub,
-  intake,
-  page,
-}: {
-  readonly page: SourcesPage;
-  readonly groupId: string;
-  readonly name: string;
-  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
-  readonly onGithub: ReadonlyArray<string> | undefined;
-  readonly intake: ReturnType<typeof useAppIntake>;
-}) {
-  const slack = useAppTaskSource("hqAppSlack", groupId);
-  const discord = useAppTaskSource("hqAppDiscord", groupId);
-  const webhooks = useAppTaskSource("hqAppWebhooks", groupId);
-  const schedules = useAppTaskSource("hqAppSchedules", groupId);
-  const github = useGithubApp();
-  // The app GitHub tells Mate through about the intake's repository.
-  const reaching = appReaching(
-    github.read.setting.state === "known" ? github.read.setting.held : null,
-    intake.read.answer?.repo,
-  );
-  const githubApp = reaching === undefined ? undefined : appName(reaching);
-  const orgSlack = useOrgTaskSource("hqSlack");
-  const orgDiscord = useOrgTaskSource("hqDiscord");
-  const navigate = useNavigate();
-  const open = page.kind;
-  // Read while the Slack channel's form is open: what its channel is picked from.
-  const slackChannels = useOrgTaskSource(
-    "hqSlackChannels",
-    open === "slack" &&
-      orgSlack.read.setting.state === "known" &&
-      orgSlack.read.setting.held.connected,
-  );
-  const connected = {
-    slack:
-      orgSlack.read.setting.state === "known" ? orgSlack.read.setting.held.connected : undefined,
-    discord:
-      orgDiscord.read.setting.state === "known"
-        ? orgDiscord.read.setting.held.connected
-        : undefined,
-  };
-  const refusal =
-    orgSlack.read.setting.state === "known" ? slackRefusal(orgSlack.read.setting.held) : undefined;
-  const sources = sourceRows({
-    refusal,
-    intake: intake.read.intake === null ? intake.read.answer : intake.read.intake,
-    slack: slack.read.setting,
-    discord: discord.read.setting,
-    webhooks: webhookDisplay(webhooks.read).setting,
-    schedules: schedules.read.setting,
-    slackConnected: connected.slack,
-    discordConnected: connected.discord,
-  });
-  if (open === null && sources.reading && sources.rows.length === 0)
-    return <Loading label="Reading task sources" />;
-  const openSettings = () => {
-    void navigate({ to: AUTOMATION_SETTINGS });
-  };
-  const choices = onGithub ?? [];
-  const form = (kind: SourceKind) => {
-    const missing = connectionMissing(kind, connected);
-    if (missing !== null) {
-      return (
-        <div className="grid gap-3">
-          <p className="text-body text-foreground">{missing}</p>
-          <div>
-            <Button onClick={openSettings} size="sm" variant="secondary">
-              Open Settings › Automation
-            </Button>
-          </div>
-        </div>
-      );
-    }
-    switch (kind) {
-      case "github":
-        return (
-          <ul className="grid">
-            <AppIntakeView
-              appId={groupId}
-              choices={choices}
-              githubApp={githubApp}
-              name={name}
-              onSet={intake.set}
-              onStop={intake.stop}
-              read={intake.read}
-              reposRead={onGithub !== undefined}
-            />
-          </ul>
-        );
-      case "slack":
-        return (
-          <AppChannelView
-            choices={slackChannels}
-            controls={slack}
-            refusal={refusal}
-            source="slack"
-          />
-        );
-      case "discord":
-        return <AppChannelView controls={discord} source="discord" />;
-      case "webhook":
-        return <AppWebhooksView controls={webhooks} name={name} />;
-      case "schedule":
-        return <AppSchedulesView controls={schedules} name={name} />;
-    }
-  };
-  return (
-    <TaskSourcesView
-      admin={{
-        onTakeFrom: page.onKind,
-        onEdit: (row) => {
-          page.onKind(row.kind === "failed" ? row.source : row.kind);
-        },
-        onReadAgain: (source) => {
-          if (source === "slack") {
-            slack.again();
-            orgSlack.again();
-          } else if (source === "discord") {
-            discord.again();
-            orgDiscord.again();
-          } else if (source === "webhook") webhooks.again();
-          else if (source === "schedule") schedules.again();
-        },
-        onOpenSettings: openSettings,
-      }}
-      form={
-        open === null
-          ? undefined
-          : {
-              kind: open,
-              body: (
-                <Suspense fallback={<Loading label="Reading task sources" />}>
-                  {form(open)}
-                </Suspense>
-              ),
-              onBack: () => page.onKind(null),
-            }
-      }
-      onBoard={page.onBoard}
-      sources={sources}
-    />
-  );
-}
-
-/** A pool Mate's face in the Board's head (`poolMateMark`), its activity read live. */
-function PoolFace({
-  mate,
-  onOpen,
-}: {
-  readonly mate: PoolMate;
-  readonly onOpen: (projectId: string) => void;
-}) {
-  const activity = useAtomValue(mateActivityAtom(mate.projectId));
-  const placement = useAtomValue(hqPlacementsAtom, (placements) => placements?.get(mate.projectId));
-  const linkedStanding = useMateTaskChangeStanding(placement?.appId ?? null, placement?.mate?.task);
-  const { task } = mate.automation;
-  const automation =
-    task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };
-  return (
-    <PoolFaceView
-      mate={{ ...mate, automation }}
-      onOpen={onOpen}
-      working={activity?.kind === "working"}
-    />
-  );
-}
-
-/** Its face opens it; its name and what it is on are its tooltip. */
-function PoolFaceView({
-  mate,
-  working,
-  onOpen,
-}: {
-  readonly mate: PoolMate;
-  readonly working: boolean;
-  readonly onOpen: (projectId: string) => void;
-}) {
-  return (
-    <Button
-      aria-label={`${mate.name}: ${poolMateLine(mate.automation, working)}`}
-      data-zerops-surface="project-automation-mate"
-      onClick={() => {
-        onOpen(mate.projectId);
-      }}
-      shape="round"
-      size="icon-xs"
-      variant="ghost"
-    >
-      <MateFace
-        shape={mate.shape}
-        size={20}
-        state={poolMateMark({ working, task: mate.automation.task })}
-        tint={mate.tint}
-      />
-    </Button>
-  );
-}
-
-/**
- * The Board's pool, under its title: its automated Mates' faces, each opening its Mate and saying
- * whether it is free (`poolMateMark`), then the organization's spend this month as a meter
- * (`SpendMeterLine`). A Board with none has no line under its title.
- */
-export function PoolLine({
-  pool,
-  board,
-  onOpenMate,
-  workingOf,
-}: {
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly board: BoardView;
-  readonly onOpenMate: (projectId: string) => void;
-  /** Which pool Mates work, supplied by the harness. */
-  readonly workingOf?: ((projectId: string) => boolean) | undefined;
-}) {
-  // No automated Mate works the Board: its head is its title and New task alone.
-  if (pool.length === 0) return null;
-  return (
-    <span className={POOL_LINE} data-zerops-surface="board-pool">
-      <span className="-ms-1 flex flex-none">
-        {pool.map((mate) =>
-          workingOf === undefined ? (
-            <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
-          ) : (
-            <PoolFaceView
-              key={mate.projectId}
-              mate={mate}
-              onOpen={onOpenMate}
-              working={workingOf(mate.projectId)}
-            />
-          ),
-        )}
-      </span>
-      {board.spend === null ? null : <SpendMeterLine spend={board.spend} />}
-    </span>
-  );
-}
-
-/** The pool line's box: as tall as a face's press, so its words never move the page as it lands. */
-const POOL_LINE = "flex min-h-6 min-w-0 items-center gap-2";
-
-/** The pool line's room, held while the pool or the lanes are read: nothing it would take back. */
-export function PoolLineHeld() {
-  return <span aria-hidden="true" className={POOL_LINE} data-zerops-surface="board-pool-held" />;
-}
-
-/**
- * The Board's page's list: the box and every lane. Where its tasks come from is its own page
- * (`TaskSourcesView`), opened from the Board's head.
- */
+/** The Board's page's list: the box and every lane. */
 export function ProjectAutomationView({
   board,
   changes,
@@ -730,7 +326,7 @@ export function ProjectAutomationView({
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   /** What stands over the lanes (`BoardLanes`' head). */
-  readonly head?: ((way: BoardWayFacts | null | undefined) => ReactNode) | undefined;
+  readonly head?: ((way: BoardWayFacts | null) => ReactNode) | undefined;
   /** New task as it stands at a place (`BoardLanes`). */
   readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {

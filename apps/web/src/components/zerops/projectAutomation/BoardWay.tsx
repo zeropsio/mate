@@ -1,18 +1,19 @@
 /**
- * What stands over the Board's lanes (`BoardTop`): its title with the press to Task sources at the
- * line's end; whose work it shows — all of it, or some Mates' alone, picked on pills of the Mates
- * with work on it (`boardMates`); then, in one well across the
+ * What stands over the Board's lanes (`BoardTop`): its title with the press to the project's
+ * Automation at the line's end (`AutomationPress`); whose work it shows — all of it, or some Mates'
+ * alone, picked on pills of the Mates with work on it (`boardMates`); then, in one well across the
  * page's column, the way that work goes (`WayFrame`), centred at the width it draws, its counts the
- * lanes' own, main's the release's, then the places main and other branches build; then the Board's
- * pool. A step opens its lane; a place, its page.
+ * lanes' own, main's the release's, then the places main and other branches build. A step opens its
+ * lane; a place, its page.
  */
 import { listWords } from "@t3tools/shared/listWords";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { ArrowLeftIcon, Settings2Icon, UsersIcon } from "lucide-react";
+import { UsersIcon } from "lucide-react";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Dot } from "../../ui/dot";
 import { PageHeader } from "../../ui/page-header";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
@@ -21,7 +22,8 @@ import { WayFrame, WayFrameHeld, type WayLead } from "../workWay/WorkWay";
 import type { WayPlace } from "../workWay/workWay.logic";
 import { BoardHelp } from "./BoardHelp";
 import type { BoardWayFacts } from "./BoardList";
-import { SOURCES_WORDS } from "./projectAutomation.logic";
+import { AUTOMATION_WORDS } from "../automation/automationWords";
+import type { AutomationStanding } from "../automation/automationStanding";
 
 /**
  * The filter's value for everyone's work: a word no project id is, never the empty string, which the
@@ -61,14 +63,10 @@ export function BoardWay({
   merged,
   places,
   onPlace,
-  sources,
-  pool,
+  automation,
 }: {
-  /**
-   * The lanes' counts and presses; `null` while they are read, the drawing's room held; absent
-   * while the sources page stands.
-   */
-  readonly way: BoardWayFacts | null | undefined;
+  /** The lanes' counts and presses; `null` while they are read, the drawing's room held. */
+  readonly way: BoardWayFacts | null;
   /** The Mates with work on the Board, the one with the most first. */
   readonly mates: ReadonlyArray<BoardWayMate>;
   /** The Mates whose work alone it shows; none: everyone's. */
@@ -78,10 +76,8 @@ export function BoardWay({
   readonly merged: number | null;
   readonly places: ReadonlyArray<WayPlace>;
   readonly onPlace: (place: WayPlace) => void;
-  /** The Board's Task sources toggle. */
-  readonly sources: ReactNode;
-  /** The Board's pool (`PoolLine`); absent where no automated Mate works it. */
-  readonly pool?: ReactNode;
+  /** The press to the project's Automation (`AutomationPress`). */
+  readonly automation: ReactNode;
 }) {
   const words = MATE_BAR_WORDS.way;
   const shown = mates.filter((each) => picked.includes(each.projectId));
@@ -100,7 +96,7 @@ export function BoardWay({
   return (
     <BoardTop
       drawing={
-        way === undefined ? undefined : way === null ? (
+        way === null ? (
           <WayFrameHeld merged={merged} places={places} />
         ) : (
           <WayFrame
@@ -116,10 +112,8 @@ export function BoardWay({
           />
         )
       }
-      pool={pool}
-      sources={sources}
+      automation={automation}
       filter={
-        // The sources page lists no one's work.
         // It comes with the drawing, once the lanes it filters are read.
         way == null || mates.length === 0 ? undefined : (
           <MateFilter mates={mates} onPick={onPick} picked={picked} />
@@ -173,28 +167,25 @@ export function MateFilter({
 }
 
 /**
- * The Board's head: its title, with the press to Task sources at the line's end; under it whose
- * work it shows, over the drawing and the lanes it filters; then the drawing alone in its well
- * across the column, centred at the width it draws (`WayPlan.extent`), and the pool under the
- * drawing. On a phone the filter scrolls sideways, the press its icon alone. With no drawing it is
- * its title and what it shows alone.
+ * The Board's head: its title, with the press to the project's Automation at the line's end; under
+ * it whose work it shows, over the drawing and the lanes it filters; then the drawing alone in its
+ * well across the column, centred at the width it draws (`WayPlan.extent`). On a phone the filter
+ * scrolls sideways. With no drawing it is its title and what it shows alone.
  */
 export function BoardTop({
   filter,
-  sources,
+  automation,
   drawing,
-  pool,
 }: {
   /** Whose work it shows (`MateFilter`). */
   readonly filter?: ReactNode;
-  readonly sources: ReactNode;
+  readonly automation: ReactNode;
   readonly drawing?: ReactNode;
-  readonly pool?: ReactNode;
 }) {
   return (
     <div className="group/section flex min-w-0 flex-col gap-6" data-board-way="">
       <PageHeader
-        actions={sources}
+        actions={automation}
         help={<BoardHelp />}
         size="display"
         title={BOARD_WAY_WORDS.title}
@@ -207,9 +198,6 @@ export function BoardTop({
         <Card variant="well">
           <div className="flex min-w-0 flex-col gap-3 px-4 py-5 max-sm:px-3 max-sm:py-4">
             {drawing}
-            {pool === undefined || pool === null ? null : (
-              <div className="flex min-w-0 justify-center">{pool}</div>
-            )}
           </div>
         </Card>
       )}
@@ -218,22 +206,23 @@ export function BoardTop({
 }
 
 /**
- * The head's press to the Task sources page at the title's end, and on that page the way back to
- * the lanes, in its place.
+ * The head's press to the project's Automation page, where what feeds the Board and who takes its
+ * tasks by themselves is set. A dot before its word only while something there stops it: the
+ * warning ink, the failed ink once the month's budget is spent.
  */
-export function SourcesPress({
-  open,
-  onPress,
+export function AutomationPress({
+  link,
+  standing,
 }: {
-  /** The sources page stands open: the press goes back to the Board. */
-  readonly open: boolean;
-  readonly onPress: () => void;
+  /** The project's Automation page, as a link element. */
+  readonly link: ReactElement;
+  readonly standing: AutomationStanding;
 }) {
-  const words = open ? MATE_BAR_WORDS.board : SOURCES_WORDS.name;
+  const trouble = standing.kind === "set" ? standing.trouble : null;
   return (
-    <Button aria-label={words} onClick={onPress} variant={open ? "ghost" : "secondary"}>
-      {open ? <ArrowLeftIcon aria-hidden="true" /> : <Settings2Icon aria-hidden="true" />}
-      <span className="max-sm:sr-only">{words}</span>
+    <Button render={link} variant="secondary">
+      {trouble === null ? null : <Dot tone={trouble.kind === "budget" ? "danger" : "warning"} />}
+      {AUTOMATION_WORDS.title}
     </Button>
   );
 }

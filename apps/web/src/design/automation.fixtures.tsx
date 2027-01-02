@@ -8,9 +8,10 @@ import type {
 } from "@t3tools/shared/hqIntake";
 import type { ComponentProps } from "react";
 
-import type {
-  AutomationAdminParts,
-  AutomationPageView,
+import {
+  AutomatedProjectsView,
+  type AutomationAdminParts,
+  type AutomationPageView,
 } from "~/components/settings/AutomationSettings";
 import { GithubAppView } from "~/components/settings/GithubAppSettings";
 import type { TaskSourceControls } from "~/zerops/useTaskSourceSettings";
@@ -287,7 +288,6 @@ function admin(more: Partial<AutomationAdminParts> = {}): AutomationAdminParts {
     slackManifest: controls<"hqSlackManifest">(known(SLACK_MANIFEST)),
     slackChannels: controls<"hqSlackChannels">(known(CHANNELS)),
     discord: controls<"hqDiscord">(known(DISCORD_OFF)),
-    limits: controls<"hqTaskLimits">(known(LIMITS)),
     nameOf,
     ...more,
   };
@@ -297,7 +297,29 @@ const ONE = known<HqGithubView>({ apps: [NORTHWIND] });
 const TWO = known<HqGithubView>({ apps: [NORTHWIND, PERSONAL] });
 const NONE = known<HqGithubView>({ apps: [] });
 
-const connected: AutomationProps = { github: github(ONE), admin: admin() };
+const LIMITS_KNOWN = controls<"hqTaskLimits">(known(LIMITS));
+/** What HQ tells a member of the limits: the minutes, the model, whether the month is spent. */
+const MEMBER_LIMITS = controls<"hqTaskLimits">(
+  known({ minutes: LIMITS.minutes, model: LIMITS.model, budgetReached: false }),
+);
+const PROJECTS = (
+  <AutomatedProjectsView
+    projects={[
+      {
+        groupId: "app-plants",
+        name: "Plant shop",
+        faces: [
+          { projectId: "kit", tint: "slate", shape: "squircle" },
+          { projectId: "nova", tint: "violet", shape: "gem" },
+        ],
+      },
+      { groupId: "app-ferry", name: "Ferry times", faces: [] },
+    ]}
+  />
+);
+const shared = { limits: LIMITS_KNOWN, projects: PROJECTS };
+
+const connected: AutomationProps = { ...shared, github: github(ONE), admin: admin() };
 const attention: AutomationProps = { ...connected, github: github(TWO) };
 
 export const automationFixtures = {
@@ -307,6 +329,8 @@ export const automationFixtures = {
   remove: { ...attention, github: github(TWO, { defaultRemoving: PERSONAL.appId }) },
   "add-bot": { ...attention, github: github(TWO, { defaultCreating: true }) },
   none: {
+    ...shared,
+    projects: null,
     github: github(NONE),
     admin: admin({
       key: { read: KEY_UNSET, onSet: nothing, onRemove: nothing, onAgain: nothing },
@@ -314,6 +338,7 @@ export const automationFixtures = {
     }),
   },
   connect: {
+    ...shared,
     github: github(NONE, { defaultCreating: true }),
     admin: admin({ slack: controls<"hqSlack">(known(SLACK_OFF)), opened: "slack" }),
   },
@@ -348,8 +373,8 @@ export const automationFixtures = {
   model: { ...connected, admin: admin({ opened: "model" }) },
   saving: {
     ...connected,
+    limits: controls<"hqTaskLimits">(known(LIMITS), { kind: "working", verb: "task-limits" }),
     admin: admin({
-      limits: controls<"hqTaskLimits">(known(LIMITS), { kind: "working", verb: "task-limits" }),
       key: {
         read: { ...KEY_SET, action: { kind: "working", verb: "set" } },
         onSet: nothing,
@@ -375,17 +400,15 @@ export const automationFixtures = {
   },
   "budget-reached": {
     ...connected,
-    admin: admin({
-      limits: controls<"hqTaskLimits">(known({ ...LIMITS, spentThisMonthUsd: 100.4 })),
-    }),
+    limits: controls<"hqTaskLimits">(known({ ...LIMITS, spentThisMonthUsd: 100.4 })),
   },
   "no-budget": {
     ...connected,
-    admin: admin({
-      limits: controls<"hqTaskLimits">(known({ ...LIMITS, monthlyBudgetUsd: null, costUsd: null })),
-    }),
+    limits: controls<"hqTaskLimits">(known({ ...LIMITS, monthlyBudgetUsd: null, costUsd: null })),
   },
   reading: {
+    limits: controls<"hqTaskLimits">(READING),
+    projects: null,
     github: github(READING),
     admin: admin({
       key: {
@@ -396,10 +419,11 @@ export const automationFixtures = {
       },
       slack: controls<"hqSlack">(READING),
       discord: controls<"hqDiscord">(READING),
-      limits: controls<"hqTaskLimits">(READING),
     }),
   },
   failed: {
+    limits: controls<"hqTaskLimits">(FAILED),
+    projects: null,
     github: github(FAILED),
     admin: admin({
       key: {
@@ -410,11 +434,15 @@ export const automationFixtures = {
       },
       slack: controls<"hqSlack">(FAILED),
       discord: controls<"hqDiscord">(FAILED),
-      limits: controls<"hqTaskLimits">(FAILED),
     }),
   },
-  member: { github: github(TWO, { admin: false }), admin: null },
-  "member-none": { github: github(NONE, { admin: false }), admin: null },
+  member: { ...shared, limits: MEMBER_LIMITS, github: github(TWO, { admin: false }), admin: null },
+  "member-none": {
+    limits: MEMBER_LIMITS,
+    projects: null,
+    github: github(NONE, { admin: false }),
+    admin: null,
+  },
   long: {
     ...connected,
     github: github(
@@ -440,5 +468,5 @@ export const automationFixtures = {
       }),
     ),
   },
-  "no-organization": { github: null, admin: null },
+  "no-organization": { ...shared, github: null, admin: null },
 } satisfies Record<(typeof states.states)[number]["id"], AutomationProps>;

@@ -1,8 +1,7 @@
 /**
  * The forms a project's sources of tasks are set with — its GitHub repository and label, its
  * channel on Slack or Discord, its webhooks, its schedules — drawn from what is read of each, in
- * the room its final shape takes. The project page's Automation section opens them; they lived in
- * Settings while sources were set there.
+ * the room its final shape takes. The project's Automation page opens them as its next level.
  */
 import { hostTimeZone } from "@t3tools/shared/dateWords";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
@@ -103,6 +102,7 @@ export function AppIntakeView({
   onStop,
   onReadAgain,
   githubApp,
+  onConnect,
 }: {
   readonly appId: string;
   readonly name: string;
@@ -113,6 +113,8 @@ export function AppIntakeView({
   /** HQ's reason its repositories could not be read: said, with *Try again*. */
   readonly reposFailure?: string | undefined;
   readonly onReadAgain?: (() => void) | undefined;
+  /** Connects the project's code to GitHub, where none of it is there yet. */
+  readonly onConnect?: (() => void) | undefined;
   readonly read: AppIntakeRead;
   /** `takesPublic`: it takes a public repository's issues too. */
   readonly onSet: (repo: string, label: string, takesPublic: boolean) => void;
@@ -175,9 +177,16 @@ export function AppIntakeView({
         </IntakeRoom>
       ) : chosen === null ? (
         <IntakeRoom choice>
-          <Text render={<p />} variant="note">
-            Mirror its code to GitHub to take tasks from its issues.
-          </Text>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Text render={<p />} variant="note">
+              Mirror its code to GitHub to take tasks from its issues.
+            </Text>
+            {onConnect === undefined ? null : (
+              <Button onClick={onConnect} size="sm" variant="secondary">
+                Connect to GitHub
+              </Button>
+            )}
+          </div>
         </IntakeRoom>
       ) : (
         <form
