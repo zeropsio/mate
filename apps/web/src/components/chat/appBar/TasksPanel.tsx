@@ -653,7 +653,7 @@ export function TasksList({
                 variant="ghost-muted"
               >
                 <SquareKanbanIcon aria-hidden="true" />
-                <span className="max-sm:hidden">{MATE_BAR_WORDS.taskBoard}</span>
+                <span className="max-sm:hidden">{MATE_BAR_WORDS.board}</span>
               </Button>
             </WellCorner>
             <WorkWay

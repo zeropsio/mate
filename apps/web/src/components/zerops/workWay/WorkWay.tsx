@@ -504,7 +504,7 @@ export interface WorkWayProps {
 export function WorkWay(props: WorkWayProps) {
   return (
     <Card variant="well">
-      <div className="px-3 py-2">
+      <div className="px-3 pt-8 pb-2">
         <WayFrame {...props} />
       </div>
     </Card>
