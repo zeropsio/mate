@@ -244,6 +244,7 @@ function SidebarView({
     select: ({ params, search }) => ({
       groupId: params.groupId,
       ...(search.mate === undefined ? {} : { mateKey: search.mate }),
+      ...(search.tab === "automation" ? { automation: true as const } : {}),
     }),
     structuralSharing: true,
   });

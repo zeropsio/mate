@@ -11,6 +11,7 @@
  * gets the invitation instead.
  */
 
+import type { CardAutomation } from "../automation/automationRow.logic";
 import type { placeLines } from "./projectCard.logic";
 import type {
   GroupFlow,
@@ -130,6 +131,11 @@ export interface ZeropsProjectsFlowProps<T> {
    * overview card (`MateRow`), or a `page-row` on its project's own page (`ProjectMateRow`).
    */
   readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
+  /**
+   * A project's Automation, for its card's one row (`OverviewCardAutomation`); `undefined` where
+   * nothing of it is set.
+   */
+  readonly automationOf?: ((groupId: string) => CardAutomation | undefined) | undefined;
   /** A pending shared birth's row, where HQ has one. */
   readonly renderComingBirth?: ((projectId: string) => ComingBirthRow | undefined) | undefined;
   /**

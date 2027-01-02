@@ -37,6 +37,7 @@ import { minutesAgo, NOW } from "./time.fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { designReadsIn } from "./designs-away.fixtures";
 import {
+  automatedBirth,
   automationEvidence,
   AUTOMATION_SITUATIONS,
   type AutomationSituation,
@@ -1140,32 +1141,6 @@ function automationStates<Page extends string>(page: Page, search: SettingsSearc
     ]),
   ) as Record<`${Page}-${AutomationSituation}`, EvidenceFixture<HomeProps>>;
 }
-
-/** An automated Mate HQ is making for Kettle: a birth alone, no project of its own yet. */
-const automatedBirth = (mate: string, tint: string, shape: string): Birth =>
-  ({
-    id: `birth-${mate.toLowerCase()}`,
-    face: `${tint}:${shape}`,
-    startedAt: new Date(NOW - 20_000).toISOString(),
-    projectId: null,
-    intent: {
-      projectName: mate,
-      recipe: { kind: "none" },
-      agents: [],
-      standUp: true,
-      automated: true,
-      placement: { role: "dev", name: mate, chief: false },
-      location: null,
-    },
-    operation: {
-      kind: "birth",
-      phase: "accepted",
-      at: new Date(NOW - 20_000).toISOString(),
-      acceptedAt: new Date(NOW - 20_000).toISOString(),
-    },
-    state: "running",
-    offers: [],
-  }) as unknown as Birth;
 
 /** Kettle with v0.2.0 ready to release, the step that heads its Overview. */
 function kettleReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {

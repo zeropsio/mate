@@ -1,13 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import { RocketIcon } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
-import { appTasksWaitingAtom } from "~/state/zerops";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { releaseTagTip, type ReleaseWaiting } from "./SidebarProjectReview.logic";
-import { tasksWaitingWords } from "./SidebarMateRow.logic";
-import { Text } from "~/components/ui/text";
 
 /** A project's row marks: what waits for production in it. */
 export interface ProjectReviewData {
@@ -39,25 +35,20 @@ export function RowMarksScope({
 }
 
 /**
- * What a project's name carries: the tasks waiting for its automated Mates, and the release mark
- * while merged changes wait for production, its first production included.
+ * What a project's name carries: the release mark while merged changes wait for production, its
+ * first production included.
  */
 export function ProjectNameMarks() {
   const review = useContext(RowMarks);
   if (review === undefined) return null;
-  return (
-    <>
-      <ProjectTasksWaiting appId={review.groupId} />
-      {review.release === undefined ? null : (
-        <span className="flex flex-none pointer-coarse:hidden group-has-[[data-zerops-surface=sidebar-project-release-press]:focus-visible]/sidebar-row:invisible">
-          <ProjectReleaseMark
-            groupId={review.groupId}
-            release={review.release}
-            needsYou={review.releaseNeedsYou}
-          />
-        </span>
-      )}
-    </>
+  return review.release === undefined ? null : (
+    <span className="flex flex-none pointer-coarse:hidden group-has-[[data-zerops-surface=sidebar-project-release-press]:focus-visible]/sidebar-row:invisible">
+      <ProjectReleaseMark
+        groupId={review.groupId}
+        release={review.release}
+        needsYou={review.releaseNeedsYou}
+      />
+    </span>
   );
 }
 
@@ -112,21 +103,6 @@ function ReleaseCount({ count }: { readonly count: number }) {
       <RocketIcon aria-hidden="true" />
       {count > 0 ? <span className="tabular-nums">{String(count)}</span> : null}
     </>
-  );
-}
-
-/** "3 tasks waiting" for the application's automated Mates, only while any wait. */
-function ProjectTasksWaiting({ appId }: { readonly appId: string }) {
-  const words = tasksWaitingWords(useAtomValue(appTasksWaitingAtom(appId)));
-  return words === undefined ? null : (
-    <Text
-      className="shrink-0"
-      truncate
-      variant="note"
-      data-zerops-surface="sidebar-project-tasks-waiting"
-    >
-      {words}
-    </Text>
   );
 }
 

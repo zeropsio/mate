@@ -128,6 +128,7 @@ import { invalidateZerops } from "~/zerops/accountInvalidations";
 import { STATUS_BADGE_TONE } from "./primitives";
 import { useOverviewSlots } from "./projects/overviewSlots";
 import { OverviewCardMate } from "./projects/OverviewCardMate";
+import { cardAutomationOf } from "./automation/automationRow.logic";
 import { ArrivalWelcome } from "./projects/ArrivalWelcome";
 import { signInSettled } from "./projects/arrival.logic";
 import { stopLinkOf, ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
@@ -2068,6 +2069,19 @@ export function ZeropsProjectsContent({
         undrawn={groupTree.undrawn}
         renderGroupMenu={renderGroupMenu}
         renderMate={renderMate}
+        // Its automated Mates and the sources HQ names, for its card's one Automation row.
+        automationOf={(groupId) =>
+          cardAutomationOf({
+            group: menuTree.groups.find((group) => group.id === groupId),
+            fed: knownStructure?.apps.find((app) => app.id === groupId)?.intake != null,
+            hqMateOf: (projectId) =>
+              candidates.find((candidate) => candidate.project.id === projectId)?.project.hq?.mate,
+            listed: (projectId) =>
+              candidates.some((candidate) => candidate.project.id === projectId),
+            rows: mateFacts,
+            asksReader: (projectId) => (waitsByMate[projectId]?.count ?? 0) > 0,
+          })
+        }
         renderComingBirth={(projectId) => {
           const birth = sharedBirths.find(
             (entry) => entry.projectId === projectId || entry.id === projectId,

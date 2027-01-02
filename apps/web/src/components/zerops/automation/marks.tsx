@@ -40,10 +40,32 @@ export function SourceMark({
 /** A face at rest: nobody works here yet. */
 const RESTING_EYES = mateFaceParts("idle").eyes;
 
+/** The seat of a Mate that is not there yet: a face's outline in dashes, its eyes at rest. */
+export function EmptyFace({ className = "size-6.5" }: { readonly className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" viewBox={MATE_FACE.viewBox}>
+      <path
+        d={MATE_SHAPES.squircle.d}
+        stroke="currentColor"
+        strokeDasharray="8 7"
+        strokeWidth="3.5"
+      />
+      <path
+        d={RESTING_EYES.map(
+          ({ x, width }) => `M${String(x)} ${String(MATE_FACE.eyeCentreY)}h${String(width)}`,
+        ).join("")}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="5"
+      />
+    </svg>
+  );
+}
+
 /** The second seat's place beside the first, in a face's 100-unit box: 8 px at the size drawn. */
 const SECOND_SEAT = 131;
 
-/** The seats of two Mates that are not there yet: a face's outline in dashes, its eyes at rest. */
+/** The seats of two Mates that are not there yet, in one drawing. */
 export function EmptyFaces() {
   const outline = {
     d: MATE_SHAPES.squircle.d,

@@ -32,7 +32,6 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { MateAutomatedMark } from "../MateAutomatedMark";
 import { MateServicesNotBuiltMark } from "../MateServicesNotBuilt";
 import { MateOwnerMark } from "../MateOwnerMark";
 import { CrewPulseRow } from "../crew/CrewPulseRow";
@@ -97,7 +96,7 @@ export function OverviewCardMate({
   const activity: ZeropsAgentActivity | undefined = useProjectMateActivity(projectId);
   const people = useHqProjectPerson(projectId);
   const orgId = useAccountOrgId();
-  const { automated: markedAutomated, mine } = useProjection(
+  const { mine } = useProjection(
     mateRow,
     orgId === null ? null : { orgId, projectId },
     NO_MATE_ROW,
@@ -169,13 +168,7 @@ export function OverviewCardMate({
         <MateDeletionWaitingWords userId={second.waitsOn} />
       ) : undefined))
     );
-  const mark = (
-    <>
-      <MateServicesNotBuiltMark projectId={projectId} />
-      {/* On the project's page the section it stands in says it. */}
-      {markedAutomated && PageRowView === undefined ? <MateAutomatedMark /> : null}
-    </>
-  );
+  const mark = <MateServicesNotBuiltMark projectId={projectId} />;
   const stamp = (
     // A row of the page says a failure in its red line: no second red mark by the name.
     <MateRowTime

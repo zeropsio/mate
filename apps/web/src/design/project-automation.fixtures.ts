@@ -9,10 +9,11 @@ import type { HqNavigationIntake, HqNavigationMateTask } from "@t3tools/shared/h
 import {
   projectFixtureBaseline,
   projectFixtureOrg,
+  type Birth,
   type matePlacement,
 } from "./project-page.fixtures";
 import { heard, notYet } from "./taskSources.fixtures";
-import { minutesAgo } from "./time.fixtures";
+import { minutesAgo, NOW } from "./time.fixtures";
 
 export const AUTOMATION_SITUATIONS = [
   "fresh",
@@ -269,3 +270,29 @@ export function automationEvidence(
     ],
   };
 }
+
+/** An automated Mate HQ is making: a birth alone, no project of its own yet. */
+export const automatedBirth = (mate: string, tint: string, shape: string): Birth =>
+  ({
+    id: `birth-${mate.toLowerCase()}`,
+    face: `${tint}:${shape}`,
+    startedAt: new Date(NOW - 20_000).toISOString(),
+    projectId: null,
+    intent: {
+      projectName: mate,
+      recipe: { kind: "none" },
+      agents: [],
+      standUp: true,
+      automated: true,
+      placement: { role: "dev", name: mate, chief: false },
+      location: null,
+    },
+    operation: {
+      kind: "birth",
+      phase: "accepted",
+      at: new Date(NOW - 20_000).toISOString(),
+      acceptedAt: new Date(NOW - 20_000).toISOString(),
+    },
+    state: "running",
+    offers: [],
+  }) as unknown as Birth;

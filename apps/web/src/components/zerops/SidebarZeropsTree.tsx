@@ -7,7 +7,6 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
-import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ProjectSitesRead, SitesWork } from "@t3tools/client-runtime/data/projections/project";
@@ -95,7 +94,12 @@ import { Row } from "../ui/row";
 import { WorkCount } from "../ui/stops";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { MateAutomatedMark } from "./MateAutomatedMark";
+import { automationRowKey, automationRowOf, SidebarAutomationRow } from "./SidebarAutomationRow";
+import {
+  comingAutomationMate,
+  listedAutomationMate,
+  type AutomationRowMate,
+} from "./automation/automationRow.logic";
 import { MateServicesNotBuiltMark } from "./MateServicesNotBuilt";
 import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -304,7 +308,14 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   /** Asks for a New project, as the top row's + does. */
   readonly onNewProject?: (() => void) | undefined;
   readonly activeProjectId?: string | null;
-  readonly activeSettings?: { readonly groupId: string; readonly mateKey?: string } | undefined;
+  readonly activeSettings?:
+    | {
+        readonly groupId: string;
+        readonly mateKey?: string;
+        /** Its Automation page is open. */
+        readonly automation?: true;
+      }
+    | undefined;
   /**
    * The route names a Mate whose row is not found yet (its listing still read): the open Mate is
    * unknown, not none. A reload's open Mate found late is still the one it opened on.
@@ -445,6 +456,8 @@ interface ProjectRefs {
 interface ProjectShared {
   readonly review: ProjectReviewData | undefined;
   readonly sites: ProjectSitesInput | undefined;
+  /** Its Automation row's Mates, the same while what they say holds. */
+  readonly automation: ReadonlyArray<AutomationRowMate>;
 }
 
 const DrawnTree = memo(SidebarZeropsTreeView) as typeof SidebarZeropsTreeView;
@@ -593,6 +606,17 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // A listed Mate's key is its member's in the tree (`menuMateKeys`): its birth's while HQ holds
   // one, else its project's — the key its row had while HQ was making it.
   const memberKeys = menuMateKeys(menu);
+  // The automated Mates (HQ's mark on each member) stand in their project's Automation row, never
+  // as rows of their own: each by its project and by its key, so one still being made is found too.
+  const automatedIds = new Set(
+    menu.groups.flatMap((group) =>
+      group.members.flatMap((member) =>
+        member.kind === "mate" && member.automated
+          ? [member.key, ...(member.projectId === null ? [] : [member.projectId])]
+          : [],
+      ),
+    ),
+  );
   const mateKeyOf = (item: T): string => memberKeys.get(item.project.id) ?? item.project.id;
   const mateFacts = useProjection(orgMateRows, accountOrgId, NO_MATE_ROWS);
   // Which listed projects are Mates: their rows' word (`mateRow.mate`), as every Mates list says it.
@@ -719,6 +743,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const tree = treeRef.current;
     const row =
       tree?.querySelector<HTMLElement>(`[data-zerops-mate-row="${CSS.escape(next.reveal)}"]`) ??
+      // An automated Mate's conversation: its project's Automation row.
+      automationRowOf(tree, next.reveal) ??
       (activeGroupId !== undefined && drawingFolded.has(activeGroupId)
         ? tree?.querySelector<HTMLElement>(
             `[data-zerops-group="${CSS.escape(activeGroupId)}"] [data-zerops-row]`,
@@ -867,7 +893,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const { land, next } = landingAfterDraw(focusAfterDraw.current);
     focusAfterDraw.current = next;
     if (land === undefined) return;
-    const row = revealedMateRow(treeRef.current, land);
+    const row = revealedMateRow(treeRef.current, land) ?? automationRowOf(treeRef.current, land);
     if (row === null) return;
     focusOnceFree(row, () => {
       row.scrollIntoView({ block: "nearest" });
@@ -1130,16 +1156,27 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     group: CanonicalGroup | undefined,
   ): ProjectPlan | null => {
     const everyMate = entries.filter(({ item }) => hasMate(item));
-    // Whose Mates the viewer asked to see (Mine / Everyone).
-    const mateEntries = everyMate.filter(({ item }) => shown?.(item) ?? true);
+    // Its automated Mates stand in its Automation row, whoever the viewer asked to see: they are
+    // nobody's.
+    const automatedEntries = everyMate.filter(({ item }) => automatedIds.has(item.project.id));
+    // Whose Mates people talk to the viewer asked to see (Mine / Everyone).
+    const mateEntries = everyMate.filter(
+      ({ item }) => !automatedIds.has(item.project.id) && (shown?.(item) ?? true),
+    );
     // Its Mates being created — the viewer's own — after their listed ones: the listing holds none yet.
-    const coming = (group === undefined ? ungroupedComing : group.pending).filter(
+    const everyComing = (group === undefined ? ungroupedComing : group.pending).filter(
       (member) => member.kind === "mate",
     );
-    if (group !== undefined && coming.length > 0) comingByGroup[id] = coming;
+    if (group !== undefined && everyComing.length > 0) comingByGroup[id] = everyComing;
+    const comingAutomated = everyComing.filter(
+      (member) => automatedIds.has(memberKeyOf(member)) || automatedIds.has(member.projectId),
+    );
+    const coming = everyComing.filter((member) => !comingAutomated.includes(member));
     const mateCount = mateEntries.length + coming.length;
     if (mateCount === 0 && group === undefined) return null;
-    const projectSelected = activeSettings?.groupId === id && activeSettings.mateKey === undefined;
+    const automationOpen = activeSettings?.groupId === id && activeSettings.automation === true;
+    const projectSelected =
+      activeSettings?.groupId === id && activeSettings.mateKey === undefined && !automationOpen;
     // The one derivation the projects page draws from too (`groupFlow.ts`), fed through the page's
     // own input (`groupFlowInputOf`): read once here, so what this row says of the project's
     // changes and places can never disagree with what the page says of the same project.
@@ -1296,7 +1333,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       id,
       group,
       groupName,
-      mateEntries,
+      // Its automated Mates are found as before: each keeps its own conversation and page.
+      mateEntries: [
+        ...mateEntries,
+        ...automatedEntries.filter(({ item }) => shown?.(item) ?? true),
+      ],
       stops: jumpStopsHere,
     });
     const dragOf =
@@ -1340,7 +1381,54 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         : held?.sites?.sites === sitesRead
           ? held.sites
           : { groupId: id, sites: sitesRead };
-    projectShared.set(id, { review, sites });
+    // Its Automation row: its automated Mates as HQ says them, those being made after them
+    // (`automationRowReading`), and whether HQ's navigation names a source that feeds it.
+    const automation: ReadonlyArray<AutomationRowMate> = shareEqual(held?.automation, [
+      ...automatedEntries.map(({ item }) =>
+        listedAutomationMate({
+          projectId: item.project.id,
+          name: rowName(mateFacts, item.project.id),
+          ...faceOf(item.project),
+          mate: item.project.hq?.mate,
+          asksReader: (needsByMate[item.project.id]?.count ?? 0) > 0,
+        }),
+      ),
+      ...comingAutomated.map((member) => {
+        const tint = member.face?.tint ?? "slate";
+        return comingAutomationMate({
+          projectId: member.projectId,
+          name: member.name,
+          tint,
+          shape: member.face?.shape ?? MATE_SHAPE_OF_TINT[tint],
+          failed: comingStopped(
+            member,
+            member.intent === undefined ? undefined : getBirth?.(member.intent),
+          ),
+        });
+      }),
+    ]);
+    projectShared.set(id, { review, sites, automation });
+    const fed = structure?.apps.find((app) => app.id === id)?.intake != null;
+    const automationStands = group !== undefined && (automation.length > 0 || fed);
+    // Its page open, or one of its Mates' conversations or pages: the row is the selected one.
+    const automationCurrent =
+      automationStands &&
+      (automationOpen ||
+        automation.some((mate) => mate.projectId === selectedMate) ||
+        comingAutomated.some((member) => memberKeyOf(member) === selectedMate));
+    if (automationCurrent) bandKey = automationRowKey(id);
+    const automationRow = !automationStands ? null : (
+      <SidebarAutomationRow
+        current={automationCurrent}
+        fed={fed}
+        groupId={id}
+        key={automationRowKey(id)}
+        keys={mateKeys}
+        mates={automation}
+        onOut={refs.out}
+        timestampFormat={timestampFormat}
+      />
+    );
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
     // The Work asks of the reader as Needs you holds them for this application.
     const workAsks = Object.fromEntries(
@@ -1450,6 +1538,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const order = [
       ...ordered.map((entry) => entry.projectId),
       ...coming.map((member) => member.projectId),
+      // Its automated Mates where its Automation row stands: a reveal lands on that row.
+      ...automation.map((mate) => mate.projectId),
     ];
 
     if (group === undefined) {
@@ -1495,6 +1585,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               : born === undefined
                 ? null
                 : comingRow(born, "solo")}
+            {automationRow}
           </RowMarksScope>
         ),
       };
@@ -1532,6 +1623,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 sites={sites}
               />
             </SeenProjectRow>
+            {automationRow}
           </RowMarksScope>
         ),
       };
@@ -1540,8 +1632,20 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const open = !collapsed.has(id);
     const fold = folds.get(id);
     if (!open) drawingFolded.set(id, activeConversation ?? null);
+    // Its Mates people talk to lead its row, and an automated one while it asks the reader: folded,
+    // the project shows it as it did when every Mate was a row.
+    const leadPool = [
+      ...ordered,
+      ...automatedEntries
+        .filter(({ item }) => (needsByMate[item.project.id]?.count ?? 0) > 0)
+        .map(({ item }) => ({
+          projectId: item.project.id,
+          name: rowName(mateFacts, item.project.id),
+          item,
+        })),
+    ];
     const faceViews = new Map(
-      ordered.map(({ item }) => [
+      leadPool.map(({ item }) => [
         item.project.id,
         mateFaceOf({
           candidate: item,
@@ -1552,7 +1656,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         }),
       ]),
     );
-    const readings = ordered.map(({ item }) =>
+    const readings = leadPool.map(({ item }) =>
       leadReading({
         projectId: item.project.id,
         // Its own run, else a crew's at work: as its row's clock reads them (`mateRunOf`).
@@ -1563,16 +1667,16 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       }),
     );
     const { lead } = groupLead(readings);
-    const leadEntry = ordered.find((entry) => entry.projectId === lead);
+    const leadEntry = leadPool.find((entry) => entry.projectId === lead);
     const leadStanding = leadEntry === undefined ? undefined : standingOf(leadEntry.item);
     const cluster = clusterFaces(
-      [...ordered.map((entry) => entry.projectId), ...coming.map((member) => member.projectId)],
+      [...leadPool.map((entry) => entry.projectId), ...coming.map((member) => member.projectId)],
       lead,
     );
     const birthNeedsAttention = (member: ZeropsGroupPendingMember) =>
       comingStopped(member, member.intent === undefined ? undefined : getBirth?.(member.intent));
     const faces: ReadonlyArray<ClusterFace> = cluster.shown.flatMap((projectId) => {
-      const entry = ordered.find((candidate) => candidate.projectId === projectId);
+      const entry = leadPool.find((candidate) => candidate.projectId === projectId);
       if (entry === undefined) {
         const member = coming.find((candidate) => candidate.projectId === projectId);
         if (member === undefined) return [];
@@ -1608,6 +1712,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     });
     const current =
       projectSelected ||
+      (!open && automationCurrent) ||
       groupHoldsCurrent({
         open,
         mates: [...ordered.map((entry) => entry.projectId), ...coming.map((m) => m.projectId)],
@@ -1726,6 +1831,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               open={open}
             >
               {kids.map((row) => row.draw())}
+              {automationRow}
             </SidebarProjectFold>
           </RowMarksScope>
         ),
@@ -1818,7 +1924,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const hiddenMates =
     shown === undefined
       ? 0
-      : candidates.filter((item) => hasMate(item) && !platformOnly(item) && !shown(item)).length;
+      : candidates.filter(
+          (item) =>
+            hasMate(item) &&
+            !platformOnly(item) &&
+            !shown(item) &&
+            // Its project's Automation row stands for it, whatever the scope.
+            !automatedIds.has(item.project.id),
+        ).length;
   const ungroupedSection =
     ungroupedPlan === null ? null : (
       <section className="flex flex-col gap-1.5" data-zerops-ungrouped="true">
@@ -2720,7 +2833,6 @@ function MateRowView<T extends RosterCandidate>({
     reviewWaits,
     change,
   });
-  const { automated } = useMateRow(candidate.project.id);
   const workCount = change?.count;
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
@@ -2954,7 +3066,6 @@ function MateRowView<T extends RosterCandidate>({
             {kid || (project !== undefined && !sameName(project, name)) ? null : (
               <ProjectNameMarks />
             )}
-            {automated ? <MateAutomatedMark /> : null}
             {/* Its one count as its app bar draws it: its work Drafts and Pull requests. */}
             {workCount === undefined ? null : (
               <span className="flex shrink-0 [--mark-ground:var(--menu-ground)]">

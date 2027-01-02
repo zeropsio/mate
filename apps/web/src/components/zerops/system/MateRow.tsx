@@ -15,7 +15,7 @@ import type { CardMateReading } from "../projects/projectCard.logic";
  * Props: `name`; `face` (its `MateFace`, 32 px on a card); `time` (the right of its name: a
  * `MateRowTime`); `reading` (`cardSecondWords(…)`: its line and tone); `line` (drawn in place of
  * the words); `onOpen` (opens its conversation; `undefined` where it cannot open yet); `actions` (a
- * verb its container needs); `mark` (after its name, `MateAutomatedMark`); `crew` (its crew's line,
+ * verb its container needs); `mark` (after its name); `crew` (its crew's line,
  * `CrewPulseRow`). Renders `role="listitem"`: put it in a list.
  */
 export interface MateRowProps {
@@ -31,7 +31,7 @@ export interface MateRowProps {
   readonly onOpen: (() => void) | undefined;
   /** A verb its container needs (Start). */
   readonly actions?: ReactNode;
-  /** The mark after its name: an automated Mate's (`MateAutomatedMark`); absent, none. */
+  /** The mark after its name (`MateServicesNotBuiltMark`); absent, none. */
   readonly mark?: ReactNode;
   /**
    * Its crews' one line (`CrewPulseRow`), under its own line on the same text edge: the row's press

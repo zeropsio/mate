@@ -27,7 +27,12 @@ import { appTakesIssuesAtom, appTasksWaitingAtom, hqNavigationAtom } from "~/sta
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { AutomatedKeyState } from "~/zerops/automatedMate.logic";
-import { useAppIntake, useAutomatedKey, useOrgAiKeys } from "~/zerops/useAutomationSettings";
+import {
+  useAppIntake,
+  useAutomatedBudgetReached,
+  useAutomatedKey,
+  useOrgAiKeys,
+} from "~/zerops/useAutomationSettings";
 import { useAddAutomatedMates } from "~/zerops/newMate";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
@@ -306,5 +311,42 @@ export function useSourceFormReads(groupId: string, open: SourceKind, sources: P
     onGithub,
     githubApp: reaching === undefined ? undefined : appName(reaching),
     slackChannels,
+  };
+}
+
+/**
+ * How a project's Automation stands for its one row in the menu and on the overview card, from
+ * what their lists already hold (its automated Mates, whether HQ's navigation names a source) and
+ * what is read once for the account: the tasks waiting, the key and the month. Nothing is read for
+ * the project itself.
+ */
+export function useAutomationGlance(
+  groupId: string,
+  facts: {
+    /** Its automated Mates, those still being made included. */
+    readonly mates: number;
+    /** Whether one of them is still being made. */
+    readonly coming: boolean;
+    /** Whether any of them ever had a task. */
+    readonly worked: boolean;
+    /** HQ's navigation names a source that feeds it. */
+    readonly fed: boolean;
+  },
+) {
+  const waiting = useAtomValue(appTasksWaitingAtom(groupId));
+  const key = useAutomatedKey();
+  const budgetReached = useAutomatedBudgetReached();
+  return {
+    standing: automationStanding({
+      mates: facts.mates,
+      coming: facts.coming,
+      worked: facts.worked,
+      sources: facts.fed ? 1 : 0,
+      disconnected: [],
+      waiting,
+      key,
+      budgetReached,
+    }),
+    waiting,
   };
 }

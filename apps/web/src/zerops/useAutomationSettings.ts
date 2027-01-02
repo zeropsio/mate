@@ -6,6 +6,7 @@
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import {
   appIntake,
+  monthSpend,
   orgAiKeys,
   type AppIntakeRead,
   type OrgAiKeysRead,
@@ -17,6 +18,7 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import { automatedKeyState, type AutomatedKeyState } from "./automatedMate.logic";
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHqDetailTarget } from "./useHqDetailTarget";
+import { useOrgTaskSource } from "./useTaskSourceSettings";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./ZeropsAccountData";
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
@@ -103,14 +105,24 @@ export function useAutomatedKey(): AutomatedKeyState {
 }
 
 /**
- * Holds the organization's keys read from the app's root once the account lists an automated
- * Mate, whose row says when no key is set. Never on a load's first frames: HQ's session is in by
- * the time a Mate is listed, so the read enters no door of its own. New Mate and Settings read the
- * keys themselves when they open.
+ * Whether the organization's automated Mates spent this month's budget, as read for the account:
+ * `false` while it is not read. Held from the app's root with the key (`useHoldAutomatedKey`).
+ */
+export function useAutomatedBudgetReached(): boolean {
+  const { setting } = useOrgTaskSource("hqTaskLimits", false).read;
+  return setting.state === "known" && monthSpend(setting.held).reached;
+}
+
+/**
+ * Holds the organization's keys and its month's budget read from the app's root once the account
+ * lists an automated Mate, whose row says when no key is set or the budget is spent. Never on a
+ * load's first frames: HQ's session is in by the time a Mate is listed, so the read enters no door
+ * of its own. New Mate and Settings read the keys themselves when they open.
  */
 export function useHoldAutomatedKey(): void {
   const listsAutomated = Object.values(
     useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS),
   ).some((row) => row.automated);
   useOrgAiKeys(listsAutomated);
+  useOrgTaskSource("hqTaskLimits", listsAutomated);
 }

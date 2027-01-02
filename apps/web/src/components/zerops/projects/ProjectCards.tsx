@@ -80,6 +80,8 @@ import { productionRowsOf, slotHoldsReview } from "~/zerops/putLive.logic";
 import { ProductionRow } from "../ProductionRow";
 import { CardBoard } from "./CardBoard";
 import { CardMoreLink } from "./CardMoreLink";
+import { OverviewCardAutomation } from "./OverviewCardAutomation";
+import type { CardAutomation } from "../automation/automationRow.logic";
 import type {
   ComingBirthRow,
   ProjectsFlowGroup,
@@ -664,7 +666,9 @@ function CardMates<T>({
   /** Why the project takes no Mate now, known before the press: *Add a Mate* stands off with it. */
   readonly addWhy?: string | null;
 }) {
-  const mates = matesOf(entry);
+  // The Mates people talk to: the automated ones stand in its Automation row after them.
+  const automated = new Set(reading.automation?.ids);
+  const mates = matesOf(entry).filter((mate) => !automated.has(mate.mate.projectId));
   const shown = foldMates(
     mates,
     (mate) => mateIsLoud(mate.mate, entry.flow),
@@ -719,6 +723,9 @@ function CardMates<T>({
           more={more}
         />
       ) : null}
+      {reading.automation === undefined ? null : (
+        <OverviewCardAutomation automation={reading.automation} groupId={entry.group.groupId} />
+      )}
       {setUps.map((setUp) => (
         <PressBeside key={setUp.key} why={setUp.why}>
           <ZeropsMateVerb disabled={setUp.disabled} label={setUp.label} onClick={setUp.onPress} />
@@ -986,6 +993,8 @@ interface CardReading {
   readonly rows: ReadonlyMap<string, { readonly key: string; readonly row: ReactNode }>;
   /** Each coming Mate's birth, by project. */
   readonly births: ReadonlyMap<string, ReturnType<NonNullable<CardPage["renderComingBirth"]>>>;
+  /** Its Automation's row, where anything of it is set. */
+  readonly automation: CardAutomation | undefined;
 }
 
 type CardPage = ZeropsProjectsFlowProps<never>;
@@ -1019,6 +1028,7 @@ function cardReadingOf<T>(
     groupMenu: props.renderGroupMenu(entry),
     rows,
     births,
+    automation: props.automationOf?.(entry.group.groupId),
   };
 }
 

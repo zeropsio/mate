@@ -476,7 +476,7 @@ const NOTHING_ASKED_YET = "Nothing asked yet";
 export interface CardMateReading {
   /** Its second line; `undefined` while words are on their way (the line keeps its place). */
   readonly text: string | undefined;
-  readonly tone: "muted" | "ink" | "failed";
+  readonly tone: "muted" | "ink" | "failed" | "attention";
 }
 
 /**

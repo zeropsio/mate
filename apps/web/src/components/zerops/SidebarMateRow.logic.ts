@@ -1,6 +1,10 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { FAILED_WORD, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  FAILED_WORD,
+  NEEDS_YOU_WORD,
+  WORK_CARD_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import { pullRequestName } from "../../zerops/automatedMate.logic";
@@ -981,8 +985,8 @@ export function mateTaskLine(task: {
 /** A task's state after its title, in the words every surface says it in (`taskStatus`). */
 const statusWords = (status: TaskStatus): string => taskStatusWords(status).toLowerCase();
 
-const NO_TASKS_YET = "No tasks yet";
-const WAITING_FOR_A_KEY = "Waiting for an API key";
+export const NO_TASKS_YET = "No tasks yet";
+export const WAITING_FOR_A_KEY = "Waiting for an API key";
 
 /** Why HQ stopped a task, after "stopped:" (`HqNavigationMateTask.why`). */
 const STOPPED_WHY: Readonly<Record<NonNullable<MateLastTask["why"]>, string>> = {
@@ -1107,9 +1111,10 @@ export interface MateAutomationLine {
 }
 
 /**
- * An automated Mate's line where it says nothing of its own: at work, the task it is on; at rest
- * on a task it asked a person about, that it waits for them — in ink, the question is theirs to
- * answer where the task came from; at rest on its newest task whose change is open (HQ's row names
+ * An automated Mate's line where it says nothing of its own: on a task it asked a person about,
+ * that it needs the reader or waits on a person, whatever its run does meanwhile — in ink, the
+ * question is theirs to answer where the task came from; at work, the task it is on; at rest on its
+ * newest task whose change is open (HQ's row names
  * the task it is on, else its newest, whatever became of older ones), that task waiting for review —
  * or, where several of its changes wait, how many; free, that it waits for the organization's API
  * key where it holds none, else its last task and how it ended (`lastTaskLine`), else that it never
@@ -1124,7 +1129,11 @@ export function mateAutomatedLine(
    * A row's: at work on a task it says so after the task — "#12 Fix the checkout total · working"
    * — the time it has worked standing in the row's clock.
    */
-  options: { readonly saysWorking?: boolean } = {},
+  options: {
+    readonly saysWorking?: boolean;
+    /** Needs you holds its question for the reader. */
+    readonly asksReader?: boolean;
+  } = {},
 ): Extract<MateRowSecond, { kind: "task" }> {
   const { task } = automated;
   if (task === null) {
@@ -1144,6 +1153,13 @@ export function mateAutomatedLine(
     words === null ? mateTaskLine(task) : `${mateTaskLine(task)} · ${words}`;
   if (task.stopping === true)
     return { kind: "task", text: line(statusWords("stopping")), on: false };
+  // Its question waits for an answer, whatever its run does meanwhile: in the Board's words.
+  if (task.waiting === true)
+    return {
+      kind: "task",
+      text: line(inLine(options.asksReader === true ? NEEDS_YOU_WORD : WAITS_ON_A_PERSON)),
+      on: true,
+    };
   const review = state === "needs" || state === "unread";
   if (task.checksGivenUp != null && task.waiting !== true && !(working && task.done !== true))
     return {
@@ -1163,13 +1179,18 @@ export function mateAutomatedLine(
     const said = words.filter((word) => word !== null).join(" · ");
     return { kind: "task", text: line(said === "" ? null : said), on: true };
   }
-  if (task.waiting === true) return { kind: "task", text: line(statusWords("waiting")), on: true };
   return {
     kind: "task",
     text: line(pullRequest),
     on: task.pullRequest?.state === "open" && (review || task.pullRequest.checks === "failing"),
   };
 }
+
+/** Whom a task's question waits on where it is not the reader, as the Board says it. */
+const WAITS_ON_A_PERSON = WORK_CARD_WORDS.waitsOn("a person");
+
+/** A standing's words after a task's title: "Needs you" reads "… · needs you". */
+const inLine = (words: string) => `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
 
 /** Where an application's Mates are listed: how many tasks wait for one of them; none at 0. */
 export function tasksWaitingWords(waiting: number): string | undefined {
