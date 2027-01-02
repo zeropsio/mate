@@ -15,6 +15,16 @@ export const RELEASE_STEPS_AHEAD: ReadonlyArray<RolloutStep> = (
   ["build", "deploy", "check", "live"] as const
 ).map((name) => ({ name, state: "next", at: null }));
 
+/** The words of a part that ended without going live. */
+const STOPPED: ReadonlySet<string> = new Set(["failed", "refused", "not_known"]);
+
+/** The first part a production's newest release stopped on, with HQ's reason; none where none did. */
+export function rolloutStoppedOn(
+  rollout: Pick<ReleaseRollout, "standing"> | null | undefined,
+): ReleaseRollout["standing"]["parts"][number] | undefined {
+  return rollout?.standing.parts.find(({ word }) => STOPPED.has(word));
+}
+
 /** HQ's steps of the release of `tag` in production, where production's rollout is that release's. */
 export function rolloutStepsOf(
   rollout: ReleaseRollout | null | undefined,

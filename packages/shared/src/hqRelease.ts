@@ -310,26 +310,10 @@ export const ReleaseStep = Schema.Struct({
 export type ReleaseStep = typeof ReleaseStep.Type;
 
 /**
- * Where a release stands in one production, as HQ decides it (mate-hq `admission.RolloutState`):
- * `planned` until a leading HQ plans its jobs, `rolling` while one of them runs, `live` where each
- * went live or production runs each commit it lists all the same (a later rollout deployed them),
- * `refused` where HQ refused each that did not, and `failed` otherwise — also where a deploy failed
- * and a later attempt was refused.
- */
-export const ReleaseRolloutState = Schema.Literals([
-  "planned",
-  "rolling",
-  "live",
-  "failed",
-  "refused",
-]);
-export type ReleaseRolloutState = typeof ReleaseRolloutState.Type;
-
-/**
  * Where HQ's deploy of an application's newest release — by version, approved — stands in one
  * production environment, as its structure streams it beside the environment: derived from the
- * release's rollout and its jobs there, never stored. Its `state` is HQ's one word on it
- * (`ReleaseRolloutState`); every surface that says how a release went reads it.
+ * release's rollout and its jobs there, never stored. Its `standing` is HQ's one answer on it: every
+ * surface that says how a release went reads it.
  */
 export const ReleaseRollout = Schema.Struct({
   /** Its rollout; none for a Git production, which delivers by pushes. */
@@ -339,12 +323,8 @@ export const ReleaseRollout = Schema.Struct({
   tag: Schema.String,
   /** The Zerops user who approved the release, even if it created no delivery jobs. */
   requestedBy: Schema.String,
-  /** Where it stands there. */
-  state: ReleaseRolloutState,
   /** The same answer the release's own record carries (`Release.standing`). */
-  standing: Schema.optionalKey(HqReleaseStanding),
-  /** When its last job there ended, or when it was planned where it asked for none; ISO 8601. */
-  endedAt: Schema.NullOr(Schema.String),
+  standing: HqReleaseStanding,
   /** Each service it asked nothing for there, and why: the job of the commit under way, if any. */
   leftOut: Schema.Array(
     Schema.Struct({
@@ -357,20 +337,6 @@ export const ReleaseRollout = Schema.Struct({
        * `rollbackTo`, or by an ordinary release where that is `null`. Absent for anything else.
        */
       stopped: Schema.optionalKey(Schema.Struct({ rollbackTo: Schema.NullOr(Schema.String) })),
-    }),
-  ),
-  /**
-   * Each of its deploys there that ended without going live, by service then job, whatever job
-   * the service ran since, with the reason the job recorded: Zerops' own words for a build or
-   * deploy it failed, HQ's for its refusal, `null` where it recorded none.
-   */
-  failed: Schema.Array(
-    Schema.Struct({
-      service: Schema.String,
-      sha: Schema.String,
-      job: Schema.String,
-      state: Schema.Literals(["failed", "refused", "unresolved"]),
-      reason: Schema.NullOr(Schema.String),
     }),
   ),
   /**

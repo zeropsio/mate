@@ -6,7 +6,10 @@
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
 import { openFrontDoor } from "@t3tools/client-runtime/zerops";
-import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import {
+  RELEASE_STEPS_AHEAD,
+  rolloutStoppedOn,
+} from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPress,
   PutLiveProcess,
@@ -429,11 +432,10 @@ export function usePutLiveSheet(groupId: string) {
               at: pressedAt === undefined ? made.taggedAt : new Date(pressedAt).toISOString(),
             }
           : undefined;
-  // The deploy its release stopped on, with HQ's reason (`ReleaseRollout.failed`), as a release's
-  // sheet reads it.
-  const stoppedOn = production?.release?.failed[0];
+  // The part its release stopped on, with HQ's reason, as a release's sheet reads it.
+  const stoppedOn = rolloutStoppedOn(production?.release);
   const reason =
-    production?.jobs.find(({ id }) => id === stoppedOn?.job)?.says?.line || stoppedOn?.reason;
+    production?.jobs.find(({ id }) => id === stoppedOn?.job)?.says?.line || stoppedOn?.why;
   const stepPresses: ReadonlyArray<ProcessPress> = steps.some((step) => step.state === "failed")
     ? wayOutStepPresses(
         failedDeployWayOut(

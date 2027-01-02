@@ -20,8 +20,10 @@ import { useState, type MouseEvent, type ReactElement, type ReactNode } from "re
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
+import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { useGitLinkProps } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { FaceStack } from "~/components/zerops/place/ReleaseSummary";
@@ -34,6 +36,7 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import type { StageDeployRow } from "~/zerops/stage.logic";
+import type { PlaceRunsOlder } from "~/zerops/useOlderReleases";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 
 import {
@@ -60,6 +63,8 @@ export type PlaceRunsRead =
       readonly empty?: ReactElement | undefined;
       /** After the last row, once the earlier ones show: where the rest of its history is read. */
       readonly tail?: ReactElement | undefined;
+      /** Under the list, once the earlier ones show: the press for those not read yet. */
+      readonly older?: PlaceRunsOlder | undefined;
     };
 
 /** Rows of what ran before *N earlier*; one more than that is listed too: a row to show one row is no shorter than the row. */
@@ -88,6 +93,7 @@ export function PlaceRuns({
   const shown = all || earlier === 0 ? rows : rows.slice(0, RUNS_SHOWN);
   const empty = runs?.kind === "rows" && rows.length === 0 ? runs.empty : undefined;
   const tail = runs?.kind === "rows" && (all || earlier === 0) ? runs.tail : undefined;
+  const older = runs?.kind === "rows" && (all || earlier === 0) ? runs.older : undefined;
   if (top.length === 0 && runs?.kind !== "reading" && shown.length === 0 && empty === undefined)
     return null;
   const label = `Reading ${title.toLowerCase()}`;
@@ -126,7 +132,37 @@ export function PlaceRuns({
           {tail}
         </PageColumns>
       )}
+      {older === undefined ? null : <OlderRuns older={older} title={title.toLowerCase()} />}
     </Section>
+  );
+}
+
+/** *Show older* under the list, its place held while they are read; a failure with *Try again*. */
+function OlderRuns({ older, title }: { readonly older: PlaceRunsOlder; readonly title: string }) {
+  if (older.kind === "failed")
+    return (
+      <Failure
+        action={
+          <Button onClick={older.onAgain} size="sm" variant="secondary">
+            Try again
+          </Button>
+        }
+        cause={`Couldn't load older ${title}`}
+      />
+    );
+  const reading = older.kind === "reading";
+  return (
+    <Button
+      aria-busy={reading || undefined}
+      className="self-start"
+      disabled={reading}
+      onClick={reading ? undefined : older.onShow}
+      size="sm"
+      variant="secondary"
+    >
+      {reading ? <Spinner /> : null}
+      Show older
+    </Button>
   );
 }
 

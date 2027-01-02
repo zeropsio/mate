@@ -7,7 +7,9 @@ import { changeNoticeLiterals } from "../../zerops/standingLiterals.ts";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import type { CanonicalHqEnvironment, HqJob } from "../../zerops/hq/environments.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { detailScopeOf } from "../demand.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
+import { liveWorkId, liveWorkOwner } from "../families/hqLiveWork.ts";
 import {
   hqAppDeploysScope,
   hqAppReleasesFamily,
@@ -697,4 +699,68 @@ it("PJ-MAKING-KEY: A first production HQ makes, or whose making stopped, is said
   expect(said("first_stopped")[0]).toBe("first_stopped");
   expect(said("first_failed")[0]).toBe("first_failed");
   expect(said("ready")).toEqual(["held", "missing-key"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectFlow.ts | [...detail.releases, ...older] → detail.releases
+it("PJ-OLDERRELEASES: A Production's flow lists the releases read beyond the detail's ten as rows of their own after them, and only for who asked; breaks: Show older reads a page and the list stays at ten", () => {
+  const f = fixture();
+  const release = (n: number) => ({
+    tag: `v1.0.${String(n)}`,
+    sha: SHA,
+    entries: [{ service: "web", sha: SHA }],
+    by: "ada",
+    at: "2026-10-25T00:00:00Z",
+    state: "approved" as const,
+    reason: null,
+    rollbackOf: null,
+    effects: [],
+    tags: [],
+    standing: {
+      word: n === 20 ? ("live" as const) : ("was_live" as const),
+      at: null,
+      why: null,
+      parts: [],
+    },
+  });
+  f.store.dispatch({
+    kind: "baseline-commit",
+    scope: hqAppDetailScope(key.orgId, key.appId),
+    generation: 0,
+    via: "hq-stream",
+    members: ["shop/releases"],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: "shop/releases",
+        revision: { kind: "hq", incarnation: "seed", revision: 1 },
+        value: { kind: "releases", value: Array.from({ length: 10 }, (_, at) => release(20 - at)) },
+      },
+    ],
+  });
+  const owner = liveWorkOwner({ appId: "shop", of: "releases", before: "v1.0.11" });
+  const id = liveWorkId("org", owner);
+  f.store.dispatch({
+    kind: "baseline-commit",
+    scope: detailScopeOf("org", { family: "hqLiveWork", ownerId: owner }),
+    generation: 0,
+    via: "hq-stream",
+    members: [id],
+    rows: [
+      {
+        family: "hqLiveWork",
+        id,
+        revision: { kind: "hq", incarnation: "seed", revision: 1 },
+        value: { of: "releases", releases: [release(10), release(9)], more: false },
+      },
+    ],
+  });
+  const rows = (older?: { readonly after: ReadonlyArray<string> }) =>
+    f.registry
+      .get(f.store.data.project(projectFlow, { ...key, older }))!
+      .releases.map(({ tag }) => tag);
+  expect({ plain: rows().length, asked: rows({ after: ["v1.0.11"] }).slice(9) }).toEqual({
+    plain: 10,
+    asked: ["v1.0.11", "v1.0.10", "v1.0.9"],
+  });
+  f.registry.dispose();
 });

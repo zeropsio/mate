@@ -44,6 +44,7 @@ import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSu
 import { ReleaseAsk } from "~/components/zerops/review/ReleaseAsk";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
+import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { useHourClock } from "~/hooks/useHourClock";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
@@ -323,6 +324,32 @@ export function ReleaseCardReview({
   );
 }
 
+/** The release asked for is older than the newest ten, and its read failed. */
+function ReleaseCardFailed({
+  title,
+  titleId,
+  onAgain,
+}: {
+  readonly title: string;
+  readonly titleId: string | undefined;
+  readonly onAgain: () => void;
+}) {
+  return (
+    <ReleaseCardFrame title={title} titleId={titleId}>
+      <ReleaseCardBody>
+        <Failure
+          action={
+            <Button onClick={onAgain} size="sm" variant="secondary">
+              Try again
+            </Button>
+          }
+          cause="Couldn't load this release"
+        />
+      </ReleaseCardBody>
+    </ReleaseCardFrame>
+  );
+}
+
 /** A roll back to `tag`, drawn as the release's card: its slide rolls Production back. */
 function RollbackCard({
   groupId,
@@ -335,10 +362,18 @@ function RollbackCard({
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const { detail, flow } = useReleaseSheetRead(groupId);
+  const { detail, flow, again } = useReleaseSheetRead(groupId, tag);
   const project = useReleaseSheetProject(groupId, onClose);
   const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose);
   const look = useMemo(() => ({ kind: "card" as const, line: null, onAll }), [onAll]);
+  if (again !== undefined)
+    return (
+      <ReleaseCardFailed
+        onAgain={again}
+        title={RELEASE_SHEET_WORDS.title("rollback")}
+        titleId={titleId}
+      />
+    );
   if (flow === undefined)
     return (
       <ReleaseCardFrame title={RELEASE_SHEET_WORDS.title("rollback")} titleId={titleId}>
@@ -382,7 +417,7 @@ export function AppReleaseCard({
   const gate = useStandingGate(groupId);
   const nowMs = useNowMs(false);
   const clock = useHourClock();
-  const { detail, flow } = useReleaseSheetRead(groupId);
+  const { detail, flow, again } = useReleaseSheetRead(groupId, tag);
   // The release sent from here stays the card's own until HQ offers another: whoever opens the card
   // names it by its tag a moment later, and its list, its slide's room and its end stay in place.
   const [sent, setSent] = useState<SentFromCard>();
@@ -418,7 +453,13 @@ export function AppReleaseCard({
       nowMs={nowMs}
       onAll={onAll}
       release={
-        flow === undefined ? undefined : (
+        again !== undefined ? (
+          <ReleaseCardFailed
+            onAgain={again}
+            title={RELEASE_CARD_WORDS.title.offered}
+            titleId={titleId}
+          />
+        ) : flow === undefined ? undefined : (
           <ReleaseData
             detail={detail}
             flow={flow}

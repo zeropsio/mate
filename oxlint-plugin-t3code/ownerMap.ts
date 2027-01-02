@@ -119,6 +119,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // HQ sends a Production's newest ten releases; the older ones are read a page at a press, and a
+    // page that failed is read again from the same answer.
+    concept: "a Production's releases past its newest ten",
+    owner: [`${WEB}/zerops/useOlderReleases.ts`],
+    answer: ["useOlderReleases", "useOlderReleasesList", "PlaceRunsOlder"],
+    derive: [],
+  },
+  {
     // A project another organization has now stays in this one's records until someone removes it:
     // what is still here, whose Mate moved, and who may remove a moved place is told once.
     concept: "a project another organization has now",

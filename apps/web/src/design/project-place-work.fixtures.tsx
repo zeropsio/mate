@@ -158,6 +158,7 @@ const history: PlaceRunsRead = {
       when={when}
     />
   )),
+  older: { kind: "more", onShow: none },
 };
 
 const running = (over: Partial<RunningLine>): RunningLine => ({

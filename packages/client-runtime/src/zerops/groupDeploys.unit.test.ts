@@ -126,12 +126,10 @@ it("ZV-RELEASE-JOBS: A production's release reads the jobs HQ names for it, by i
     release: {
       id: "7",
       tag: "v1.4.0",
-      endedAt: null,
+      standing: { word: "rolling", at: null, why: null, parts: [] },
       leftOut: [],
       jobs: ["42", "43", "45"],
       requestedBy: "user-1",
-      state: "rolling",
-      failed: [],
       steps: [],
     },
     birth: null,

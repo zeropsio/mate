@@ -113,6 +113,7 @@ import { useEnvironmentDeployHeld, useEnvironmentDeployOffer } from "~/zerops/us
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { useOlderReleasesList } from "~/zerops/useOlderReleases";
 import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { stageDeploysOf, stageRowOf } from "~/zerops/stage.logic";
@@ -302,7 +303,11 @@ function usePlaceWork({
   const appProblems = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION)?.structure?.apps.find(
     (app) => app.id === groupId,
   )?.problems;
-  const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
+  const olderReleases = useOlderReleasesList(groupId);
+  const { flows } = useProjectFlows(
+    useMemo(() => [groupId], [groupId]),
+    { older: olderReleases.ask },
+  );
   const flow = flows.get(groupId);
   const deployments = useStopDeploymentsShown();
   const verbs = useFlowVerbs();
@@ -920,6 +925,7 @@ function usePlaceWork({
               />
             );
           }),
+          older: olderReleases.older,
         }
       : flow.releasesRead === "unread"
         ? // Not answered yet: a place that runs something has some, so the list holds their room.

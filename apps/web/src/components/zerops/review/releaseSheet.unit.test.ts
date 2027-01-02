@@ -322,10 +322,13 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
   const rollout: ReleaseRollout = {
     id: "rollout-1",
     tag,
-    state: "failed",
-    endedAt: api.endedAt,
+    standing: {
+      word: "failed",
+      at: api.endedAt,
+      why: words,
+      parts: [{ service: "api", word: "failed", why: words, job: api.id }],
+    },
     leftOut: [],
-    failed: [{ service: "api", sha, job: api.id, state: "failed", reason: words }],
     steps: [
       { name: "build", state: "done", at: null },
       { name: "deploy", state: "failed", at: api.endedAt },

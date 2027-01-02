@@ -13,6 +13,7 @@ import {
   projectFlow,
   projectApplications,
 } from "@t3tools/client-runtime/data";
+import type { OlderReleasesAsk } from "@t3tools/client-runtime/data/projections/place";
 import { productionPlace } from "@t3tools/client-runtime/data/projections/place";
 import { changePlacement } from "@t3tools/client-runtime/data/projections/work";
 import type { CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
@@ -299,6 +300,7 @@ export function useFlowNavigation(orgId: string | null) {
 export function useCompactProjectFlows(
   apps: FlowApps,
   reviews?: ReadonlyMap<string, NonNullable<Parameters<typeof projectFlow.derive>[1]["review"]>>,
+  older?: OlderReleasesAsk,
 ): ProjectFlows {
   const account = useAtomValue(accountReadsAtom);
   const session = useZeropsSession();
@@ -334,6 +336,7 @@ export function useCompactProjectFlows(
               hqAddress,
               viewer: session.activeOrganization ?? undefined,
               review: reviews?.get(appId),
+              older,
             }),
           );
           if (flow === undefined) continue;
@@ -356,6 +359,7 @@ export function useCompactProjectFlows(
       hqAddress,
       appKey,
       reviews,
+      older,
       navigation,
     ],
   );
@@ -364,13 +368,18 @@ export function useCompactProjectFlows(
 
 export function useProjectFlows(
   apps: FlowApps,
-  options: { readonly compare?: boolean; readonly plan?: boolean } = {},
+  options: {
+    readonly compare?: boolean;
+    readonly plan?: boolean;
+    /** The releases beyond the newest ten, which the surface holds (`useOlderReleases`). */
+    readonly older?: OlderReleasesAsk | undefined;
+  } = {},
 ): ProjectFlows {
   const compare = options.compare === true;
   // Planned, a release is read from what the store holds (what production runs, what it builds
   // from); compared, HQ is also asked what its commits move.
   const planned = compare || options.plan === true;
-  const canonical = useCompactProjectFlows(apps);
+  const canonical = useCompactProjectFlows(apps, undefined, options.older);
   const session = useZeropsSession();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const clientId = session.activeOrganization?.id;
@@ -656,7 +665,7 @@ export function useProjectFlows(
         : undefined,
     [appIds, compare, planned, live, gitLive],
   );
-  const reviewed = useCompactProjectFlows(apps, reviews);
+  const reviewed = useCompactProjectFlows(apps, reviews, options.older);
   const flows = reviewed.flows;
 
   // Time to the first pull request row, per group, for diagnostics.

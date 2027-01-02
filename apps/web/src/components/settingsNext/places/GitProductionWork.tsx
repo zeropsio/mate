@@ -15,6 +15,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useOpenReview } from "~/zerops/review";
+import { useOlderReleasesList } from "~/zerops/useOlderReleases";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { PageRow } from "../pageRows";
@@ -41,9 +42,14 @@ export function GitProductionWork({
   const orgId = useAccountOrgId();
   const hqAddress = useHqAddress();
   const viewer = useZeropsSession().activeOrganization ?? undefined;
+  const olderReleases = useOlderReleasesList(groupId);
+  const { ask } = olderReleases;
   const key = useMemo(
-    () => (orgId === null ? null : { orgId, appId: groupId, hqAddress, viewer, environmentId }),
-    [environmentId, groupId, hqAddress, orgId, viewer],
+    () =>
+      orgId === null
+        ? null
+        : { orgId, appId: groupId, hqAddress, viewer, environmentId, older: ask },
+    [ask, environmentId, groupId, hqAddress, orgId, viewer],
   );
   const production = useProjection(gitProduction, key, UNREAD);
   const openReview = useOpenReview();
@@ -89,6 +95,7 @@ export function GitProductionWork({
               when={moment}
             />
           )),
+          older: olderReleases.older,
         }
       : production.releasesRead === "unread"
         ? { kind: "reading" }

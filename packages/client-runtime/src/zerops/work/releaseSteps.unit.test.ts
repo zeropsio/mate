@@ -1,7 +1,13 @@
 import type { ReleaseRollout, ReleaseStep } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
-import { releaseDoes, releaseMeter, RELEASE_STEPS_AHEAD, rolloutStepsOf } from "./releaseSteps.ts";
+import {
+  releaseDoes,
+  releaseMeter,
+  RELEASE_STEPS_AHEAD,
+  rolloutStepsOf,
+  rolloutStoppedOn,
+} from "./releaseSteps.ts";
 
 const step = (name: ReleaseStep["name"], state: ReleaseStep["state"]): ReleaseStep => ({
   name,
@@ -19,12 +25,10 @@ const running: ReadonlyArray<ReleaseStep> = [
 const rollout = {
   id: "rollout-1",
   tag: "v0.4.2",
-  state: "rolling",
-  endedAt: null,
+  standing: { word: "rolling", at: null, why: null, parts: [] },
   leftOut: [],
   steps: running,
   requestedBy: "user-1",
-  failed: [],
   jobs: [],
 } satisfies ReleaseRollout;
 
@@ -65,4 +69,23 @@ it("WSA-RELEASEDOES: A release on its way says the step HQ is at, between two st
     "Checking it runs",
     "Checking it runs",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/releaseSteps.ts | new Set(["failed", "refused", "not_known"]) → new Set(["failed"])
+it("WSA-STOPPEDON: A release that stopped names the first part it stopped on and why, from where the part stands, and a release live or on its way names none; breaks: Put live says a release failed with no word of what failed", () => {
+  const part = (service: string, word: string, why: string | null) => ({
+    service,
+    word,
+    why,
+    job: null,
+  });
+  const on = (...parts: ReadonlyArray<ReturnType<typeof part>>) =>
+    rolloutStoppedOn({ standing: { word: "failed", at: null, why: null, parts } });
+  expect([
+    on(part("app", "live", null), part("api", "refused", "Its key was refused"))?.why,
+    on(part("app", "failed", "npm ci exited with code 1"))?.why,
+    on(part("app", "not_known", null))?.service,
+    on(part("app", "live", null), part("api", "rolling", null)),
+    rolloutStoppedOn(null),
+  ]).toEqual(["Its key was refused", "npm ci exited with code 1", "app", undefined, undefined]);
 });

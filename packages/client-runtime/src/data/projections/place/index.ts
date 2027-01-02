@@ -33,6 +33,12 @@ import { gitProductionOf } from "./gitProduction.ts";
 import type { ProductionStandingInput } from "../../../zerops/work/placeLine.ts";
 import type { FlowReleaseRow } from "../../../zerops/release.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
+import {
+  olderReleasesIn,
+  type OlderReleases,
+  type OlderReleasesAsk,
+  type OlderReleasesKey,
+} from "./olderReleases.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
 
@@ -46,6 +52,7 @@ export type {
   StateTone,
   PlaceStateWord,
 } from "./placeRows.ts";
+export type { OlderReleases, OlderReleasesAsk } from "./olderReleases.ts";
 /**
  * `place.addresses` in the words every answer about them is made of: an address and where it
  * stands, a place's addresses, domains, ports, IPs and the DNS records a domain needs.
@@ -412,6 +419,8 @@ export interface GitProductionKey {
   readonly viewer: ZeropsOrganization | undefined;
   /** HQ's id of the environment. */
   readonly environmentId: string;
+  /** The releases its page lists beyond the newest ten (`olderReleases`). */
+  readonly older?: OlderReleasesAsk | undefined;
 }
 
 /** What a Git Production's page lists: where a release goes, and every release it took. */
@@ -447,6 +456,22 @@ export const gitProduction: Projection<GitProductionKey, GitProductionRead | und
     { family: "hqAppDetail", ownerId: appId },
     appDeliveriesDemand(appId),
   ],
+};
+
+/**
+ * `place.releases` of a Production older than the newest ten · the pages `ask` names, held while
+ * drawn (`Projection.demand`) · which releases came before, newest first, and whether more remain.
+ */
+export const olderReleases: Projection<OlderReleasesKey, OlderReleases> = {
+  name: "olderReleases",
+  keyOf: (key) => JSON.stringify(key),
+  derive: (read, key) => {
+    const { releases, rest } = olderReleasesIn(read, key);
+    return { releases, rest };
+  },
+  equals: sameValue,
+  demand: (read, key) =>
+    olderReleasesIn(read, key).owners.map((ownerId) => ({ family: "hqLiveWork", ownerId })),
 };
 
 /** An application's Production where it is a Zerops project, as HQ's environment says it. */

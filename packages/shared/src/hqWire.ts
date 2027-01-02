@@ -7,5 +7,6 @@
  *
  * From 19 a page reads no one-word Mate state and no older answer of its rights: HQ may leave them out.
  * From 20 it reads a Mate's conversations from their rows alone: a report may leave out `main` and `threads`.
+ * From 21 it reads how a rollout stands from its `standing` alone: HQ may leave out `state`, `endedAt` and `failed`.
  */
-export const HQ_WIRE_NUMBER = 20 as const;
+export const HQ_WIRE_NUMBER = 21 as const;

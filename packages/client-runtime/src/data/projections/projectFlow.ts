@@ -32,6 +32,7 @@ import { appEnvironments } from "./appEnvironments.ts";
 import { landedRelease } from "./appWork.ts";
 import { runningRuntimes } from "./project/projectRelease.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
+import { olderReleasesIn, type OlderReleasesAsk } from "./place/olderReleases.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 import { activeVersionOf, deployableServices, placedServicesGone } from "./placedServices.ts";
 import { platformAccess } from "./platformAccess.ts";
@@ -107,6 +108,8 @@ interface ProjectFlowKey {
   readonly hqAddress: string | undefined;
   readonly viewer: ZeropsOrganization | undefined;
   readonly review?: { readonly live: ReleaseLive } | undefined;
+  /** The releases it holds beyond the detail's ten; only its reader holds their pages (`olderReleases`). */
+  readonly older?: OlderReleasesAsk | undefined;
 }
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
@@ -163,6 +166,10 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     if (fact.kind !== "known") return undefined;
     const app = fact.value;
     const detail = read.derived(hqAppDetail, key);
+    const older =
+      key.older === undefined
+        ? []
+        : olderReleasesIn(read, { orgId, appId, ask: key.older }).releases;
     const recipe = appRecipeOf(detail.recipes);
     const { environments, unread, outside } = read.derived(appEnvironments, key);
     const projectIds = [
@@ -277,7 +284,9 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         [appId]: offer == null ? offer : { ...offer, next: releases?.next },
       },
       stops: new Map(stops === undefined ? [] : [[appId, stops]]),
-      releases: new Map(detail.releases === undefined ? [] : [[appId, detail.releases]]),
+      releases: new Map(
+        detail.releases === undefined ? [] : [[appId, [...detail.releases, ...older]]],
+      ),
       repos: new Map(detail.repos === undefined ? [] : [[appId, detail.repos]]),
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
       review: key.review !== undefined,

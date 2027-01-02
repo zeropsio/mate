@@ -109,6 +109,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
+import { useOlderReleases } from "~/zerops/useOlderReleases";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { restartReadersAtHq, untoldWords, type VaultSaved } from "~/zerops/vaultRestartsAtHq";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -521,18 +522,53 @@ export function useReleaseSheetReader() {
 
 /** A release the review lists from what HQ recorded; one with no record is compared instead. */
 const COMPARED = { compare: true } as const;
-/** What production runs and builds from, read from the store; nothing is compared. */
-const PLANNED = { plan: true } as const;
-
-/** The application detail and project flow a release or rollback sheet reads. */
-export function useReleaseSheetRead(groupId: string) {
+/**
+ * The application detail and project flow a release or rollback sheet reads, with the release `tag`
+ * where it is older than the detail's ten. No flow while that release is read; `again` where its
+ * read failed. The detail's releases are then whole down to it, unread until they are.
+ */
+export function useReleaseSheetRead(
+  groupId: string,
+  tag: string | undefined,
+): {
+  readonly detail: HqAppDetailRead;
+  readonly flow: ZeropsProjectFlow | undefined;
+  readonly again: (() => void) | undefined;
+} {
   // What a release lists is its application's detail: held while it is drawn.
   const detail = useHqAppDetail(groupId);
+  const reach = useMemo(() => (tag === undefined ? undefined : { reach: tag }), [tag]);
+  const older = useOlderReleases(groupId, reach);
+  const beyond = older.rest.kind !== "end" || older.releases.length > 0;
+  // What production runs and builds from, read from the store; nothing is compared.
   const { flows } = useProjectFlows(
     useMemo(() => [groupId], [groupId]),
-    PLANNED,
+    { plan: true, older: beyond ? reach : undefined },
   );
-  return { detail, flow: flows.get(groupId) };
+  const flow = flows.get(groupId);
+  const whole = useMemo(
+    () =>
+      !beyond || older.rest.kind === "failed"
+        ? detail
+        : {
+            ...detail,
+            releases:
+              older.rest.kind === "reading" || detail.releases === undefined
+                ? undefined
+                : [...detail.releases, ...older.releases],
+          },
+    [beyond, detail, older.releases, older.rest.kind],
+  );
+  const listed = flow?.releases.some((release) => release.tag === tag) === true;
+  const reads = tag !== undefined && !listed;
+  return {
+    detail: whole,
+    flow:
+      reads && (older.rest.kind === "reading" || flow?.releasesRead === "unread")
+        ? undefined
+        : flow,
+    again: reads ? older.again : undefined,
+  };
 }
 
 /**
