@@ -14,7 +14,7 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
-import { gitReleaseReviewed, gitTagPushes } from "../../zerops/release.ts";
+import { gitReleaseReviewed } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { askingPeople, changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
@@ -349,17 +349,8 @@ function gitProduction(reviews: ReadonlyArray<HqGitReleasePreflight> | undefined
   });
 
   // witness: packages/client-runtime/src/data/operations/flowWrites.ts | reviewed === undefined || plan.basis === undefined → reviewed === undefined || offer.git !== undefined
-  it("OP-GIT-BASIS: A Git production's release is pressed by the basis of the review shown, whose push names the GitHub workflows its tag may start; breaks: HQ takes a press for another release than the person read", () => {
-    const tagged = {
-      ...READY,
-      tag: {
-        name: "v0.1.0",
-        repository: "acme/api",
-        workflows: [".github/workflows/release.yml"],
-        known: true,
-      },
-    };
-    const flow = gitProduction([tagged]);
+  it("OP-GIT-BASIS: A Git production's release is pressed by the basis of the review shown; breaks: HQ takes a press for another release than the person read", () => {
+    const flow = gitProduction([READY]);
     const plan = {
       basis: "rb1.git",
       candidateKey: "c1",
@@ -367,7 +358,7 @@ function gitProduction(reviews: ReadonlyArray<HqGitReleasePreflight> | undefined
       operations: [],
       vault: { state: "unknown", why: "git_production", gaps: [] },
       tags: [],
-      git: [tagged],
+      git: [READY],
     } satisfies ReleaseServicePlan;
     const named = releaseRequestOf(flow.release, "v0.1.0", plan, undefined, "c1", {
       tag: "v0.1.0",
@@ -377,10 +368,7 @@ function gitProduction(reviews: ReadonlyArray<HqGitReleasePreflight> | undefined
       releaseTarget: ATTACHMENT,
     });
     if ("refused" in named) throw new Error("The reviewed release must be sent");
-    expect([named.basis, gitTagPushes(flow.release.git.preflight)]).toEqual([
-      "rb1.git",
-      [{ repo: "api", repository: "acme/api", workflows: [".github/workflows/release.yml"] }],
-    ]);
+    expect(named.basis).toBe("rb1.git");
   });
 }
 

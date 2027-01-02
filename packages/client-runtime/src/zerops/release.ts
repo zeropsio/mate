@@ -164,19 +164,6 @@ export const GIT_PREFLIGHT_PENDING = "Checking the remote branch…";
 /** HQ's words for a release it could not verify, where its answer names no reason. */
 const GIT_PREFLIGHT_UNVERIFIED = "Mate couldn't verify this release against the remote branch.";
 
-/** A Git release's tag pushes to GitHub, as its preflight answered them (`releaseTagsSaid`). */
-export function gitTagPushes(
-  preflight: ReadonlyArray<HqGitReleasePreflight> | undefined,
-): ReadonlyArray<{
-  readonly repo: string;
-  readonly repository: string;
-  readonly workflows: ReadonlyArray<string>;
-}> {
-  return (preflight ?? []).flatMap(({ repo, tag }) =>
-    tag === undefined ? [] : [{ repo, repository: tag.repository, workflows: tag.workflows }],
-  );
-}
-
 /**
  * What a release would list, from the application's repositories as HQ answers them (C01): each
  * production runtime at its repository's `main` — a runtime whose repository has nothing on `main`

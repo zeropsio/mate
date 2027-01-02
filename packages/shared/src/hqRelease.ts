@@ -146,19 +146,6 @@ export const HqGitReleasePreflight = Schema.Struct({
   verdict: Schema.Literals(["ready", "diverged", "credential", "declined", "unknown"]),
   reason: Schema.NullOr(Schema.String),
   checkedAt: HqTargetTimestamp,
-  /**
-   * The release's tag push to GitHub, for a repository the application keeps there: its tag, the repository's
-   * `owner/name`, and the workflow files of the reviewed commit that may start a run on it;
-   * `known: false` with none where HQ could not read them. Absent for any other repository.
-   */
-  tag: Schema.optionalKey(
-    Schema.Struct({
-      name: Schema.String,
-      repository: Schema.String,
-      workflows: Schema.Array(Schema.String),
-      known: Schema.Boolean,
-    }),
-  ),
 });
 export type HqGitReleasePreflight = typeof HqGitReleasePreflight.Type;
 

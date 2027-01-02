@@ -112,7 +112,9 @@ export function reviewAfterPress(
   if (owner === null) return undefined;
   if (movedSinceRead(code) || code === "production_moved")
     return { kind: "rereading", of: owner, pressed: true };
-  return code === "release_plan_changed" || code?.startsWith("release_plan_changed;")
+  return code === "git_release_blocked" ||
+    code === "release_plan_changed" ||
+    code?.startsWith("release_plan_changed;")
     ? { kind: "asked", of: owner, answered: false }
     : undefined;
 }

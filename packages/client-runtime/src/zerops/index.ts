@@ -217,7 +217,6 @@ export {
   flowReleaseOf,
   gitReleaseReviewed,
   effectsWithReasons,
-  gitTagPushes,
   liveRelease,
   recordedLive,
   nameStopByRelease,

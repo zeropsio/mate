@@ -1704,10 +1704,10 @@ function GitReleaseView(
         ? []
         : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
   const found = problems !== undefined && problems.length > 0;
-  // Its tag on GitHub, as a Zerops production's says it: before the press from HQ's preflight of
-  // this very tag, once pressed from what the release records.
+  // Its tag on GitHub, as a Zerops production's says it: before the press from HQ's review of this
+  // very tag, once pressed from what the release records.
   const tagLines = offered
-    ? releaseTagsSaid({ tag, preflight: props.git.preflight })
+    ? releaseTagsSaid({ tag, pushes: props.servicePlan?.tags })
     : releaseTagsSaid({
         tag,
         tags: props.tags?.recorded,
@@ -1751,8 +1751,23 @@ function GitReleaseView(
           {outcome.kind === "released" && outcome.receipt !== undefined ? (
             <SheetLine words={outcome.receipt.line} />
           ) : ready || releaser !== undefined || refused !== undefined || found ? null : (
-            <SheetLine words={model.verdict.why} />
+            <SheetLine
+              words={model.verdict.why}
+              again={
+                offered && props.git.check !== undefined
+                  ? {
+                      label: servicePlanUnanswered(props.servicePlanFailure)
+                        ? TRY_AGAIN
+                        : REVIEW_AGAIN,
+                      onPress: () => props.onRetryServicePlan?.(),
+                    }
+                  : undefined
+              }
+            />
           )}
+          {ready && refused === undefined && props.releaseSaid !== undefined ? (
+            <SheetLine words={props.releaseSaid} />
+          ) : null}
           <ReleaseTagLines lines={tagLines} tags={offered ? undefined : props.tags} />
           {offered ? (
             <ReleaseOthersFoot onAccess={props.project.onAccess} others={props.others} />

@@ -159,6 +159,8 @@ it("CDS-REVIEW-CHANGED: A changed plan at approval asks for a new review and sho
     reviewRound({ owner: OLD_HEAD, view: updated, round: roundAfterReads(round, ["answered"]) })
       .shown,
   ).toBe(updated);
+  // witness: apps/web/src/zerops/releaseReviewRound.logic.ts | code === "git_release_blocked" → code === "candidate_moved"
+  expect(reviewAfterPress(OLD_HEAD, "git_release_blocked")).toEqual(round);
   expect(reviewAfterPress(OLD_HEAD, "release_running")).toBeUndefined();
 });
 

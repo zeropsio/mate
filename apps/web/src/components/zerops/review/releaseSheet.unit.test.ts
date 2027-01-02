@@ -1089,22 +1089,10 @@ it("RV-TAGS: A release's sheet speaks of its tags on GitHub only where a reader 
     }),
     said({ tag: "v1.2.0", pushes: [{ ...push, workflows: [] }] }),
     said({ tag: "v1.2.0", pushes: undefined }),
-    // A Git production's, from HQ's preflight of the tag: a repository it keeps elsewhere says nothing.
-    said({
-      tag: "v1.2.0",
-      preflight: [
-        {
-          ...GIT_REVIEW,
-          tag: { name: "v1.2.0", repository: "acme/shop", workflows: ["tag.yml"], known: true },
-        },
-        { ...GIT_REVIEW, repo: "web" },
-      ],
-    }),
   ]).toEqual([
     [["Tagging v1.2.0 in acme/shop on GitHub may start release.yml and deploy.yml.", false, null]],
     [],
     [],
-    [["Tagging v1.2.0 in acme/shop on GitHub may start tag.yml.", false, null]],
   ]);
   expect([
     said({ tag: "v1.2.0", tags: [tagOn("pending")] }),
@@ -1146,4 +1134,119 @@ it("RV-TAGS: A release's sheet speaks of its tags on GitHub only where a reader 
     [],
     [["Tagging v1.2.0 on GitHub in acme/shop.", false, null]],
   ]);
+});
+
+/** A Git production's sheet as it is offered, its repository's review as HQ answered it. */
+const gitSheet = (
+  preflight: ReadonlyArray<HqGitReleasePreflight> | undefined,
+  over: Partial<ComponentProps<typeof ReleaseReviewView>>,
+  check?: string,
+) => {
+  const noop = () => {};
+  return renderToStaticMarkup(
+    createElement(ReleaseReviewView, {
+      project: { name: undefined, board: 0, onProject: noop, onBoard: noop, onAccess: undefined },
+      reader: { person: { id: "you", name: "You" }, now: 0, clock: () => "" },
+      tag: "v1.2.0",
+      gate: { allowed: true },
+      permission: { allowed: true },
+      rows: [PLANT_ROWS[0]!],
+      untold: [],
+      hasStage: false,
+      services: ["shop"],
+      replaces: { kind: "release", tag: "v1.1.0" },
+      outcome: { kind: "offered" },
+      press: { kind: "idle" },
+      releasePress: { kind: "ready" },
+      fixer: undefined,
+      now: 0,
+      onRelease: noop,
+      onFix: noop,
+      onClose: noop,
+      git: {
+        attachment: {
+          environmentId: HqEnvironmentId.make("env-production"),
+          createdAt: "2026-12-17T09:00:00Z",
+          target: { kind: "git", branch: "production", delivery: "direct" },
+        },
+        delivery: {
+          kind: "git",
+          standing: "not-released",
+          line: "Not released yet",
+          version: undefined,
+          activeVersion: undefined,
+          queuedVersion: undefined,
+          previousVersion: undefined,
+          repositories: [],
+          remotes: [],
+          pushed: 0,
+          total: 1,
+          lastPushed: new Map(),
+          nextActor: "person",
+          nextAction: "Release",
+          blocked: false,
+          release: { allowed: true, reason: undefined, actions: ["release"] },
+        },
+        replaceTokenPermission: undefined,
+        repositories: [
+          {
+            repository: "shop",
+            sha: GIT_REVIEW.sha,
+            remote: {
+              url: "https://github.com/acme/shop.git",
+              repositoryId: "41",
+              keptAt: "2026-12-21T10:00:00Z",
+              keptBy: "You",
+              expiresAt: null,
+              invalidSince: null,
+              via: "token",
+              githubAppId: null,
+            },
+            included: true,
+            reason: undefined,
+          },
+        ],
+        ...(preflight === undefined ? {} : { preflight }),
+        ...(check === undefined ? {} : { check }),
+      },
+      ...over,
+    }),
+  );
+};
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ? releaseTagsSaid({ tag, pushes: props.servicePlan?.tags }) → ? releaseTagsSaid({ tag, pushes: undefined })
+it("RV-GITTAGS: A Git production's sheet names, from HQ's review, the GitHub workflows its tag may start; breaks: a person releases to a branch without knowing a workflow may start on the tag", () => {
+  const tags = [
+    {
+      repo: "shop",
+      repository: "acme/shop",
+      repositoryId: "41",
+      workflows: [".github/workflows/tag.yml"],
+      known: true,
+    },
+  ];
+  const servicePlan = decodePlan({
+    hash: "a".repeat(64),
+    operations: [],
+    vault: { state: "unknown", why: "git_production", gaps: [] },
+    tags,
+  });
+  expect(gitSheet([GIT_REVIEW], { servicePlan })).toContain(
+    "Tagging v1.2.0 in acme/shop on GitHub may start tag.yml.",
+  );
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | offered && props.git.check !== undefined → offered && props.git.check === undefined
+it("RV-GITAGAIN: A Git production's sheet whose review HQ refused offers the review again, and one ready says why its held press waits; breaks: a person whose branch was put right closes and opens the sheet to release", () => {
+  const refused = gitSheet(
+    undefined,
+    { servicePlanFailure: "The branch moved." },
+    "The branch moved.",
+  );
+  expect(refused).toContain("The branch moved");
+  expect(refused).toContain("Review again");
+  // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | {ready && refused === undefined && props.releaseSaid !== undefined ? ( → {!ready && refused === undefined && props.releaseSaid !== undefined ? (
+  const held = gitSheet([GIT_REVIEW], { releaseSaid: "Read it again before you release." });
+  expect(held).toContain("Read it again before you release.");
+  expect(held).not.toContain("Review again");
 });

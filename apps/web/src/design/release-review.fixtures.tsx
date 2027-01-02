@@ -368,6 +368,20 @@ const gitProduction = (workflows: ReadonlyArray<string>) =>
   ({
     ...APP_ALONE,
     rows: [RELEASE_ROWS[1]!],
+    servicePlan: {
+      hash: "b".repeat(64),
+      vault: { state: "unknown", why: "git_production", gaps: [] },
+      operations: [],
+      tags: [
+        {
+          repo: "app",
+          repository: "fernwood-labs/shop",
+          repositoryId: "41",
+          workflows,
+          known: true,
+        },
+      ],
+    },
     git: {
       attachment: {
         environmentId: HqEnvironmentId.make("env-fernwood-production"),
@@ -405,7 +419,6 @@ const gitProduction = (workflows: ReadonlyArray<string>) =>
           verdict: "ready",
           reason: null,
           checkedAt: "2026-12-21T10:00:00Z",
-          tag: { name: "v0.1.57", repository: "fernwood-labs/shop", workflows, known: true },
         },
       ],
     },
