@@ -117,7 +117,7 @@ it("CS47: A task put as written goes from its conversation, or from none when th
   ).toEqual({ kind: "ready", request: { title: "Fix", brief: "the cart" } });
 });
 
-// witness: apps/web/src/zerops/composerTask.ts | current?.title === sent.title && →
+// witness: apps/web/src/zerops/composerTask.ts | current?.title === sent.title && → current !== null &&
 it("CS-PUTREVISIONS: A title, words or pictures changed while HQ answers a put stay in the composer", () => {
   const picture = { id: "1" };
   const sent = { title: "Total", prompt: "Show the total\n[Picture 1]", images: [picture] };

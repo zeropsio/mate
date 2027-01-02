@@ -150,7 +150,7 @@ export interface NewBoardTask {
  * is drawn where nothing of the Backlog takes it away. Its press stands once HQ says they may put;
  * what they write stays while that is read again.
  */
-export function useNewBoardTask(appId: string | null): NewBoardTask {
+function useNewBoardTask(appId: string | null): NewBoardTask {
   const mayPut = useBoardOffers(appId)?.put;
   const held = useNewTaskDraft(appId);
   // The application it is open over: another one's Board never opens with it.
@@ -188,6 +188,18 @@ export function useNewBoardTask(appId: string | null): NewBoardTask {
         </>
       ),
   };
+}
+
+/** The Board's New task of `appId` over everything drawn inside it (`useNewBoardTask`). */
+export function NewBoardTaskOver({
+  appId,
+  children,
+}: {
+  readonly appId: string | null;
+  readonly children: (newTask: NewBoardTask) => ReactNode;
+}) {
+  const newTask = useNewBoardTask(appId);
+  return children(newTask);
 }
 
 /** Who a New task is written for, where it is not the Board at large: a crew. */

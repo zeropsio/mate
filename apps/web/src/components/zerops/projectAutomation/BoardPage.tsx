@@ -44,7 +44,7 @@ import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { useNewBoardTask } from "./NewBoardTask";
+import { NewBoardTaskOver } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
@@ -88,7 +88,6 @@ export function BoardPage({
   readonly onSources: (next: SourcesAt) => void;
 }) {
   const toggle = sourcesToggle(sources);
-  const newTask = useNewBoardTask(groupId);
   const name = useProjectName(groupId);
   const closeBoard = useCloseBoard(groupId);
   const appIds = useMemo(() => [groupId], [groupId]);
@@ -249,78 +248,82 @@ export function BoardPage({
       </ZeropsHostedFrame>
     );
   return (
-    <ZeropsHostedFrame pill={pill} width="full">
-      {release.offered ? <ReleaseAhead groupId={groupId} /> : null}
-      <BoardPageView
-        board={view}
-        wide={wide}
-        list={
-          <ProjectAutomation
-            board={shown.board}
-            changes={shown.changes}
-            groupId={groupId}
-            head={(way) => (
-              <BoardWay
-                mates={mates}
-                merged={release.carries ?? null}
-                onPick={onMates}
-                onPlace={(place) => {
-                  if (place.page !== undefined)
-                    void navigate(placePageLocation(groupId, place.page));
+    <NewBoardTaskOver appId={groupId}>
+      {(newTask) => (
+        <ZeropsHostedFrame pill={pill} width="full">
+          {release.offered ? <ReleaseAhead groupId={groupId} /> : null}
+          <BoardPageView
+            board={view}
+            wide={wide}
+            list={
+              <ProjectAutomation
+                board={shown.board}
+                changes={shown.changes}
+                groupId={groupId}
+                head={(way) => (
+                  <BoardWay
+                    mates={mates}
+                    merged={release.carries ?? null}
+                    onPick={onMates}
+                    onPlace={(place) => {
+                      if (place.page !== undefined)
+                        void navigate(placePageLocation(groupId, place.page));
+                    }}
+                    picked={picks}
+                    places={places}
+                    pool={
+                      // Its room is held until the pool and the lanes are read: which Mates are free
+                      // is said once, never taken back. Where no automated Mate works the Board,
+                      // nothing stands there, read or not.
+                      poolKnown && pool.length === 0 ? undefined : !poolKnown ||
+                        view.read.state === "reading" ||
+                        changes.read.state === "reading" ? (
+                        <PoolLineHeld />
+                      ) : (
+                        <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
+                      )
+                    }
+                    sources={
+                      <SourcesPress onPress={() => onSources(toggle.next)} open={toggle.pressed} />
+                    }
+                    way={way}
+                  />
+                )}
+                name={name}
+                newTask={newTask.press}
+                onGithub={onGithub}
+                sourcesPage={
+                  sources === null
+                    ? undefined
+                    : {
+                        kind: sources.kind,
+                        onKind: (kind) => onSources({ kind }),
+                        onBoard: () => onSources(null),
+                      }
+                }
+              />
+            }
+            change={task === null && picked?.change != null ? { number: picked.change } : undefined}
+            changeSheet={(change, close) => (
+              <ZeropsChangeReview
+                onClose={close}
+                target={{
+                  kind: "change",
+                  groupId,
+                  number: change.number,
+                  builtMs: change.builtMs,
                 }}
-                picked={picks}
-                places={places}
-                pool={
-                  // Its room is held until the pool and the lanes are read: which Mates are free
-                  // is said once, never taken back. Where no automated Mate works the Board,
-                  // nothing stands there, read or not.
-                  poolKnown && pool.length === 0 ? undefined : !poolKnown ||
-                    view.read.state === "reading" ||
-                    changes.read.state === "reading" ? (
-                    <PoolLineHeld />
-                  ) : (
-                    <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
-                  )
-                }
-                sources={
-                  <SourcesPress onPress={() => onSources(toggle.next)} open={toggle.pressed} />
-                }
-                way={way}
+                titleId={undefined}
               />
             )}
-            name={name}
-            newTask={newTask.press}
-            onGithub={onGithub}
-            sourcesPage={
-              sources === null
-                ? undefined
-                : {
-                    kind: sources.kind,
-                    onKind: (kind) => onSources({ kind }),
-                    onBoard: () => onSources(null),
-                  }
-            }
-          />
-        }
-        change={task === null && picked?.change != null ? { number: picked.change } : undefined}
-        changeSheet={(change, close) => (
-          <ZeropsChangeReview
-            onClose={close}
-            target={{
-              kind: "change",
-              groupId,
-              number: change.number,
-              builtMs: change.builtMs,
+            onClose={() => {
+              onWork(null);
             }}
-            titleId={undefined}
           />
-        )}
-        onClose={() => {
-          onWork(null);
-        }}
-      />
-      {newTask.dialog}
-    </ZeropsHostedFrame>
+          {newTask.dialog}
+        </ZeropsHostedFrame>
+      )}
+    </NewBoardTaskOver>
   );
 }
 

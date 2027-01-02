@@ -85,7 +85,7 @@ export interface TasksPanelContent {
   /** Opens the whole Board. */
   readonly onBoard: () => void;
   /**
-   * The Board's New task (`useNewBoardTask`): its press is the empty Backlog's one press, its
+   * The Board's New task (`NewBoardTaskOver`): its press is the empty Backlog's one press, its
    * dialog the panel's own, so the Backlog filling up leaves it open.
    */
   readonly newTask: NewBoardTask;

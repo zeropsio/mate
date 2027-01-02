@@ -50,25 +50,27 @@ import { TasksPanel } from "~/components/chat/appBar/TasksPanel";
 import { tasksPanelView } from "~/components/chat/appBar/tasksPanel.logic";
 import {
   NewBoardTaskDialog,
-  useNewBoardTask,
+  NewBoardTaskOver,
 } from "~/components/zerops/projectAutomation/NewBoardTask";
 
 const reading = { backlog: 1, panel: true, app: "app" };
 
 /** The Board's page: New task stands at the Backlog's head, or in its empty state. */
 function BoardPlace() {
-  const newTask = useNewBoardTask(reading.app);
   return (
-    <>
-      {reading.backlog === 0 ? <div>{newTask.press("backlog")}</div> : newTask.press("lane")}
-      {newTask.dialog}
-    </>
+    <NewBoardTaskOver appId={reading.app}>
+      {(newTask) => (
+        <>
+          {reading.backlog === 0 ? <div>{newTask.press("backlog")}</div> : newTask.press("lane")}
+          {newTask.dialog}
+        </>
+      )}
+    </NewBoardTaskOver>
   );
 }
 
 /** The Mate's panel over its conversation, its Backlog unfolded by the test. */
 function PanelPlace() {
-  const newTask = useNewBoardTask("app");
   const row = {
     key: "t:held",
     title: "Held",
@@ -77,29 +79,33 @@ function PanelPlace() {
   } as unknown as MateBarRow;
   const backlog = reading.backlog === 0 ? [] : [row];
   return (
-    <TasksPanel
-      content={{
-        rowOf: (each) => ({ ...each, said: null, onOpen: () => {} }),
-        press: () => null,
-        assign: () => null,
-        detail: () => null,
-        places: () => null,
-        onPlace: () => {},
-        onBoard: () => {},
-        newTask,
-      }}
-      face={() => null}
-      from={null}
-      mateName="Mate"
-      onOpenChange={() => {}}
-      open={reading.panel}
-      release={null}
-      view={tasksPanelView({
-        ...{ inProgress: [], inReview: [], backlog, others: [], merged: [], live: [] },
-        unread: undefined,
-      })}
-      working={false}
-    />
+    <NewBoardTaskOver appId="app">
+      {(newTask) => (
+        <TasksPanel
+          content={{
+            rowOf: (each) => ({ ...each, said: null, onOpen: () => {} }),
+            press: () => null,
+            assign: () => null,
+            detail: () => null,
+            places: () => null,
+            onPlace: () => {},
+            onBoard: () => {},
+            newTask,
+          }}
+          face={() => null}
+          from={null}
+          mateName="Mate"
+          onOpenChange={() => {}}
+          open={reading.panel}
+          release={null}
+          view={tasksPanelView({
+            ...{ inProgress: [], inReview: [], backlog, others: [], merged: [], live: [] },
+            unread: undefined,
+          })}
+          working={false}
+        />
+      )}
+    </NewBoardTaskOver>
   );
 }
 

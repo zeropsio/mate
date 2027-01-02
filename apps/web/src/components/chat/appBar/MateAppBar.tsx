@@ -101,7 +101,7 @@ import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
 import { TaskPress, type ReleaseCardShown, type TasksPanelContent } from "./TasksPanel";
-import { useNewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { NewBoardTaskOver } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
@@ -586,7 +586,6 @@ export function MateAppBar({
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
   const projectParts = useProjectParts(groupId);
-  const newTask = useNewBoardTask(groupId);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const crews = useCrewsOfMate(environmentId);
@@ -814,140 +813,144 @@ export function MateAppBar({
 
   const barCrews = bar.crew?.crews;
   return (
-    <>
-      {groupId === null ? null : <ReleaseAhead groupId={groupId} />}
-      <AppBarView
-        bar={bar}
-        onTasksAskTaken={tasksAsk.take}
-        tasksAsked={tasksAsk.asked}
-        crewPopover={
-          barCrews === undefined
-            ? null
-            : (close) => (
-                <MateCrewsCard
-                  crewmate={crewmateHere}
-                  crews={barCrews}
-                  environmentId={environmentId}
-                  onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
-                  mateName={mate.name}
-                  onClose={close}
-                  onCrewTab={
-                    opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : null
+    <NewBoardTaskOver appId={groupId}>
+      {(newTask) => (
+        <>
+          {groupId === null ? null : <ReleaseAhead groupId={groupId} />}
+          <AppBarView
+            bar={bar}
+            onTasksAskTaken={tasksAsk.take}
+            tasksAsked={tasksAsk.asked}
+            crewPopover={
+              barCrews === undefined
+                ? null
+                : (close) => (
+                    <MateCrewsCard
+                      crewmate={crewmateHere}
+                      crews={barCrews}
+                      environmentId={environmentId}
+                      onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
+                      mateName={mate.name}
+                      onClose={close}
+                      onCrewTab={
+                        opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : null
+                      }
+                      onFace={openFace}
+                      projectId={mate.projectId}
+                      rowOf={listRow}
+                      run={run}
+                      threadRef={threadRef}
+                      watching={watching}
+                    />
+                  )
+            }
+            crewmate={
+              crewmateHere === null
+                ? null
+                : {
+                    ...crewmateHere,
+                    menu: <MateCrewmateItems {...crewmateReads(crewmateHere)} />,
+                    sheet: (close) => (
+                      <MateCrewmateRows close={close} {...crewmateReads(crewmateHere)} />
+                    ),
                   }
-                  onFace={openFace}
-                  projectId={mate.projectId}
-                  rowOf={listRow}
-                  run={run}
-                  threadRef={threadRef}
-                  watching={watching}
-                />
-              )
-        }
-        crewmate={
-          crewmateHere === null
-            ? null
-            : {
-                ...crewmateHere,
-                menu: <MateCrewmateItems {...crewmateReads(crewmateHere)} />,
-                sheet: (close) => (
-                  <MateCrewmateRows close={close} {...crewmateReads(crewmateHere)} />
+            }
+            mate={mateBarFace}
+            notBuilt={<MateServicesNotBuiltMark projectId={mate.projectId} />}
+            tasks={{
+              rowOf: listRow,
+              press: (row) =>
+                groupId === null || row.act === undefined || row.number === undefined ? null : (
+                  <DraftRowPress act={row.act} appId={groupId} key={row.key} number={row.number} />
                 ),
-              }
-        }
-        mate={mateBarFace}
-        notBuilt={<MateServicesNotBuiltMark projectId={mate.projectId} />}
-        tasks={{
-          rowOf: listRow,
-          press: (row) =>
-            groupId === null || row.act === undefined || row.number === undefined ? null : (
-              <DraftRowPress act={row.act} appId={groupId} key={row.key} number={row.number} />
-            ),
-          assign: (row) => {
-            const mateId = mate.projectId;
-            if (row.open.kind !== "task" || row.word !== undefined || mateId === undefined)
-              return null;
-            const { taskId } = row.open;
-            const menu = take.takeMenuOf(taskId);
-            const offered =
-              menu.kind === "press"
-                ? menu.mate.projectId === mateId
-                : menu.mates.some((each) => each.projectId === mateId);
-            if (!offered) return null;
-            const write = take.writeOf(taskId);
-            return (
-              <TaskPress
-                turn="inverting"
-                busyLabel={MATE_BAR_WORDS.assigning}
-                held={undefined}
-                key={row.key}
-                label={MATE_BAR_WORDS.assign(mate.name)}
-                onPress={() => {
-                  take.onTake(taskId, mateId);
-                }}
-                pending={write?.kind === "working"}
-                said={
-                  write?.kind === "failed" || write?.kind === "unresolved"
-                    ? { line: write.words, failed: write.kind === "failed" }
-                    : undefined
-                }
-              />
-            );
-          },
-          detail: ({ number, titleId, onBack, onClose }) =>
-            groupId === null ? null : (
-              <ZeropsChangeReview
-                back={{ label: MATE_BAR_WORDS.workBack, onPress: onBack }}
-                onClose={onClose}
-                target={{ kind: "change", groupId, number }}
-                titleId={titleId}
-              />
-            ),
-          places: (draw) =>
-            groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
-          onPlace: projectParts.onPlace,
-          onBoard: projectParts.onBoard,
-          newTask,
-          hold:
-            bar.hold === undefined || groupId === null
-              ? undefined
-              : {
-                  cause: bar.hold.cause,
-                  press: bar.hold.press,
-                  onPress: () => {
-                    if (bar.hold !== undefined)
-                      void navigate(githubHoldLocation(groupId, bar.hold));
-                  },
-                },
-        }}
-        mateFaceSlot={openingSlot}
-        onSettings={settings === null ? null : () => void navigate(settings)}
-        appOnMain={
-          groupId === null || mate.projectId === undefined ? null : (
-            <MateMainPreviewPop groupId={groupId} mateProjectId={mate.projectId} />
-          )
-        }
-        // In a crewmate's conversation the person stands on none of the three: the Mate's part
-        // goes back to its own conversation.
-        here={crewmateHere === null ? here : null}
-        onMate={toMate}
-        onBoard={projectParts.onBoard}
-        onProject={projectParts.onProject}
-        onReleaseSheet={projectParts.onReleaseSheet}
-        releaseCard={projectParts.releaseCard}
-        panelMenu={
-          sidePanel !== null && panelLaunches(reach) ? (
-            <SurfaceMenuItems
-              actions={sidePanel.actions}
-              open={sidePanel.open}
-              platform={platform}
-              states={pageStates}
-            />
-          ) : null
-        }
-        panelSheet={panelSheet}
-        project={projectName === null ? null : { name: projectName }}
-      />
-      {run.dialog}
-    </>
+              assign: (row) => {
+                const mateId = mate.projectId;
+                if (row.open.kind !== "task" || row.word !== undefined || mateId === undefined)
+                  return null;
+                const { taskId } = row.open;
+                const menu = take.takeMenuOf(taskId);
+                const offered =
+                  menu.kind === "press"
+                    ? menu.mate.projectId === mateId
+                    : menu.mates.some((each) => each.projectId === mateId);
+                if (!offered) return null;
+                const write = take.writeOf(taskId);
+                return (
+                  <TaskPress
+                    turn="inverting"
+                    busyLabel={MATE_BAR_WORDS.assigning}
+                    held={undefined}
+                    key={row.key}
+                    label={MATE_BAR_WORDS.assign(mate.name)}
+                    onPress={() => {
+                      take.onTake(taskId, mateId);
+                    }}
+                    pending={write?.kind === "working"}
+                    said={
+                      write?.kind === "failed" || write?.kind === "unresolved"
+                        ? { line: write.words, failed: write.kind === "failed" }
+                        : undefined
+                    }
+                  />
+                );
+              },
+              detail: ({ number, titleId, onBack, onClose }) =>
+                groupId === null ? null : (
+                  <ZeropsChangeReview
+                    back={{ label: MATE_BAR_WORDS.workBack, onPress: onBack }}
+                    onClose={onClose}
+                    target={{ kind: "change", groupId, number }}
+                    titleId={titleId}
+                  />
+                ),
+              places: (draw) =>
+                groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
+              onPlace: projectParts.onPlace,
+              onBoard: projectParts.onBoard,
+              newTask,
+              hold:
+                bar.hold === undefined || groupId === null
+                  ? undefined
+                  : {
+                      cause: bar.hold.cause,
+                      press: bar.hold.press,
+                      onPress: () => {
+                        if (bar.hold !== undefined)
+                          void navigate(githubHoldLocation(groupId, bar.hold));
+                      },
+                    },
+            }}
+            mateFaceSlot={openingSlot}
+            onSettings={settings === null ? null : () => void navigate(settings)}
+            appOnMain={
+              groupId === null || mate.projectId === undefined ? null : (
+                <MateMainPreviewPop groupId={groupId} mateProjectId={mate.projectId} />
+              )
+            }
+            // In a crewmate's conversation the person stands on none of the three: the Mate's part
+            // goes back to its own conversation.
+            here={crewmateHere === null ? here : null}
+            onMate={toMate}
+            onBoard={projectParts.onBoard}
+            onProject={projectParts.onProject}
+            onReleaseSheet={projectParts.onReleaseSheet}
+            releaseCard={projectParts.releaseCard}
+            panelMenu={
+              sidePanel !== null && panelLaunches(reach) ? (
+                <SurfaceMenuItems
+                  actions={sidePanel.actions}
+                  open={sidePanel.open}
+                  platform={platform}
+                  states={pageStates}
+                />
+              ) : null
+            }
+            panelSheet={panelSheet}
+            project={projectName === null ? null : { name: projectName }}
+          />
+          {run.dialog}
+        </>
+      )}
+    </NewBoardTaskOver>
   );
 }

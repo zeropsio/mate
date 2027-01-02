@@ -118,6 +118,7 @@ export const boardOffers: Projection<
     };
     const mates = read.derived(mateTakers, { orgId, appId });
     const tasks = read.fact("hqAppTasks", settingId({ orgId, appId }));
+    const known = tasks.kind === "known";
     return {
       put,
       // Its agent proposes the work and its card puts it: only a Mate whose server draws that card.
@@ -125,19 +126,18 @@ export const boardOffers: Projection<
         put === true
           ? mates.filter((mate) => mate.boardProtocol >= 1).map((mate) => mate.projectId)
           : [],
-      tasks:
-        tasks.kind !== "known"
-          ? undefined
-          : Object.fromEntries(
-              tasks.value.tasks.map((task) => [
-                task.id,
-                {
-                  ...boardTaskOffer(reader, boardTaskOf(task), mates, put === true),
-                  basis: task.basis,
-                  wordsMark: task.wordsMark,
-                },
-              ]),
-            ),
+      tasks: !known
+        ? undefined
+        : Object.fromEntries(
+            tasks.value.tasks.map((task) => [
+              task.id,
+              {
+                ...boardTaskOffer(reader, boardTaskOf(task), mates, put === true),
+                basis: task.basis,
+                wordsMark: task.wordsMark,
+              },
+            ]),
+          ),
     };
   },
   equals: sameValue,
