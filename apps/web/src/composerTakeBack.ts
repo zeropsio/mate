@@ -19,6 +19,7 @@ import { create } from "zustand";
 
 import { commonAim } from "./components/ChatView.logic";
 import {
+  attachmentsStored,
   type ComposerThreadTarget,
   saveComposerDrafts,
   useComposerDraftStore,
@@ -133,11 +134,7 @@ function storable(target: ComposerThreadTarget): boolean {
   if (draft === null) return false;
   // A picture or file that could not be read: only its name stands in the draft.
   if (/^\[(Picture|File) \d+\]$/m.test(draft.prompt)) return false;
-  const stored = new Set(draft.persistedAttachments.map(({ id }) => id));
-  return (
-    draft.images.every(({ id }) => stored.has(id) && !draft.nonPersistedImageIds.includes(id)) &&
-    draft.files.every(({ uploaded }) => uploaded !== null)
-  );
+  return attachmentsStored(draft);
 }
 
 const pageTimer = (run: () => void, ms: number) => {

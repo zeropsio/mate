@@ -550,7 +550,7 @@ it("RP-TAKE-NO-ROOM: With no room to remember the press the Mate is not asked an
   expect(page.box()).toBe("");
 });
 
-// witness: apps/web/src/composerDraftStore.ts | ) && !saveComposerDrafts(); → ) && saveComposerDrafts();
+// witness: apps/web/src/composerDraftStore.ts | (!saveComposerDrafts() || → (saveComposerDrafts() ||
 it("RP-DRAFTSUNSAVED: Words in a composer hold a reload HQ asks for only while the browser's storage has no room for them; breaks: a page HQ refuses reloads and the message somebody was writing is nowhere, or no page with a draft ever reloads", () => {
   const chat = scopeThreadRef(environmentId, ThreadId.make("unsaved"));
   const drafts = useComposerDraftStore.getState();
@@ -563,4 +563,29 @@ it("RP-DRAFTSUNSAVED: Words in a composer hold a reload HQ asks for only while t
   full = "anything";
   drafts.setPrompt(chat, "");
   expect(draftsUnsaved()).toBe(false);
+});
+
+// witness: apps/web/src/composerDraftStore.ts | || !held().every(attachmentsStored) → || false
+it("RP-DRAFTPICTURE: A picture the browser has not stored, or a file still uploading, holds a reload HQ asks for although the draft's words are saved; breaks: the page reloads and the pasted picture is gone from the message", async () => {
+  const chat = scopeThreadRef(environmentId, ThreadId.make("picture"));
+  const drafts = useComposerDraftStore.getState();
+  const of = { mimeType: "image/png", sizeBytes: 1, file: new File(["1"], "look.png") };
+  drafts.setPrompt(chat, "Look");
+  drafts.addImage(chat, {
+    type: "image",
+    id: "look",
+    name: "look.png",
+    previewUrl: "blob:1",
+    ...of,
+  });
+  expect(draftsUnsaved()).toBe(true);
+  const dataUrl = "data:image/png;base64,cG5n";
+  drafts.syncPersistedAttachments(chat, [
+    { id: "look", name: "look.png", mimeType: "image/png", sizeBytes: 1, dataUrl },
+  ]);
+  await turn();
+  expect(draftsUnsaved()).toBe(false);
+  const menu = { type: "file", id: "menu", name: "menu.zip", ...of, uploaded: null } as const;
+  drafts.insertFile(chat, "Look", menu, 0);
+  expect(draftsUnsaved()).toBe(true);
 });

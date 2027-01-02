@@ -397,11 +397,15 @@ export interface MateEngineService {
     commandId: CommandId,
     principal: Principal,
   ) => Effect.Effect<CommandResult, DeliveryUnrecorded>;
+  /**
+   * The brief an expired sign-in refused, while it may still go again by itself: under `signedAt`,
+   * only once its login was signed in after the refusal and answers.
+   */
   readonly loginBrief: (
     conversationId: ConversationId,
     runId: RunId,
-    take: number,
-    signedAt: Readonly<Record<string, string>>,
+    take: number | undefined,
+    signedAt?: Readonly<Record<string, string>>,
   ) => Effect.Effect<
     | { readonly commandId: CommandId; readonly principal: Extract<Principal, { kind: "person" }> }
     | undefined,

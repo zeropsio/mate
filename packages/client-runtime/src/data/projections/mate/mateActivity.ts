@@ -363,8 +363,8 @@ export function mateConversation(
 
 /**
  * Attention decides what the Mate is doing, except where its conversation's own record does
- * (`toldKind`). Words for its conversation come from the followed shell, the engine row, the
- * matching overview, or the held shell in that order.
+ * (`toldKind`). Words for its conversation come from the followed shell, the engine row or
+ * the held shell, in that order.
  */
 export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivity | undefined {
   const { attention, live, unseen } = input.attention;

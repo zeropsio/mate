@@ -1175,7 +1175,7 @@ it("HO38: HQ is told since when a conversation's run stopped answering, on that 
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | restingRow(row) && other(row); → restingRow(row);
-it("HO14: Over the frame bound, idle conversations go oldest first after the idle chats; the main chat's conversation and every one that is not idle stay", () => {
+it("HO14: Over the frame bound, idle conversations go oldest first; the main chat's conversation and every one that is not idle stay", () => {
   const rows = [
     row("main", { at: 0 }),
     row("works", { at: 1, state: { kind: "working", since: 1, waitsOnHelpers: false } }),

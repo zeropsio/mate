@@ -145,11 +145,23 @@ export function saveComposerDrafts(): boolean {
   return draftsLanded;
 }
 
-/** Whether a draft holds words or files the browser's storage has no room for: a reload would lose them. */
-export const draftsUnsaved = (): boolean =>
-  Object.values(useComposerDraftStore.getState().draftsByThreadKey).some(
-    composerDraftHasUserContent,
-  ) && !saveComposerDrafts();
+/** Whether a draft's pictures and files are all in what a save writes: each picture stored, each file uploaded. */
+export const attachmentsStored = (draft: ComposerThreadDraftState): boolean => {
+  const stored = new Set(draft.persistedAttachments.map(({ id }) => id));
+  return (
+    draft.images.every(({ id }) => stored.has(id) && !draft.nonPersistedImageIds.includes(id)) &&
+    draft.files.every(({ uploaded }) => uploaded !== null)
+  );
+};
+
+/** Whether a draft holds words, pictures or files only this page has: a reload would lose them. */
+export const draftsUnsaved = (): boolean => {
+  const held = () =>
+    Object.values(useComposerDraftStore.getState().draftsByThreadKey).filter(
+      composerDraftHasUserContent,
+    );
+  return held().length > 0 && (!saveComposerDrafts() || !held().every(attachmentsStored));
+};
 askOfComposers(draftsUnsaved);
 
 // Flush pending composer draft writes before page unload to prevent data loss.

@@ -1,7 +1,8 @@
 import { CommandId, type RunId, SIGNED_IN_WAKE } from "@t3tools/contracts";
 import type { ConversationState, RunRecord } from "./state.ts";
 
-const loginBriefId = (id: RunId, take: number) => CommandId.make(`login-brief:${id}:${take}`);
+const loginBriefId = (id: RunId, take: number | undefined) =>
+  CommandId.make(`login-brief:${id}:${take}`);
 
 export const afterSignIn = (run: RunRecord): run is RunRecord & { readonly joins: RunId } =>
   run.joins !== null && run.trigger.kind === "wake" && run.trigger.cause === SIGNED_IN_WAKE;
@@ -36,12 +37,7 @@ export const loginBrief = (state: ConversationState, id: RunId, now: number, ret
   )
     return;
   const take = state.takes.find((each) => each.taskId === run.taskId);
-  if (
-    take?.state !== "taken" ||
-    take.briefSeq !== run.sinceSeq ||
-    take.number === undefined ||
-    take.number !== run.takeNumber
-  )
+  if (take?.state !== "taken" || take.briefSeq !== run.sinceSeq || take.number !== run.takeNumber)
     return;
   return {
     commandId: loginBriefId(id, take.number),

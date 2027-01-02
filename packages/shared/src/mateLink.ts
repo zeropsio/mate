@@ -218,7 +218,6 @@ export const OverviewIdentity = Schema.Struct({
 });
 export type OverviewIdentity = typeof OverviewIdentity.Type;
 
-/** A call a running turn makes (`ThreadLiveCall`), cut to {@link MATE_LIVE_STEP_BOUNDS}. */
 /** An agent login (`claude-code`, `codex`, …): who signed it in, and what its lock reads. */
 export const LoginDigest = Schema.Struct({
   /** A Zerops user id, or nobody yet. */

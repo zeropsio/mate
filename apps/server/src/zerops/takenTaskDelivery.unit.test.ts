@@ -961,17 +961,17 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | const older = held?.take === undefined && task.take !== undefined; → const older = false;
 it.effect(
-  "RH-TAKE-OLDER: A numbered brief is a task's own where the conversation holds it from before HQ numbered them: one whose login had run out goes again with its number and starts after the sign-in, one the agent has is told started under the number and not sent twice; breaks: a task taken before the numbers never starts, and nobody can start it",
+  "RH-TAKE-OLDER: A numbered brief is a task's own where the conversation holds it from before HQ numbered them: one whose login had run out goes again with its number and starts after the sign-in, one the agent has is told started under the number and not sent twice; breaks: a task taken before the numbers never starts",
   () =>
     Effect.gen(function* () {
       const numbered = { ...task, take: 41 };
       const waiting = yield* inMate;
       yield* waiting.engine.assignAgent(mate, agent);
-      waiting.login.signedOut = true;
+      waiting.login.expired = true;
       yield* waiting.receive(task, noCrews);
       yield* waiting.world.settle;
       expect(yield* waiting.starts).toEqual([]);
-      waiting.login.signedOut = false;
+      waiting.login.expired = false;
       expect((yield* waiting.receive(numbered, noCrews)).heard).toBe("sent");
       yield* waiting.world.settle;
       expect((yield* waiting.receive(numbered, noCrews)).heard).toBe("held");
@@ -986,6 +986,32 @@ it.effect(
       yield* working.world.settle;
       expect((yield* working.starts).at(-1)?.take).toBe(41);
       expect(working.world.provider.sends.length).toBe(sends);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | brief?.principal.subject !== zeropsSubjectOf(person) → false
+it.effect(
+  "RH-TAKE-OLDLEFT: A brief held from before the numbers does not start from its numbered frame once it could no longer start by itself: a day after its refusal, or after other words in its conversation; breaks: a Mate's update starts work nobody asked for any more",
+  () =>
+    Effect.gen(function* () {
+      for (const later of ["a day", "other words"] as const) {
+        const { world, engine, receive, login, starts } = yield* inMate;
+        yield* engine.assignAgent(mate, agent);
+        login.expired = true;
+        yield* receive(task, noCrews);
+        yield* world.settle;
+        login.expired = false;
+        if (later === "a day") yield* world.advance(86_400_000);
+        else {
+          yield* world.tell({ _tag: "Send", text: "Check the layout." });
+          yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+        }
+        const sends = world.provider.sends.length;
+        expect((yield* receive({ ...task, take: 41 }, noCrews)).heard).toBe("not-now");
+        yield* world.settle;
+        expect([later, world.provider.sends.length, yield* starts]).toEqual([later, sends, []]);
+        expect((yield* engine.taskTake(task.id))?.started).toBe(false);
+      }
     }),
 );
 

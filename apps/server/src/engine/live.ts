@@ -939,11 +939,13 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           const now = yield* Clock.currentTimeMillis;
           const brief = loginBrief(state, runId, now);
           if (brief === undefined || brief.take !== take) return;
+          const again = { commandId: brief.commandId, principal: brief.principal };
+          if (signedAt === undefined) return again;
           const at = Date.parse(signedAt[brief.loginId] ?? "");
           if (!(at > brief.refusedAt && at <= now)) return;
           const { refused } = yield* admit({ ...brief, briefLogin: brief.loginId });
           if (refused !== null) return;
-          return { commandId: brief.commandId, principal: brief.principal };
+          return again;
         }),
       taskTake: store.taskTake,
       unbegunTakes: store.unbegunTakes,

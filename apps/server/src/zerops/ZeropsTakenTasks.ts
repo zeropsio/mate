@@ -354,13 +354,20 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       });
       const ended = yield* ends;
       if (ended !== undefined) return ended;
-      // Never begun, and without its number nothing could begin it: it goes again with it.
-      if (held !== undefined && !(yield* release(task.id, held)))
-        return notNow("the older hold was not let go");
-
+      // Never begun, and without its number nothing could begin it: it goes again with it, only
+      // while the brief may still start by itself and for the person who took it.
       const main = resolvePrimaryConversation(
         desk.views.map((view) => ({ ...engineShellOf(view), view })),
       ).primary?.view;
+      if (held !== undefined) {
+        const brief = yield* engine.loginBrief(held.conversationId, held.runId, undefined);
+        if (
+          held.conversationId !== main?.conversationId ||
+          brief?.principal.subject !== zeropsSubjectOf(person)
+        )
+          return notNow("the older hold may not start by itself");
+      }
+      const letGo = held === undefined ? Effect.succeed(true) : release(task.id, held);
       const crewHold = (yield* crewsHold).get(task.id);
       if (crewHold !== undefined) {
         if (task.take !== undefined && crewHold.take !== task.take)
@@ -391,6 +398,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
           if (!(yield* engine.assignAgent(at, first)))
             return notNow("the conversation did not get its agent");
         }
+        if (!(yield* letGo)) return notNow("the older hold was not let go");
         // Whole: one a stop interrupts could leave a crew at work that no one lets go.
         const refused = yield* Effect.uninterruptible(crewTake(at, person));
         if (refused === null) return { heard: "crew" } as const;
@@ -413,6 +421,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       return yield* Effect.gen(function* () {
         if (main?.agent == null && !(yield* engine.assignAgent(conversationId, agent)))
           return notNow("the conversation did not get its agent");
+        if (!(yield* letGo)) return notNow("the older hold was not let go");
         const claimed = yield* claimTaskBrief(conversationId, body, brief, pictures);
         const receipt = yield* engine
           .deliver(
