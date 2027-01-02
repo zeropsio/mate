@@ -181,6 +181,38 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
   );
 }
 
+/**
+ * Where a page's rows would stand while there is none: what will stand there drawn in dashes, one
+ * line of words, and the press that brings the first, in one dashed row as tall as a real one. On a
+ * phone the words have the drawing's room.
+ */
+export function PageNone({
+  drawing,
+  children,
+  end,
+}: {
+  readonly drawing: ReactNode;
+  readonly children: ReactNode;
+  /** The press, or who may press it. */
+  readonly end?: ReactNode;
+}) {
+  return (
+    <Card variant="slot">
+      <PageRow
+        end={end}
+        title={
+          <span className="flex min-w-0 items-center gap-4">
+            <span className="flex flex-none items-center gap-2 max-sm:hidden">{drawing}</span>
+            <Text className="min-w-0" render={<span />} variant="description">
+              {children}
+            </Text>
+          </span>
+        }
+      />
+    </Card>
+  );
+}
+
 /** A row that leads to a page of its own, with what is in it where that is worth saying. */
 export function DoorRow({
   icon,

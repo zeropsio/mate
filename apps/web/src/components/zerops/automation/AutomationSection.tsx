@@ -8,11 +8,10 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { Suspense, useState, type ReactNode } from "react";
 
-import { PageRow, PageRows, RowOpens } from "~/components/settingsNext/pageRows";
+import { PageNone, PageRow, PageRows, RowOpens } from "~/components/settingsNext/pageRows";
 import { automationLocation } from "~/components/settingsNext/settingsNext.logic";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { Meter } from "~/components/ui/meter";
 import { Section } from "~/components/ui/section";
@@ -63,34 +62,25 @@ export function AutomationSection({
 /** Nothing of it is there: what it would be, and, for who may, the way to set it up. */
 function NothingSetUp({ groupId, admin }: { readonly groupId: string; readonly admin: boolean }) {
   return (
-    <Card variant="slot">
-      <PageRow
-        end={
-          admin ? (
-            <Button
-              render={<Link {...automationLocation(groupId)} />}
-              size="sm"
-              variant="secondary"
-            >
-              Set up
-            </Button>
-          ) : (
-            <Text variant="note">An Owner or Admin sets it up</Text>
-          )
-        }
-        title={
-          <span className="flex min-w-0 items-center gap-4">
-            <span className="flex flex-none items-center gap-2 max-sm:hidden">
-              <EmptySources leads />
-              <EmptyFaces />
-            </span>
-            <Text className="min-w-0" variant="description">
-              Mates that take GitHub issues, Slack requests and schedules by themselves
-            </Text>
-          </span>
-        }
-      />
-    </Card>
+    <PageNone
+      drawing={
+        <>
+          <EmptySources leads />
+          <EmptyFaces />
+        </>
+      }
+      end={
+        admin ? (
+          <Button render={<Link {...automationLocation(groupId)} />} size="sm" variant="secondary">
+            Set up
+          </Button>
+        ) : (
+          <Text variant="note">An Owner or Admin sets it up</Text>
+        )
+      }
+    >
+      Mates that take GitHub issues, Slack requests and schedules by themselves
+    </PageNone>
   );
 }
 

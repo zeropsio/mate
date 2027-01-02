@@ -22,14 +22,11 @@ import { lazy, Suspense, useCallback, useMemo, useState, type ReactElement } fro
 
 import { PlusIcon } from "lucide-react";
 
-import { DesignIcon } from "~/components/Icons";
+import { DESIGN_MARK } from "~/components/Icons";
+import { PageNone } from "~/components/settingsNext/pageRows";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
-import { EmptyState } from "~/components/ui/empty";
-import { LogoTile } from "~/components/ui/logo-tile";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Section, SectionHeader } from "~/components/ui/section";
+import { Section } from "~/components/ui/section";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useConnectedMate, useGroupMates } from "~/zerops/fixMates";
@@ -46,7 +43,6 @@ import { Atom } from "effect/reactivity";
 import { DesignDrawers } from "../designs/panel/DesignDrawers";
 import type { DesignAct } from "../designs/panel/DesignActs";
 import { DesignRow } from "../designs/panel/DesignRow";
-import { noDesignsShown } from "./projectPagePreferences";
 
 const UNSAID = Atom.make<ProjectDesignsRead | undefined>(undefined);
 /** The pictures' code comes once the page has a design to picture: the opening never loads it. */
@@ -209,44 +205,53 @@ export function ProjectDesigns(props: {
   );
 }
 
-/**
- * A project with no design yet: what goes here and the press that draws the first one, on a quiet
- * ground. Who draws nothing folds it to its heading, once for all their projects, and the press
- * stands at the heading's end then.
- */
+/** A project with no design yet: what goes here and the press that draws the first one. */
 function NoDesigns({ newDesign }: { readonly newDesign: ReactElement }) {
-  const [shown, setShown] = noDesignsShown.useValue();
   return (
-    <Collapsible
-      data-zerops-step="designs"
-      onOpenChange={setShown}
-      open={shown}
-      render={<section aria-label="Designs" className="group/section flex min-w-0 flex-col" />}
+    <Section data-zerops-step="designs" help={<DesignsHelp />} title="Designs">
+      <PageNone drawing={<EmptyDesigns />} end={newDesign}>
+        Draw a page with your Mate before it is built
+      </PageNone>
+    </Section>
+  );
+}
+
+/**
+ * The seats of three designs that are not there yet, in dashes, and the nib that draws them. Its
+ * units are half a pixel, and it is as wide as Automation's drawing (`EmptySources`, `EmptyFaces`),
+ * so the words after the two start on one line down the page.
+ */
+function EmptyDesigns() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-5.5 w-43 flex-none text-muted-foreground/60"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 344 44"
     >
-      <SectionHeader
-        action={shown ? undefined : newDesign}
-        folds
-        help={<DesignsHelp />}
-        title="Designs"
+      <path
+        className="text-border"
+        d="M43 22a21 21 0 1 1-42 0 21 21 0 0 1 42 0Z"
+        strokeDasharray="5 4"
+        strokeLinecap="butt"
       />
-      <CollapsiblePanel>
-        <Card className="mt-3" variant="well">
-          <EmptyState
-            action={newDesign}
-            level={3}
-            mark={
-              <LogoTile size="xl">
-                <DesignIcon />
-              </LogoTile>
-            }
-            size="list"
-            title="No designs yet"
-          >
-            Draw a page with your Mate before it is built.
-          </EmptyState>
-        </Card>
-      </CollapsiblePanel>
-    </Collapsible>
+      <path d={DESIGN_MARK} strokeWidth="1.6" transform="translate(7 6.7) scale(1.25)" />
+      <path d="M62 22h20M73 13l9 9-9 9" />
+      <path
+        d={[104, 189, 274]
+          .map(
+            (x) =>
+              `M${String(x + 7)} 1h55a7 7 0 0 1 7 7v28a7 7 0 0 1-7 7h-55a7 7 0 0 1-7-7V8a7 7 0 0 1 7-7Z`,
+          )
+          .join("")}
+        strokeDasharray="5 4"
+        strokeLinecap="butt"
+      />
+    </svg>
   );
 }
 

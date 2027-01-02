@@ -7,11 +7,9 @@
 import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { PageRow } from "~/components/settingsNext/pageRows";
+import { PageNone } from "~/components/settingsNext/pageRows";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Section } from "~/components/ui/section";
-import { Text } from "~/components/ui/text";
 
 import { AutomatedMatesCard } from "../project/ProjectMateRows";
 import { AutomationHelp } from "../project/projectHelp";
@@ -85,30 +83,23 @@ export function AutomationMatesView({
       title={AUTOMATION_WORDS.mates}
     >
       {count === 0 ? (
-        <Card variant="slot">
-          <PageRow
-            end={
-              addOffer.kind === "refused" ? undefined : (
-                <Button
-                  disabled={addOffer.kind === "unknown" || addOffer.kind === "unreadable"}
-                  onClick={onAdd}
-                  size="sm"
-                  variant={keySet ? "primary" : "secondary"}
-                >
-                  {AUTOMATION_WORDS.addMates}
-                </Button>
-              )
-            }
-            title={
-              <span className="flex min-w-0 items-center gap-4">
-                <EmptyFaces />
-                <Text render={<span />} variant="description">
-                  {waiting > 0 ? AUTOMATION_WORDS.tasksWait(waiting) : AUTOMATION_WORDS.noneYet}
-                </Text>
-              </span>
-            }
-          />
-        </Card>
+        <PageNone
+          drawing={<EmptyFaces />}
+          end={
+            addOffer.kind === "refused" ? undefined : (
+              <Button
+                disabled={addOffer.kind === "unknown" || addOffer.kind === "unreadable"}
+                onClick={onAdd}
+                size="sm"
+                variant={keySet ? "primary" : "secondary"}
+              >
+                {AUTOMATION_WORDS.addMates}
+              </Button>
+            )
+          }
+        >
+          {waiting > 0 ? AUTOMATION_WORDS.tasksWait(waiting) : AUTOMATION_WORDS.noneYet}
+        </PageNone>
       ) : (
         rows
       )}
