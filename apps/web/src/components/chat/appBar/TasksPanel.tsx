@@ -1,9 +1,10 @@
 /**
  * The Mate's work, as the panel its button in the head opens. The way its work goes on top
- * (`WorkWay`), with how many stand at each step, where main stands and the places it builds; then
+ * (`WorkWay`), with how many stand at each step, where main stands and the places it builds, and in
+ * its corner the way to the whole Board; then
  * its own work under way, its Drafts and its Pull requests, each lane only where it holds work, or
  * with none that the Mate is free and how it gets some; then the project's Backlog, folded to its
- * count until opened, with the way to the whole Board; and at its foot, always in sight, the
+ * count until opened; and at its foot, always in sight, the
  * project's release (`ReleaseTray`), folded to how it stands, opening whole over the list. What landed and what other Mates do is the Board's to
  * list. A row of the Mate's own that waits on a press the reader makes carries it (Accept, Merge); a
  * row itself opens its change's review in the same panel, with the way back (`useReleaseSteps`), or
@@ -20,7 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { RELEASE_HELD } from "@t3tools/client-runtime/zerops/appOffers";
 import { releasingWords } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, SquareKanbanIcon, XIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -174,6 +175,45 @@ export function TaskPress({
       </span>
       {answer}
     </>
+  );
+}
+
+/**
+ * A press over a top corner of the drawing's well, cut out of the well in the panel's own ground:
+ * 4 px around the press, its inner corner and both joins to the well's edges on the card radius.
+ * `className` puts it there.
+ */
+function WellCorner({
+  side,
+  className,
+  children,
+}: {
+  readonly side: "start" | "end";
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const start = side === "start";
+  const join = (at: string) => (
+    <svg
+      aria-hidden="true"
+      className={cn("absolute size-3 fill-card", at, !start && "-scale-x-100")}
+      viewBox="0 0 12 12"
+    >
+      <path d="M0 0H12Q0 0 0 12Z" />
+    </svg>
+  );
+  return (
+    <div
+      className={cn(
+        "absolute z-10 flex bg-card pb-1",
+        start ? "rounded-ee-card pe-1" : "rounded-es-card ps-1",
+        className,
+      )}
+    >
+      {join(start ? "start-full top-0" : "end-full top-0")}
+      {join(start ? "start-0 top-full" : "end-0 top-full")}
+      {children}
+    </div>
   );
 }
 
@@ -569,11 +609,6 @@ export function TasksList({
     onClose();
     content.onBoard();
   };
-  const openBoard = (
-    <Button onClick={toBoard} size="sm" variant="ghost-muted">
-      {MATE_BAR_WORDS.openBoard}
-    </Button>
-  );
   // A step opens its lane in the list, the Backlog unfolded; what merged is the Board's to list.
   const onStep = (step: WayStep) => {
     if (step === "merged") return toBoard();
@@ -592,25 +627,12 @@ export function TasksList({
   );
   return (
     <div className="relative flex min-h-0 flex-auto flex-col">
-      {/* A phone's sheet closes by its bar. Over the drawing's corner, where a sheet's close stands, cut out of the drawing's well in
-          the panel's own ground: a 36 px notch whose inner corner and both joins to the well's
-          edges run on the card radius (12 px). */}
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute end-3 top-3 z-10 size-12 fill-popover max-sm:hidden"
-        viewBox="0 0 48 48"
-      >
-        <path d="M0 0H48V48Q48 36 36 36H24Q12 36 12 24V12Q12 0 0 0Z" />
-      </svg>
-      <Button
-        aria-label="Close"
-        className="absolute end-3 top-3 z-10 max-sm:hidden"
-        onClick={onClose}
-        size="icon-md"
-        variant="ghost-muted"
-      >
-        <XIcon aria-hidden="true" />
-      </Button>
+      {/* A phone's sheet closes by its bar. */}
+      <WellCorner className="end-3 top-3 max-sm:hidden" side="end">
+        <Button aria-label="Close" onClick={onClose} size="icon-md" variant="ghost-muted">
+          <XIcon aria-hidden="true" />
+        </Button>
+      </WellCorner>
       {/* Past the window's height the list gives way first, down to the drawing; then the release. */}
       <div
         className={cn(
@@ -620,23 +642,38 @@ export function TasksList({
         data-review-body=""
       >
         {content.places((places) => (
-          <WorkWay
-            backlog={backlogCount}
-            drafts={drafts}
-            lead={{ face: face(20), name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
-            // Where HQ's release offer says no number (no Production of the app's own), main's ring
-            // counts what the project's merged list holds.
-            mainCount={own("merged").rows.length}
-            merged={merged}
-            onPlace={(place) => {
-              onClose();
-              content.onPlace(place);
-            }}
-            onStep={onStep}
-            places={places}
-            review={review}
-            shown={shown}
-          />
+          // The way to the Board is the drawing's: it goes with it as the list scrolls.
+          <div className="relative">
+            <WellCorner className="start-0 top-0" side="start">
+              {/* On a phone its sign alone, as in the bar: the drawing's first stops stand closer. */}
+              <Button
+                aria-label={MATE_BAR_WORDS.taskBoard}
+                onClick={toBoard}
+                size="seat"
+                variant="ghost-muted"
+              >
+                <SquareKanbanIcon aria-hidden="true" />
+                <span className="max-sm:hidden">{MATE_BAR_WORDS.taskBoard}</span>
+              </Button>
+            </WellCorner>
+            <WorkWay
+              backlog={backlogCount}
+              drafts={drafts}
+              lead={{ face: face(20), name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
+              // Where HQ's release offer says no number (no Production of the app's own), main's ring
+              // counts what the project's merged list holds.
+              mainCount={own("merged").rows.length}
+              merged={merged}
+              onPlace={(place) => {
+                onClose();
+                content.onPlace(place);
+              }}
+              onStep={onStep}
+              places={places}
+              review={review}
+              shown={shown}
+            />
+          </div>
         ))}
         {/* An open release would cut the lanes in half on a phone: there it stands in their place. */}
         <div className={cn("flex min-w-0 flex-col *:shrink-0", releaseOpen && "max-sm:hidden")}>
@@ -716,21 +753,10 @@ export function TasksList({
                 {backlog.rows.length === 0 ? (
                   // It grows from its centre as the fold opens, and goes back into it as it shuts.
                   <div className="origin-center pt-4 transition-[scale,opacity] duration-250 ease-out-strong motion-reduce:transition-none starting:scale-30 starting:opacity-0 in-data-ending-style:scale-30 in-data-ending-style:opacity-0">
-                    <BacklogEmpty
-                      mateName={mateName}
-                      newTask={
-                        <div className="grid justify-items-center gap-3">
-                          {content.newTask.press("backlog")}
-                          {openBoard}
-                        </div>
-                      }
-                    />
+                    <BacklogEmpty mateName={mateName} newTask={content.newTask.press("backlog")} />
                   </div>
                 ) : (
-                  <div className="grid min-w-0 justify-items-start gap-4 pt-1 *:first:w-full">
-                    {rowsOf(backlog)}
-                    <div className="-ms-0.5">{openBoard}</div>
-                  </div>
+                  <div className="min-w-0 pt-1">{rowsOf(backlog)}</div>
                 )}
               </CollapsiblePanel>
             </section>

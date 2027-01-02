@@ -970,7 +970,7 @@ export const MATE_BAR_WORDS = {
   workBack: "Work",
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
-  openBoard: "Open Task board",
+  openBoard: "Open Task Board",
   /** Beside Production at the panel's foot: a version runs there. */
   live: "Live",
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
