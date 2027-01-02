@@ -246,6 +246,14 @@ const PEOPLE_ACTS: Readonly<
     what: "connected a repository",
     line: [entry.repo, entry.subjectLabel].filter(Boolean).join(": "),
   }),
+  // One change sent to GitHub once as a pull request; `subjectLabel` is the GitHub repository.
+  change_sent: (entry) => ({
+    what:
+      entry.subjectLabel === null
+        ? "sent a change to GitHub"
+        : `sent a change to ${entry.subjectLabel} on GitHub`,
+    line: entry.repo ?? "",
+  }),
   repository_followed: (entry) => ({
     what: "followed a repository",
     line: [entry.repo, entry.subjectLabel].filter(Boolean).join(": "),

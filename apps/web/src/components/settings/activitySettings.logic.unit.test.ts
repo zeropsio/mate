@@ -275,6 +275,7 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     services_restarted: "restarted the services of Lark",
     repository_connected: "connected a repository",
     repository_followed: "followed a repository",
+    change_sent: "sent a change to Lark on GitHub",
     person_invited: "invited Ben",
     person_removed: "removed Ben",
     access_changed: "changed Ben's access",
