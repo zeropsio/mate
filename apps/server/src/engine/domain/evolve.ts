@@ -1035,7 +1035,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                   githubSend: {
                     repo: event.ask.repo,
                     change: event.ask.change,
-                    head: event.ask.head,
+                    askedAt: event.at,
                   },
                 }
               : {}),

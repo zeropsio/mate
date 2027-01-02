@@ -1318,8 +1318,8 @@ export const RequestAsk = forwardCompatibleUnion({
     }),
     /**
      * One change the agent asks the person to send to GitHub once, as one pull request
-     * (`zerops_mirror action=send`): the code repository and change, the commit it stands at there
-     * (`head`, the one HQ sends), the branch and the pull request's title and description as the
+     * (`zerops_mirror action=send`): the code repository and change, the commit it stood at there
+     * when asked (`head`; the card sends the change as it stands at the press), the branch and the pull request's title and description as the
      * agent proposes them, the GitHub repository it suggests and why. The person picks the GitHub
      * repository and presses; HQ pushes. Nothing stays connected, and no token reaches the agent.
      */

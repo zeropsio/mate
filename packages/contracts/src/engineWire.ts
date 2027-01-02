@@ -665,12 +665,14 @@ export const EngineAnswer = forwardCompatibleUnion({
     }),
     /**
      * A change asked to be sent to GitHub once (a `github-send` request): `sent`, with the address
-     * of the pull request HQ's send opened or kept; `declined`, not now. Never a token.
+     * of the pull request HQ's send opened or kept and the change's commit it sent; `declined`,
+     * not now. Never a token.
      */
     Schema.Struct({
       kind: Schema.Literal("github-send"),
       outcome: Schema.Literals(["sent", "declined"]),
       url: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(512))),
+      head: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
     }),
     /**
      * Work proposed for the Board (a `board` request): `put`, with HQ's id of the task the person's

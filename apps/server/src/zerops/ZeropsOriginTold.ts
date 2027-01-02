@@ -105,6 +105,7 @@ interface GithubSendTold {
   readonly repo: string;
   readonly head: string;
   readonly state: string;
+  readonly at: string;
   readonly url: string | null;
 }
 
@@ -116,6 +117,7 @@ const sendsOf = (state: Pick<HqMateState, "changes">): ReadonlyArray<GithubSendT
       repo: send.repo,
       head: send.head,
       state: send.state,
+      at: send.at,
       url: send.pullRequest?.url ?? null,
     })),
   );

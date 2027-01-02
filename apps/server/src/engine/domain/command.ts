@@ -283,13 +283,14 @@ export interface ProviderUsageReport {
  */
 /**
  * One send of a Mate's change to GitHub as HQ's state shows it: the change, its code repository,
- * the commit sent, how it stands, and the pull request's address once it is done.
+ * the commit sent, how it stands, when it started, and the pull request's address once it is done.
  */
 export interface GithubSendTold {
   readonly change: number;
   readonly repo: string;
   readonly head: string;
   readonly state: string;
+  readonly at: string;
   readonly url: string | null;
 }
 
@@ -556,9 +557,9 @@ export type Command =
     }
   /**
    * The Zerops side's: the sends to GitHub HQ's state of the Mate's own changes shows (`githubSends`
-   * on its change rows). An open send ask of a change and repository with a `done` send at its
-   * head is answered sent with the pull request's address; any other, and an ask answered already,
-   * is left as it is.
+   * on its change rows). An open send ask of a change and repository with a `done` send that
+   * started since it opened is answered sent with the pull request's address; any other, and an ask
+   * answered already, is left as it is.
    */
   | {
       readonly _tag: "GithubSendsTold";

@@ -126,11 +126,14 @@ const asked = (change: number, head = HEAD): Command =>
       reason: null,
     } satisfies RequestAsk,
   });
-const send = (change: number, state: string, head = HEAD): GithubSendTold => ({
+/** A send HQ shows, started after the ask opened, unless `before`. */
+const send = (change: number, state: string, head = HEAD, before = false): GithubSendTold => ({
   change,
   repo: "app",
   head,
   state,
+  // T0, the commands' clock, is 1970-01-12T13:46:40Z: the ask opens a few ticks after it.
+  at: before ? "1970-01-12T13:46:40.000Z" : "1970-01-12T13:46:41.000Z",
   // A failed send may still name the pull request an earlier send of it opened.
   url: state === "running" ? null : PULL,
 });
@@ -168,14 +171,15 @@ const ended = (steps: ReadonlyArray<Command>) => {
   };
 };
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | send.head === asked.head && → true &&
-it("ED-SENDTOLD: HQ's state showing a done send of the asked change and repository at the ask's head answers the ask sent with its pull request and wakes the agent once with that address and that nothing stays connected; told again it answers nothing, and a done send of another commit or another change leaves the ask open; breaks: the agent never hears where the pull request is while no tab is open, hears it twice, or takes an older version's pull request for this one", () => {
-  const sent = ended([asked(13), told(send(13, "done")), told(send(13, "done"))]);
+// witness: apps/server/src/engine/domain/decide.asks.ts | Date.parse(send.at) >= asked.askedAt && → true &&
+it("ED-SENDTOLD: HQ's state showing a done send of the asked change and repository that started once the ask was open answers it sent with its pull request, whatever commit it carried, and wakes the agent once with that address, the commit sent and that nothing stays connected; told again it answers nothing, and a done send that started before the ask, or of another change, leaves the ask open; breaks: the agent never hears where the pull request is while no tab is open, hears it twice, or takes an older send's pull request for this ask", () => {
+  const sent = ended([asked(13), told(send(13, "done", NEWER)), told(send(13, "done", NEWER))]);
   expect(sent).toMatchObject({ open: [], answered: [PULL], closed: [] });
   expect(sent.woken).toHaveLength(1);
   expect(sent.woken[0]?.text).toContain(PULL);
+  expect(sent.woken[0]?.text).toContain(NEWER);
   expect(sent.woken[0]?.text).toContain("nothing stays connected");
-  expect(ended([asked(13), told(send(13, "done", NEWER), send(14, "done"))])).toMatchObject({
+  expect(ended([asked(13), told(send(13, "done", HEAD, true), send(14, "done"))])).toMatchObject({
     open: [13],
     answered: [],
   });

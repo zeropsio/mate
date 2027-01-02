@@ -1534,6 +1534,9 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                           ? {
                               outcome: answer.outcome,
                               ...(answer.url === undefined ? {} : { url: answer.url }),
+                              ...(answer.kind !== "github-send" || answer.head === undefined
+                                ? {}
+                                : { head: answer.head }),
                             }
                           : answer.kind === "board"
                             ? {

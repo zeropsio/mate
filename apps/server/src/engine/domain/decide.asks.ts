@@ -50,10 +50,11 @@ type MirrorOutcome =
 
 /**
  * How a change asked to be sent to GitHub ended: `sent`, with the address of the pull request
- * HQ's send opened or kept; `declined`, not now.
+ * HQ's send opened or kept and the change's commit it sent (`null` where the answer named none);
+ * `declined`, not now.
  */
 type GithubSendOutcome =
-  | { readonly kind: "sent"; readonly url: string }
+  | { readonly kind: "sent"; readonly url: string; readonly head: string | null }
   | { readonly kind: "declined" };
 
 /**
@@ -497,16 +498,16 @@ const mirrorAnswerWords = (ask: Pick<MirrorAsk, "repo">, outcome: MirrorOutcome)
     : `The person declined connecting ${ask.repo} to GitHub.`;
 
 /**
- * The agent's line on a change it asked to send to GitHub: where its pull request is, and that the
- * send was once — nothing stays connected, so a later version goes there only by asking again —
- * or that the person declined.
+ * The agent's line on a change it asked to send to GitHub: which of its commits went and where its
+ * pull request is, and that the send was once — nothing stays connected, so a later version goes
+ * there only by asking again — or that the person declined.
  */
 const githubSendAnswerWords = (
-  ask: Pick<GithubSendAsk, "repo" | "change" | "head">,
+  ask: Pick<GithubSendAsk, "repo" | "change">,
   outcome: GithubSendOutcome,
 ): string =>
   outcome.kind === "sent"
-    ? `The person sent change #${String(ask.change)} of ${ask.repo} to GitHub at ${ask.head.slice(0, 12)}: its pull request is ${outcome.url}. It went out as one new commit of the change's files, never its history; nothing stays connected, so a later version of the change goes there only through another send (zerops_mirror action=send), which adds a commit on top.`
+    ? `The person sent change #${String(ask.change)} of ${ask.repo} to GitHub${outcome.head === null ? "" : ` as it stood at ${outcome.head}`}: its pull request is ${outcome.url}. It went out as one new commit of the change's files, never its history; nothing stays connected, so a later version of the change goes there only through another send (zerops_mirror action=send), which adds a commit on top.`
     : `The person declined sending change #${String(ask.change)} of ${ask.repo} to GitHub.`;
 
 /** The longest remote address the agent's line carries (as `EngineAnswer`'s). */
@@ -541,14 +542,24 @@ const pullRequestAddress = (url: unknown): string | null => {
     : null;
 };
 
-/** A send ask's answer (`{ outcome: "sent", url }` or `{ outcome: "declined" }`); anything more is none. */
+/** A full commit id, as HQ names the commit a send carried. */
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
+/**
+ * A send ask's answer (`{ outcome: "sent", url, head? }` or `{ outcome: "declined" }`); anything
+ * more is none.
+ */
 const githubSendOutcome = (answer: unknown): GithubSendOutcome | null => {
   if (cardOutcome(answer, ["declined"]) === "declined") return { kind: "declined" };
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return null;
-  const { outcome, url, ...rest } = answer as Record<string, unknown>;
+  const { outcome, url, head, ...rest } = answer as Record<string, unknown>;
   const address = pullRequestAddress(url);
-  return outcome === "sent" && address !== null && Object.keys(rest).length === 0
-    ? { kind: "sent", url: address }
+  const commit = typeof head === "string" && COMMIT.test(head) ? head : null;
+  return outcome === "sent" &&
+    address !== null &&
+    (head === undefined || commit !== null) &&
+    Object.keys(rest).length === 0
+    ? { kind: "sent", url: address, head: commit }
     : null;
 };
 
@@ -1013,15 +1024,15 @@ export const answerMirror = (
 const sentToGithub = (
   b: StepBuilder,
   request: OpenRequest & { readonly githubSend: NonNullable<OpenRequest["githubSend"]> },
-  url: string,
+  sent: { readonly url: string; readonly head: string | null },
 ): void => {
   answerOnCard(b, request, {
     declined: false,
-    summary: `Sent to GitHub: ${url}`,
-    url,
+    summary: `Sent to GitHub: ${sent.url}`,
+    url: sent.url,
     tell: {
       wake: GITHUB_SEND_ANSWER_WAKE,
-      text: githubSendAnswerWords(request.githubSend, { kind: "sent", url }),
+      text: githubSendAnswerWords(request.githubSend, { kind: "sent", ...sent }),
     },
   });
 };
@@ -1044,8 +1055,7 @@ export const answerGithubSend = (
       "A change asked to be sent to GitHub is answered sent, with its pull request's address, or declined, never with a token.",
     );
   }
-  if (outcome.kind === "sent")
-    return sentToGithub(b, { ...request, githubSend: asked }, outcome.url);
+  if (outcome.kind === "sent") return sentToGithub(b, { ...request, githubSend: asked }, outcome);
   answerOnCard(b, request, {
     declined: true,
     summary: "Declined",
@@ -1055,10 +1065,11 @@ export const answerGithubSend = (
 
 /**
  * HQ's state of the Mate's changes answers the open send asks it settles, as the person's client
- * would: a `done` send of the ask's change and repository at the ask's head, with its pull
- * request. A running or failed send, one of another commit and an ask answered already are left as
- * they are: the open card says why from HQ's detail and is pressed again. Told again, it answers
- * nothing twice.
+ * would: a `done` send of the ask's change and repository that started once the ask was open,
+ * whatever commit it carried (the card sends the change as it stands at the press), the newest
+ * first, with its pull request. A running or failed send, one that started before the ask, and an
+ * ask answered already are left as they are: the open card says why from HQ's detail and is
+ * pressed again. Told again, it answers nothing twice.
  */
 export const githubSendsTold = (
   b: StepBuilder,
@@ -1067,16 +1078,19 @@ export const githubSendsTold = (
   for (const request of Object.values(b.state.requests)) {
     const asked = request.githubSend;
     if (asked === undefined) continue;
-    const done = told.sends.find(
-      (send) =>
-        send.state === "done" &&
-        send.change === asked.change &&
-        send.repo === asked.repo &&
-        send.head === asked.head &&
-        pullRequestAddress(send.url) !== null,
-    );
+    const done = told.sends
+      .filter(
+        (send) =>
+          send.state === "done" &&
+          send.change === asked.change &&
+          send.repo === asked.repo &&
+          Date.parse(send.at) >= asked.askedAt &&
+          pullRequestAddress(send.url) !== null,
+      )
+      .toSorted((left, right) => Date.parse(right.at) - Date.parse(left.at))[0];
     const url = done === undefined ? null : pullRequestAddress(done.url);
-    if (url !== null) sentToGithub(b, { ...request, githubSend: asked }, url);
+    if (done !== undefined && url !== null)
+      sentToGithub(b, { ...request, githubSend: asked }, { url, head: done.head });
   }
 };
 

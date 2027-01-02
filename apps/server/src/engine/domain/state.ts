@@ -442,8 +442,11 @@ export interface OpenRequest {
   readonly origin?: Pick<OriginAsk, "url" | "repo">;
   /** A repository asked to be connected to GitHub: its name, to word the agent's line. */
   readonly mirror?: Pick<MirrorAsk, "repo">;
-  /** A change asked to be sent to GitHub once: its repository, number and head, to settle and word it. */
-  readonly githubSend?: Pick<GithubSendAsk, "repo" | "change" | "head">;
+  /**
+   * A change asked to be sent to GitHub once: its repository and number, to settle and word it,
+   * and when its card opened: only a send that started since answers it.
+   */
+  readonly githubSend?: Pick<GithubSendAsk, "repo" | "change"> & { readonly askedAt: number };
   /**
    * Where zcp offered to start: the question id, the versions it will take as an answer, and the
    * repository and branch it asks about (branch absent from a zcp that names none).
