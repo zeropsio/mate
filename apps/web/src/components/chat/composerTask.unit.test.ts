@@ -120,15 +120,20 @@ it("CS47: A task put as written goes from its conversation, or from none when th
 // witness: apps/web/src/zerops/composerTask.ts | current?.title === sent.title && → current !== null &&
 it("CS-PUTREVISIONS: A title, words or pictures changed while HQ answers a put stay in the composer", () => {
   const picture = { id: "1" };
-  const sent = { title: "Total", prompt: "Show the total\n[Picture 1]", images: [picture] };
+  const sent = {
+    ...{ title: "Total", prompt: "Show the total\n[Picture 1]", images: [picture] },
+    choice: ANY_MATE_NORMAL,
+  };
   expect([
     draftStands(sent, { ...sent }),
     draftStands(sent, { ...sent, title: "Shipping" }),
     draftStands(sent, { ...sent, prompt: "Show shipping" }),
     draftStands(sent, { ...sent, images: [{ id: "2" }] }),
     draftStands(sent, { ...sent, images: [] }),
+    draftStands(sent, { ...sent, choice: { forMate: "other", urgent: false } }),
+    draftStands(sent, { ...sent, choice: { forMate: null, urgent: true } }),
     draftStands(sent, null),
-  ]).toEqual([true, false, false, false, false, false]);
+  ]).toEqual([true, false, false, false, false, false, false, false]);
 });
 
 // witness: apps/web/src/zerops/composerTask.ts |       ...(input.take === undefined ? {} : { take: input.take }), →

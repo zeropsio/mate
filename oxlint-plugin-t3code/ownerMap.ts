@@ -835,6 +835,36 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The Board's New task, half written: a draft of the composer's store, by its Board.
+    concept: "a New task half written",
+    owner: [`${WEB}/zerops/newTaskDraft.ts`],
+    answer: [
+      "newTaskDraftId",
+      "useNewTaskDraft",
+      "writeNewTaskTitle",
+      "SentNewTask",
+      "sendNewTask",
+      "newTaskMadeBefore",
+      "settleNewTask",
+      "dropNewTask",
+    ],
+    derive: [],
+  },
+  {
+    // A draft's pictures come back with its words after a reload, the composer's and a New task's.
+    concept: "a draft's pictures, saved for a reload",
+    owner: [`${WEB}/components/chat/usePersistedDraftImages.ts`],
+    answer: ["usePersistedDraftImages", "readComposerFileDataUrl"],
+    derive: [],
+  },
+  {
+    // The store that holds the drafts alone keeps, reads and sweeps them.
+    concept: "the pasted file of a draft's cropped picture",
+    owner: [`${WEB}/lib/composerOriginals.ts`],
+    answer: ["keepOriginals", "readOriginal", "sweepOriginals"],
+    derive: [],
+  },
+  {
     // The conversation a run card's row of a turn's screens, and its design names, belong to.
     concept: "the conversation a turn's designs are shown in",
     owner: [`${WEB}/components/zerops/designs/app/turnThread.ts`],

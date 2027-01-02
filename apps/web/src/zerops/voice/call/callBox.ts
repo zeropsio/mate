@@ -5,7 +5,11 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type EnvironmentId, MessageId, type ThreadId } from "@t3tools/contracts";
 
-import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  type ComposerThreadTarget,
+  saveComposerDrafts,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { sendOutcomeOf } from "~/hooks/useComposerSendRequests";
 import { newCommandId } from "~/lib/utils";
 import { type QueuedComposerMessage, useQueuedMessageStore } from "~/queuedMessageStore";
@@ -74,6 +78,11 @@ export function callBoxOf(
     ...own,
     read: () => drafts().getComposerDraft(target)?.prompt ?? "",
     write: (text) => drafts().setPrompt(target, text),
+    keep: (text) => {
+      const held = (drafts().getComposerDraft(target)?.prompt ?? "").trimEnd();
+      drafts().setPrompt(target, held === "" ? text : `${held}\n\n${text}`);
+      saveComposerDrafts();
+    },
     bare: () => {
       const draft = drafts().getComposerDraft(target);
       return (

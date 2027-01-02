@@ -19,6 +19,7 @@ import { cn } from "~/lib/utils";
 import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "../../ComposerPromptEditor";
 import { composerPaste } from "../../chat/composerPaste";
 import { type ComposerPictures, useComposerPictures } from "../../chat/useComposerPictures";
+import { usePersistedDraftImages } from "../../chat/usePersistedDraftImages";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
@@ -56,6 +57,7 @@ export function useBriefPictures(input: {
   readonly onError: (words: string) => void;
 }): BriefPictures {
   const { images } = useComposerThreadDraft(input.draft);
+  usePersistedDraftImages(input.draft, images);
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const promptRef = useRef(input.brief);
   const [cursor, setCursor] = useState(input.brief.length);

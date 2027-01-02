@@ -24,7 +24,6 @@ import {
   compactCommandOffered,
 } from "@t3tools/client-runtime/zerops/composer/commandOffers";
 import type { ComposerWaits } from "@t3tools/client-runtime/zerops/composer/facts";
-import { readOncePerFile } from "@t3tools/client-runtime/zerops/composer/fileReads";
 import { sendAway, sendHeld } from "@t3tools/client-runtime/zerops/composer/footerActions";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import {
@@ -107,7 +106,6 @@ import {
   composerSendableWords,
   getAntigravitySendBlockReason,
   getProviderCatalogSendBlockReason,
-  readFileAsDataUrl,
   resolveComposerProviderSelection,
   threadShellHasStarted,
 } from "../ChatView.logic";
@@ -129,7 +127,7 @@ import {
 import {
   composerTargetKey,
   type ComposerImageAttachment,
-  persistableImageAttachments,
+  type ComposerTaskDraft,
   composerDraftWords,
   readComposerDraftWords,
   useComposerDraftStore,
@@ -140,6 +138,7 @@ import {
 } from "../../composerDraftStore";
 import type { DraftId } from "../../composerDraftId";
 import { useWordsBackReading } from "../../composerWordsBack";
+import { usePersistedDraftImages } from "./usePersistedDraftImages";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
@@ -243,15 +242,13 @@ import {
 } from "./ContextWindowMeter";
 import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
-  ANY_MATE_NORMAL,
   cardAfterPut,
   CHECKING_ACCESS,
   composerStanding,
   draftStands,
+  NO_TASK,
   putAtItem,
   taskModeExit,
-  type ComposerMode,
-  type ComposerTaskChoice,
 } from "~/zerops/composerTask";
 import {
   type ComposerBoardTask,
@@ -346,9 +343,6 @@ const extendReplacementRangeForTrailingSpace = (
 
 const NO_PICTURES: ReadonlyArray<ComposerPictureView> = [];
 const NO_FILES: ReadonlyArray<ComposerFileView> = [];
-
-/** A draft's image as its save for a reload reads it: each file once. */
-export const readComposerFileDataUrl = readOncePerFile(readFileAsDataUrl);
 
 // --------------------------------------------------------------------------
 // Handle exposed to ChatView
@@ -793,14 +787,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const removeComposerDraftReviewComment = useComposerDraftStore(
     (store) => store.removeReviewComment,
   );
-  const clearComposerDraftPersistedAttachments = useComposerDraftStore(
-    (store) => store.clearPersistedAttachments,
-  );
   const clearComposerDraftPromptAndImages = useComposerDraftStore(
     (store) => store.clearComposerPromptAndImages,
-  );
-  const syncComposerDraftPersistedAttachments = useComposerDraftStore(
-    (store) => store.syncPersistedAttachments,
   );
   const { getComposerDraft, getComposerAim, clearComposerAim } = useComposerDraftStore.getState();
 
@@ -1161,15 +1149,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const isMobileViewport = useMediaQuery("max-sm");
   // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
-  // stay in the one editor, so they carry between modes.
-  const [chosenMode, setComposerMode] = useState<ComposerMode>("chat");
-  const [taskTitle, setTaskTitleState] = useState("");
-  // The title as it stands now, for a put answered after it was changed.
-  const taskTitleRef = useRef("");
-  const setTaskTitle = useCallback((title: string) => {
-    taskTitleRef.current = title;
-    setTaskTitleState(title);
-  }, []);
+  // stay in the one editor, so they carry between modes; the task they are to become stands with
+  // them in the draft, so a reload and another conversation leave it whole.
+  const {
+    mode: chosenMode,
+    title: taskTitle,
+    choice: taskChoice,
+    card: taskCard,
+    made: madeBefore,
+  } = composerDraft.task ?? NO_TASK;
+  const changeTask = useCallback(
+    (change: (now: ComposerTaskDraft) => ComposerTaskDraft) =>
+      useComposerDraftStore
+        .getState()
+        .setComposerTask(composerDraftTarget, (now) =>
+          change(now ?? { ...NO_TASK, card: randomUUID() }),
+        ),
+    [composerDraftTarget],
+  );
   const isComposerCollapsedMobile = composerFolded({
     phone: isMobileViewport,
     heldOpen: forceExpandedOnMobile,
@@ -1382,21 +1379,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   // A held task keeps its title and its press where they stand, the press waiting.
   const drawnMode = taskHeld ? chosenMode : composerMode;
-  const [taskChoice, setTaskChoice] = useState<ComposerTaskChoice>(ANY_MATE_NORMAL);
-  const [taskRefusal, setTaskRefusal] = useState<string | null>(null);
-  // The card a manual put is recorded and sent under: one per task, so a second press or a Try
-  // again after a lost answer is the same put and HQ makes one task.
-  const [taskCard, setTaskCard] = useState(() => randomUUID());
-  // The task that card made before the last press, with the words that press held: they stay, and
-  // once changed they are another task, under a new card.
-  const [madeBefore, setMadeBefore] = useState<{
-    readonly appId: string;
-    readonly taskId: string;
-    readonly title: string;
-    readonly prompt: string;
+  const taskKey = composerTargetKey(composerDraftTarget);
+  const shownTaskKey = useRef(taskKey);
+  useLayoutEffect(() => {
+    shownTaskKey.current = taskKey;
+  }, [taskKey]);
+  // Said only over the draft whose press it stopped.
+  const [refusedTask, setRefusedTask] = useState<{
+    readonly key: string;
+    readonly words: string;
   } | null>(null);
+  const taskRefusal = refusedTask?.key === taskKey ? refusedTask.words : null;
+  const setTaskRefusal = useCallback(
+    (words: string | null) => setRefusedTask(words === null ? null : { key: taskKey, words }),
+    [taskKey],
+  );
+  // The task the draft's card made before the last press, with the words that press held: they
+  // stay, and once changed they are another task, under a new card.
   const madeWordsStand = useDraftStillReads(composerDraftTarget, madeBefore?.prompt);
-  const alreadyMade = madeWordsStand && madeBefore?.title === taskTitle ? madeBefore : null;
+  const alreadyMade =
+    madeBefore !== undefined && madeWordsStand && madeBefore.title === taskTitle
+      ? madeBefore
+      : null;
   const openReview = useOpenReview();
   const taskWrites = useManualTaskPut(boardTask?.appId ?? null, taskCard);
   const taskPut = taskWrites.put;
@@ -1410,14 +1414,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         : null);
   const leaveTaskMode = useCallback(
     (reason: "chat" | "auto" | "put") => {
-      const next = taskModeExit(taskTitle, reason);
-      setComposerMode(next.mode);
-      setTaskChoice(next.choice);
-      setTaskTitle(next.title);
+      changeTask(({ card, title }) => ({ card, ...taskModeExit(title, reason) }));
       setTaskRefusal(null);
-      setMadeBefore(null);
     },
-    [setTaskTitle, taskTitle],
+    [changeTask, setTaskRefusal],
   );
   // A manual task's put: its title and the text as the brief, with the text's pictures, from this
   // conversation, and no Mate turn. Put, the composer is empty and back in Chat; its trace card
@@ -1447,27 +1447,34 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     setTaskRefusal(null);
-    setMadeBefore(null);
+    changeTask(({ mode, title, choice, card }) => ({ mode, title, choice, card }));
     const made = await taskWrites.send(
       put.request,
       images.map((image) => image.file),
     );
-    setTaskCard((card) => cardAfterPut(card, made, randomUUID));
-    if (made === null) return;
-    if (!made.made) {
-      setMadeBefore({
-        appId: boardTask.appId,
-        taskId: made.taskId,
-        title: taskTitle,
-        prompt: draft,
-      });
-      return;
-    }
+    // The answer is this draft's alone, wherever the person is by now; a task begun since stays.
     const current = getComposerDraft(composerDraftTarget);
+    if (made === null || current?.task?.card !== taskCard) return;
+    changeTask((task) => ({
+      ...task,
+      card: cardAfterPut(task.card, made, randomUUID),
+      ...(made.made
+        ? {}
+        : {
+            made: {
+              appId: boardTask.appId,
+              taskId: made.taskId,
+              title: taskTitle,
+              prompt: draft,
+            },
+          }),
+    }));
+    if (!made.made) return;
+    const { title, choice } = current.task;
     if (
       !draftStands(
-        { title: taskTitle, prompt: draft, images },
-        current && { title: taskTitleRef.current, prompt: current.prompt, images: current.images },
+        { title: taskTitle, prompt: draft, images, choice: taskChoice },
+        { title, prompt: current.prompt, images: current.images, choice },
       )
     ) {
       setTaskRefusal(
@@ -1476,14 +1483,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     clearComposerDraftPromptAndImages(composerDraftTarget);
+    leaveTaskMode("put");
+    if (shownTaskKey.current !== taskKey) return;
     promptRef.current = "";
     setComposerCursor(0);
     resetComposerTrigger(null);
-    leaveTaskMode("put");
   }, [
     activeThreadId,
     alreadyMade,
     boardTask,
+    changeTask,
     clearComposerDraftPromptAndImages,
     composerDraftTarget,
     composerFiles.length,
@@ -1496,7 +1505,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     promptHistoryMessages,
     promptRef,
     resetComposerTrigger,
+    setTaskRefusal,
+    taskCard,
     taskChoice,
+    taskKey,
     taskPut.kind,
     taskTitle,
     taskWrites,
@@ -1969,30 +1981,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // ------------------------------------------------------------------
   // Image persist effect
   // ------------------------------------------------------------------
-  useEffect(() => {
-    if (composerImages.length === 0) {
-      clearComposerDraftPersistedAttachments(composerDraftTarget);
-      return;
-    }
-    let cancelled = false;
-    // In the draft's order, and only files not read before are read.
-    void persistableImageAttachments(
-      composerImages,
-      getComposerDraft(composerDraftTarget)?.persistedAttachments ?? [],
-      readComposerFileDataUrl,
-    ).then((attachments) => {
-      if (!cancelled) syncComposerDraftPersistedAttachments(composerDraftTarget, attachments);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    composerDraftTarget,
-    clearComposerDraftPersistedAttachments,
-    composerImages,
-    getComposerDraft,
-    syncComposerDraftPersistedAttachments,
-  ]);
+  usePersistedDraftImages(composerDraftTarget, composerImages);
 
   // ------------------------------------------------------------------
   // Callbacks: prompt change
@@ -2967,10 +2956,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // The composer persists across threads. A recall from thread A must not
   // be treated as active in thread B, where the text-match fallback could
   // otherwise turn B's own draft into a browsing position.
-  const promptHistoryTargetKey = composerTargetKey(composerDraftTarget);
   useEffect(() => {
     promptHistoryPositionRef.current = null;
-  }, [promptHistoryTargetKey]);
+  }, [taskKey]);
 
   const replacePromptFromHistory = useCallback(
     (nextPrompt: string) => {
@@ -4038,7 +4026,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onChange={(event) => {
                         setTaskRefusal(null);
                         // A title is one line: a pasted line break is a space.
-                        setTaskTitle(event.target.value.replace(/\s*[\r\n]+\s*/g, " "));
+                        const title = event.target.value.replace(/\s*[\r\n]+\s*/g, " ");
+                        changeTask((task) => ({ ...task, title }));
                       }}
                       onKeyDown={(event) => {
                         // Enter in the title goes on to the text.
@@ -4339,11 +4328,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           disabled={taskPut.kind === "working"}
                           mateName={boardTask.mateName}
                           mode={composerMode}
-                          onChoice={setTaskChoice}
+                          onChoice={(choice) => changeTask((task) => ({ ...task, choice }))}
                           onMode={(mode) => {
                             setTaskRefusal(null);
                             if (mode === "chat") leaveTaskMode("chat");
-                            else setComposerMode(mode);
+                            else changeTask((task) => ({ ...task, mode }));
                           }}
                           takers={boardTask.takers}
                         />

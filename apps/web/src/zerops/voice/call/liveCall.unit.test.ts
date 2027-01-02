@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vite-plus/test";
 
 import type { VoiceCallTrace } from "@t3tools/contracts";
+
+import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 
 import { handClock } from "./callClock.testing";
 import type { CallEvent, CallHands } from "./callEngine";
@@ -193,6 +195,7 @@ async function calls(on: boolean) {
   const traces: VoiceCallTrace[] = [];
   const opened: boolean[] = [];
   const held: boolean[] = [];
+  const kept: string[] = [];
   const engine = liveCall(
     {
       open: async (_offer, _conversation, _takesOver, sees, holdsRules) => {
@@ -207,7 +210,7 @@ async function calls(on: boolean) {
     clock,
   )(
     (event) => events.push(event),
-    { running: () => null, asked: () => null } as CallHands,
+    { running: () => null, asked: () => null, keep: (words) => void kept.push(words) } as CallHands,
     true,
     () => null,
   );
@@ -220,6 +223,7 @@ async function calls(on: boolean) {
     traces,
     opened,
     held,
+    kept,
     sights: () => events.flatMap((event) => (event.kind === "sight" ? [event.now] : [])),
     /** The line falls and a new one begins. */
     fallsOver: async () => {
@@ -511,6 +515,54 @@ describe("a call over OpenAI's line", () => {
     expect(peers[1]!.sound[0]!.track).toBe(microphones[1]);
     expect(sender.given).toEqual([windows[0]]);
     await Promise.all([call.engine.end("pressed"), pass(20_000)]);
+  });
+
+  /** A call over which they say two remarks on a shared window. */
+  const remarked = async () => {
+    openAccountLifetime("person");
+    onTestFinished(() => void closeAccountLifetime());
+    const call = await calls(true);
+    call.engine.share(true);
+    await settle();
+    const says = (start_ms: number, delta: string) =>
+      peers.at(-1)!.says({
+        ...{ type: "session.input_transcript.delta", delta },
+        ...{ start_ms, end_ms: start_ms + 500 },
+      });
+    says(0, " zmenši fotku");
+    return { ...call, says };
+  };
+  const closes = () =>
+    window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | hands.keep(remarks.join("\n")); →
+  it("VCH-REMARKSKEPT: Remarks no order took are left to the message box once, as the call ends, over a line that fell between too; breaks: what was said over a window is gone with the call", async () => {
+    const ended = await remarked();
+    await ended.fallsOver();
+    expect(ended.kept).toEqual([]);
+    ended.says(0, " a patičku");
+    await Promise.all([ended.engine.end("pressed"), pass(20_000)]);
+    closes();
+    expect(ended.kept).toEqual([expect.stringMatching(/^zmenši fotku\s+a patičku$/u)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | if (persisted) return; → return;
+  it("VCH-REMARKSCLOSED: Remarks are left to the message box as the page closes, nothing awaited; breaks: a phone that closes the page mid-call takes them with it", async () => {
+    const closed = await remarked();
+    closes();
+    expect(closed.kept).toEqual(["zmenši fotku"]);
+    await Promise.all([closed.engine.end("pressed"), pass(20_000)]);
+    expect(closed.kept).toHaveLength(1);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/liveCall.ts | || !sameAccount()) return; → ) return;
+  it("VCH-REMARKSOWN: Remarks of a call that ends after its person signed out go to nobody's box; breaks: the next person in this browser finds them in theirs", async () => {
+    const call = await remarked();
+    const ends = call.engine.end("pressed");
+    await closeAccountLifetime();
+    openAccountLifetime("another");
+    await Promise.all([ends, pass(20_000)]);
+    expect(call.kept).toEqual([]);
   });
 
   // witness: apps/web/src/zerops/voice/call/liveCall.ts | holdsRules = true; →

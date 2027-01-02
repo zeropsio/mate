@@ -1,6 +1,6 @@
 /**
- * **New task**, the press at the Board's Backlog, where the task it puts lands: a dialog that is a composer for the task — its title on a
- * line of its own and its brief in the composer's editor (`BoardTaskFields`) — and *Put on board*,
+ * **New task**, the press at the Board's Backlog, where the task it puts lands: a dialog that is a
+ * composer for the task — its title on a line of its own and its brief in the composer's editor (`BoardTaskFields`) — and *Put on board*,
  * which puts the task on the Board itself (source `board`, no conversation behind it). Offered to
  * whoever HQ says may put on that Board (`BoardOffers.put`). It is the composer's task as written put
  * from no conversation: the same check and write (`useManualTaskPut`), for any Mate, not urgent.
@@ -8,14 +8,13 @@
  * A crew's *Give it a task* opens the same dialog written for the crew (`NewTaskFor`): its task is
  * the crew's Mate's alone, its press says it goes to the crew, and its put takes it for the crew.
  *
- * The draft lives over the places its press stands at, its press offered or not (`useNewBoardTask`):
- * the Backlog filling or emptying, or the Mate's panel closing, leaves it. Each
- * draft has the card its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after a lost
- * answer is the same put and HQ makes one task; where HQ says the card made its task before, the
- * draft stays under a new card, beside the way to that task. Its pictures wait in the composer's
- * draft store under its own id (`useBriefPictures`), kept first at the put, each named in the brief where
- * it stands. Esc or a press beside the dialog closes it and keeps the draft, pictures too, for the
- * next New task; Cancel drops it. The dialog stays open while HQ is
+ * The draft is the composer's store's (`newTaskDraft.ts`), one for each application's Board and each
+ * crew. It stays while the Backlog fills or empties, over a page left and over a reload. Each draft
+ * has the card its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try
+ * again after a lost answer is the same put and HQ makes one task; where HQ says the card made its task before, the
+ * draft stays under a new card, beside the way to that task. Its pictures (`useBriefPictures`) are
+ * kept first at the put, each named in the brief where it stands. Esc or a press beside the dialog
+ * closes it and keeps the draft, pictures too, for the next New task; Cancel drops it. The dialog stays open while HQ is
  * asked and until the Board read after HQ's answer holds the task (`appTaskPut` done): then it
  * closes, and the task stands in Backlog from HQ's own answer, never drawn ahead of it. HQ's refusal
  * is said in place, the draft kept to send again; where the answer was lost, the draft is kept as
@@ -26,12 +25,11 @@ import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePr
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
-import { DraftId } from "~/composerDraftId";
+import type { DraftId } from "~/composerDraftId";
 import { picturesBlockReason } from "~/lib/composerPictures";
-import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
 import {
   ANY_MATE_NORMAL,
@@ -39,12 +37,18 @@ import {
   manualTaskPut,
   type ComposerTaskChoice,
 } from "~/zerops/composerTask";
-import { useBoardOffers } from "~/zerops/useBoardTasks";
 import {
-  type ManualPutAnswer,
-  type ManualTaskDraft,
-  useManualTaskPut,
-} from "~/zerops/useComposerTask";
+  dropNewTask,
+  newTaskDraftId,
+  newTaskMadeBefore,
+  sendNewTask,
+  settleNewTask,
+  useNewTaskDraft,
+  writeNewTaskTitle,
+  type SentNewTask,
+} from "~/zerops/newTaskDraft";
+import { useBoardOffers } from "~/zerops/useBoardTasks";
+import { type ManualTaskDraft, useManualTaskPut } from "~/zerops/useComposerTask";
 import { useOpenReview } from "~/zerops/review";
 
 import { Button, InlineButton, type ButtonSize, type ButtonVariant } from "../../ui/button";
@@ -56,32 +60,6 @@ import { ComposerAttachFilesButton } from "../../chat/ComposerAttachFilesButton"
 import { PUT_ON_BOARD } from "../board/BoardAskCard";
 import { alreadyWords } from "../board/boardAsk.logic";
 import { BoardTaskFields, useBriefPictures } from "../board/BoardTaskFields";
-
-interface Draft {
-  /** Its pictures wait under it. */
-  readonly id: string;
-  /** The card its put is recorded and sent under, until that card has made a task. */
-  readonly card: string;
-  readonly title: string;
-  readonly brief: string;
-  /** What HQ answered its last press. */
-  readonly answer: ManualPutAnswer | null;
-}
-
-const freshDraft = (): Draft => ({
-  id: randomUUID(),
-  card: randomUUID(),
-  title: "",
-  brief: "",
-  answer: null,
-});
-
-/** Where a draft's pictures wait in the composer's draft store: under the draft's own id. */
-const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
-
-/** A draft's pictures let go. */
-const dropPictures = (id: string) =>
-  useComposerDraftStore.getState().clearComposerContent(draftPictures(id));
 
 /** A New task's press where it is written for a crew: it goes on the Board and to the crew. */
 const giveTo = (crewName: string) => `Give to ${crewName}`;
@@ -117,27 +95,6 @@ export function NewTaskPress({
   );
 }
 
-/** A draft and the way to change it, held where its dialog may come and go under it. */
-export interface NewTaskDraft {
-  readonly draft: Draft;
-  readonly setDraft: (next: (now: Draft) => Draft) => void;
-}
-
-/** A draft held while its holder is drawn, let go with its pictures: one draft per `appId`. */
-function useNewTaskDraft(appId: string | null): NewTaskDraft {
-  const [held, setHeld] = useState(() => ({ appId, draft: freshDraft() }));
-  // No draft follows the person to another application; one being read again is the same one.
-  if (appId !== null && held.appId !== appId) setHeld({ appId, draft: freshDraft() });
-  const { draft } = held;
-  // A draft's pictures go with it — put, dropped, or its holder left: none waits in the store.
-  useEffect(() => () => dropPictures(draft.id), [draft.id]);
-  const setDraft = useCallback(
-    (next: (now: Draft) => Draft) => setHeld((now) => ({ ...now, draft: next(now.draft) })),
-    [],
-  );
-  return { draft, setDraft };
-}
-
 /** The Board's New task: its press at each of its places, and its dialog, drawn once. */
 export interface NewBoardTask {
   readonly press: (at: NewTaskAt) => ReactNode;
@@ -146,13 +103,12 @@ export interface NewBoardTask {
 
 /**
  * The Board's New task for application `appId`, held over every place its press stands at: the
- * press moves as the Backlog fills and empties, while its one dialog and its draft stay. `dialog`
- * is drawn where nothing of the Backlog takes it away. Its press stands once HQ says they may put;
+ * press moves as the Backlog fills and empties, while its one dialog stays. `dialog` is drawn where
+ * nothing of the Backlog takes it away. Its press stands once HQ says they may put;
  * what they write stays while that is read again.
  */
 function useNewBoardTask(appId: string | null): NewBoardTask {
   const mayPut = useBoardOffers(appId)?.put;
-  const held = useNewTaskDraft(appId);
   // The application it is open over: another one's Board never opens with it.
   const [openOver, setOpenOver] = useState<string | null>(null);
   // Left open over one application, it is closed when they come back to it from another.
@@ -175,9 +131,8 @@ function useNewBoardTask(appId: string | null): NewBoardTask {
           <span aria-live="polite" className="sr-only">
             {said}
           </span>
-          <DraftDialog
+          <NewBoardTaskDialog
             appId={appId}
-            held={held}
             mayPut={mayPut}
             onOpenChange={(open) => setOpenOver(open ? appId : null)}
             onPut={() => {
@@ -206,32 +161,36 @@ export function NewBoardTaskOver({
 export interface NewTaskFor {
   /** The crew's Mate, the only one that may take it, by project id. */
   readonly mateProjectId: string;
+  /** Its draft is the crew's own (`newTaskDraftId`). */
+  readonly crewId: string;
   /** The crew's name, as its press says where the task goes. */
   readonly crewName: string;
   readonly take: () => NonNullable<ManualTaskDraft["take"]>;
 }
 
-/** The New task dialog with a draft of its own, living while this is drawn (`DraftDialog`). */
-export function NewBoardTaskDialog(props: Omit<Parameters<typeof DraftDialog>[0], "held">) {
-  return <DraftDialog {...props} held={useNewTaskDraft(props.appId)} />;
+/** The New task dialog of an application, or of a crew, over its draft (`DraftDialog`). */
+export function NewBoardTaskDialog(props: Omit<Parameters<typeof DraftDialog>[0], "id">) {
+  const id = newTaskDraftId(props.appId, props.for?.crewId);
+  return <DraftDialog {...props} id={id} key={id} />;
 }
 
 /**
- * The New task dialog over application `appId`, open while `open`, writing the draft it is handed:
- * Esc or a press beside it closes it and keeps the draft; Cancel drops it. Once the Board
- * read after HQ's answer holds the task, the dialog closes and starts a fresh draft.
+ * The New task dialog over application `appId`, open while `open`, writing draft `id`: Esc or a
+ * press beside it closes it and keeps the draft; Cancel drops it. Once the Board read after HQ's
+ * answer holds the task, the dialog closes and what was sent leaves the draft; where the dialog is
+ * gone before that, the draft is settled all the same.
  */
 function DraftDialog({
+  id,
   appId,
-  held: { draft, setDraft },
   mayPut,
   open,
   onOpenChange,
   onPut,
   for: forCrew,
 }: {
+  readonly id: DraftId;
   readonly appId: string;
-  readonly held: NewTaskDraft;
   /**
    * HQ says the reader may put; `undefined` while that is read. Until they may, the draft stays and
    * its press waits, saying why.
@@ -243,17 +202,32 @@ function DraftDialog({
   readonly for?: NewTaskFor | undefined;
 }) {
   const openReview = useOpenReview();
-  const manual = useManualTaskPut(appId, draft.card);
+  const { title, brief, card, made } = useNewTaskDraft(id);
+  const manual = useManualTaskPut(appId, card);
   const { put } = manual;
-  const putDone = useEffectEvent(() => {
-    setDraft(freshDraft);
+  // What HQ made a task of, until the Board read after its answer holds it.
+  const [landed, setLanded] = useState<SentNewTask | null>(null);
+  const putDone = useEffectEvent((sent: SentNewTask) => {
+    settleNewTask(id, sent);
+    setLanded(null);
     onOpenChange(false);
     onPut?.();
   });
-  // Put, and the Board read after HQ's answer holds it: the dialog closes, a new draft waits.
+  // Put, and the Board holds it (or the draft is another by now): the dialog closes.
   useEffect(() => {
-    if (put.kind === "done" && draft.answer?.made === true) putDone();
-  }, [put.kind, draft.answer]);
+    if (landed !== null && (put.kind === "done" || card !== landed.card)) putDone(landed);
+  }, [card, landed, put.kind]);
+  const gone = useRef(false);
+  const leaves = useEffectEvent(() => {
+    if (landed !== null) settleNewTask(id, landed);
+  });
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      leaves();
+    };
+  }, []);
   const putting = put.kind === "working";
   // Esc or a press beside it: the draft waits for the next New task.
   const close = () => {
@@ -261,7 +235,7 @@ function DraftDialog({
   };
   const cancel = () => {
     if (putting) return;
-    setDraft(freshDraft);
+    dropNewTask(id);
     onOpenChange(false);
   };
   const choice: ComposerTaskChoice =
@@ -274,61 +248,51 @@ function DraftDialog({
       open={open}
     >
       <NewBoardTaskView
-        brief={draft.brief}
+        brief={brief}
         givesTo={forCrew?.crewName}
-        onBrief={(brief) => {
-          setDraft((now) => ({ ...now, brief, answer: null }));
-        }}
+        onBrief={(next) => useComposerDraftStore.getState().setPrompt(id, next)}
         onCancel={cancel}
         onPut={
           manual.ready && mayPut === true
             ? () => {
-                const images =
-                  useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
-                    ?.images ?? [];
+                const images = useComposerDraftStore.getState().getComposerDraft(id)?.images ?? [];
                 const checked = manual.check({
-                  title: draft.title,
-                  draft: draft.brief,
+                  title,
+                  draft: brief,
                   pictures: images,
                   choice,
                   waits: picturesBlockReason(images),
                   besidePictures: 0,
                   ...(forCrew === undefined ? {} : { take: forCrew.take() }),
                 });
-                if (checked.kind === "ready") {
-                  setDraft((now) => ({ ...now, answer: null }));
-                  void manual
-                    .send(
-                      checked.request,
-                      images.map((image) => image.file),
-                    )
-                    .then((answer) => {
-                      if (answer === null) return;
-                      // A card that made a task before leaves this draft for a card of its own.
-                      setDraft((now) =>
-                        now.card === draft.card
-                          ? { ...now, answer, card: answer.made ? now.card : randomUUID() }
-                          : now,
-                      );
-                    });
-                }
+                const sent = checked.kind === "ready" ? sendNewTask(id) : null;
+                if (checked.kind !== "ready" || sent === null) return;
+                void manual
+                  .send(
+                    checked.request,
+                    images.map((image) => image.file),
+                  )
+                  .then((answer) => {
+                    if (answer === null) return;
+                    if (!answer.made) newTaskMadeBefore(id, sent, { appId, taskId: answer.taskId });
+                    else if (gone.current) settleNewTask(id, sent);
+                    else setLanded(sent);
+                  });
               }
             : undefined
         }
-        pictures={draftPictures(draft.id)}
-        onTitle={(title) => {
-          setDraft((now) => ({ ...now, title, answer: null }));
-        }}
+        pictures={id}
+        onTitle={(next) => writeNewTaskTitle(id, next)}
         onOpenMade={
-          draft.answer?.made === false
-            ? () => {
+          made === undefined
+            ? undefined
+            : () => {
                 onOpenChange(false);
-                openReview({ kind: "task", groupId: appId, taskId: draft.answer!.taskId });
+                openReview({ kind: "task", groupId: made.appId, taskId: made.taskId });
               }
-            : undefined
         }
         put={put}
-        title={draft.title}
+        title={title}
         waits={putWaits(mayPut)}
       />
     </Dialog>
@@ -430,7 +394,7 @@ export function NewBoardTaskView({
   readonly brief: string;
   /** The crew it goes to once put (`NewTaskFor`): its press says so. */
   readonly givesTo?: string | undefined;
-  /** Where its pictures wait in the composer's draft store (`draftPictures`). */
+  /** The draft its pictures wait in (`newTaskDraftId`). */
   readonly pictures: DraftId;
   /** Where its put stands (`appTaskPut`). */
   readonly put: TaskWriteAction;
@@ -537,7 +501,16 @@ export function NewBoardTaskView({
               />
             </Text>
           </div>
-          <Button disabled={putting} onClick={onCancel} size="sm" variant="ghost">
+          <Button
+            disabled={putting}
+            onClick={() => {
+              // A picture still being read goes with the draft it was for.
+              briefPictures.composer.forget();
+              onCancel();
+            }}
+            size="sm"
+            variant="ghost"
+          >
             Cancel
           </Button>
           {onOpenMade === undefined ? (

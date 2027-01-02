@@ -190,6 +190,8 @@ export interface CallHands {
   readonly show: (what: string, which: string | null) => ShowAnswer;
   /** The voice was given this question to ask. */
   readonly told: (questionId: string) => void;
+  /** Leaves remarks that no order took in the message box, to be sent or thrown away there. */
+  readonly keep: (remarks: string) => void;
   /** The question the voice or the head was given last. */
   readonly asked: () => { readonly id: string; readonly text: string } | null;
 }

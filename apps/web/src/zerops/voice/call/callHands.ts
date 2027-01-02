@@ -36,6 +36,8 @@ export interface CallBox {
   /** What it holds now. */
   readonly read: () => string;
   readonly write: (text: string) => void;
+  /** Puts words after whatever it holds and stores it at once; sends nothing. */
+  readonly keep: (text: string) => void;
   /** It holds something else than a message to the Mate now, a task for the Board: hands off. */
   readonly taken: () => boolean;
   /** Nothing but words stands in it: no picture, no file, nothing quoted. */
@@ -404,6 +406,7 @@ export function callHands({
     told: (questionId) => {
       asked = questionId;
     },
+    keep: box.keep,
     asked: () => {
       if (asked === null) return null;
       const waits = conversation()?.now().waits;

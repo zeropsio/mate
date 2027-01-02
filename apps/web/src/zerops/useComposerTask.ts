@@ -10,7 +10,11 @@ import type { HqPutTaskRequest, HqTaskPut } from "@t3tools/shared/hqIntake";
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
 import { briefOfDraft, briefOverBy } from "./boardBrief";
-import { composerDraftWords, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  composerDraftWords,
+  saveComposerDrafts,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { randomUUID } from "~/lib/utils";
 
 import {
@@ -128,8 +132,11 @@ export function useManualTaskPut(appId: string | null, card: string) {
           waits: task.waits,
           besidePictures: task.besidePictures,
         }),
-      send: (request: HqPutTaskRequest, files: ReadonlyArray<Blob>) =>
-        writes === null ? Promise.resolve(null) : writes.put(card, request, files),
+      send: (request: HqPutTaskRequest, files: ReadonlyArray<Blob>) => {
+        // Its draft is stored first: pressed again after a reload, it is the same put.
+        saveComposerDrafts();
+        return writes === null ? Promise.resolve(null) : writes.put(card, request, files);
+      },
     }),
     [card, put, writes],
   );

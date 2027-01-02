@@ -61,6 +61,7 @@ it("VCH-DOOR: Everything a call sends to OpenAI goes out by one door, masked and
           : { sent: false, why: `a question waits first: ${LEAK}` };
       },
       told: () => undefined,
+      keep: () => undefined,
       asked: () => null,
       running: () => null,
       stop: async () => ({ stopped: false, why: LEAK }),

@@ -11,6 +11,8 @@ const reads = vi.hoisted(() => ({
   put: undefined as boolean | undefined,
   draft: "",
   sent: { kind: "idle" } as TaskWriteAction,
+  /** HQ's answer to a put, as the case gives it. */
+  answer: (): Promise<{ made: boolean; taskId: string } | null> => Promise.resolve(null),
   /** What the crew's card says where its task will stand. */
   rests: "give",
 }));
@@ -35,7 +37,7 @@ vi.mock("~/zerops/useBoardTasks", async (original) => ({
 vi.mock("~/zerops/useTaskSourceSettings", async (original) => ({
   ...(await original<object>()),
   useAppTaskSource: () => ({ read: { setting: { state: "reading" } } }),
-  useBoardTaskWrites: () => ({}),
+  useBoardTaskWrites: () => ({ put: () => reads.answer() }),
   useAppTaskPut: () => reads.sent,
 }));
 vi.mock("~/zerops/useTaskSession", async (original) => ({
@@ -212,6 +214,7 @@ async function opened(place: () => ReactElement) {
   onTestFinished(async () => {
     await act(async () => root.unmount());
     host.remove();
+    useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
     Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   });
   return read;
@@ -316,7 +319,7 @@ const BACKLOGS = [
   ["the Mate's panel", () => <PanelPlace />],
 ] as const;
 
-// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | const held = useNewTaskDraft(appId); → const held = { ...useNewTaskDraft(appId), draft: freshDraft() };
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | if (!putting) onOpenChange(false); → if (!putting) cancel();
 // witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | {list.content.newTask.dialog} → {null}
 it.each(BACKLOGS)(
   "PJ-PUTSTAYS: A task being written stays, words and pictures, while the Backlog fills and empties under it, and waits closed for the next New task; breaks: a teammate's task landing closes the dialog and throws away what the person wrote (%s)",
@@ -353,6 +356,41 @@ it.each(BACKLOGS)(
   },
 );
 
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | else if (gone.current) settleNewTask(id, sent); →
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx |     dropNewTask(id); →
+it("PJ-PUTLEFT: A New task whose page is left stands in the next one as it was written, until the Board took it, the page left meanwhile too, or it is cancelled; breaks: a page left throws away the title, or a task already on the Board is offered to be put again", async () => {
+  const visits = async (act_: () => Promise<void>) => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    reads.put = true;
+    await act(async () => root.render(<BoardPlace />));
+    await act(async () => pressOf("New task")?.click());
+    await act_();
+    await act(async () => root.unmount());
+  };
+  const stands = () => [titleOf()?.value, pictures()];
+  let answers: (answer: { made: boolean; taskId: string }) => void = () => {};
+  reads.answer = () => new Promise((resolve) => (answers = resolve));
+  onTestFinished(() => {
+    reads.answer = () => Promise.resolve(null);
+    useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  });
+  await visits(written);
+  await visits(async () => {
+    expect(stands()).toEqual(["Mend the door", ["shot"]]);
+    await act(async () => pressOf("Put on board")?.click());
+  });
+  expect(pictures()).toEqual(["shot"]);
+  await act(async () => answers({ made: true, taskId: "task-1" }));
+  await visits(async () => {
+    expect(stands()).toEqual(["", undefined]);
+    await written();
+    await act(async () => pressOf("Cancel")?.click());
+  });
+  await visits(async () => expect(stands()).toEqual(["", undefined]));
+});
+
 // witness: apps/web/src/zerops/crew/useCrewResting.ts | const at = (resting: CrewResting) => ({ resting, newTask }); → const at = (resting: CrewResting) => ({ resting, newTask: resting.kind === "give" ? newTask : null });
 it("PJ-PUTCREW: A task being written for a crew in the crews' card stays, words and picture, when the crew gets a task or is set up under it; breaks: the crew starts on another task and the dialog goes with what the person wrote", async () => {
   const read = await opened(() => <CrewsCardPlace />);
@@ -369,7 +407,7 @@ it("PJ-PUTCREW: A task being written for a crew in the crews' card stays, words 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | if (openOver !== null && appId !== null && openOver !== appId) setOpenOver(null); →
-it("PJ-PUTOTHER: New task left open on one application is closed and empty once the reader comes back from another; breaks: the way back to a Board opens an empty dialog nobody asked for", async () => {
+it("PJ-PUTOTHER: New task left open on one application is closed once the reader comes back from another, what they wrote waiting in it alone; breaks: the way back to a Board opens a dialog nobody asked for, or one Board's task is written over another's", async () => {
   const read = await opened(() => <BoardPlace />);
   onTestFinished(() => void Object.assign(reading, { app: "app" }));
   await read(true);
@@ -380,6 +418,13 @@ it("PJ-PUTOTHER: New task left open on one application is closed and empty once 
     await read(true);
     expect([app, titleOf()]).toEqual([app, null]);
   }
-  await act(async () => pressOf("New task")?.click());
-  expect(titleOf()?.value).toBe("");
+  for (const [app, title] of [
+    ["app", "Mend the door"],
+    ["other", ""],
+  ] as const) {
+    reading.app = app;
+    await read(true);
+    await act(async () => pressOf("New task")?.click());
+    expect([app, titleOf()?.value]).toEqual([app, title]);
+  }
 });

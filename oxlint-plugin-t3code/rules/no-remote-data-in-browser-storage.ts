@@ -66,6 +66,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // Which messages the person pressed here to take back, by id: never their words.
   "apps/web/src/composerTakeBack.ts",
   "apps/web/src/promptStashStore.ts",
+  // The file a person pasted whose cropped picture stands in an unsent draft, until no draft does.
+  "apps/web/src/lib/composerOriginals.ts",
   // Unsent notes on a change's pages on the canvas (its sent ones and their elements stay in memory).
   "apps/web/src/components/zerops/designs/review/reviewNotes.ts",
   // What the person drew on a design until their Mate holds it (its steps), and the tab's own mark

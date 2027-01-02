@@ -38,6 +38,7 @@ function onTheLine(
         return { sent: true, goes: "starts now" };
       },
       told: () => undefined,
+      keep: () => undefined,
       asked: () => null,
       running: () => null,
       stop: async () => ({ stopped: false, why: "nothing runs" }),

@@ -14,6 +14,7 @@ const view = (name: string) => {
     box: {
       read: () => name,
       write: () => undefined,
+      keep: () => undefined,
       send: () => null,
       sendPast: (_text, id) => ({ id, outcome: Promise.resolve({ kind: "sent" }) }),
       holds: () => false,

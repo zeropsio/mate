@@ -43,6 +43,7 @@ export interface CrewNewTask {
   readonly appId: string;
   readonly for: {
     readonly mateProjectId: string;
+    readonly crewId: string;
     readonly crewName: string;
     readonly take: () => NonNullable<HqPutTaskRequest["take"]>;
   };
@@ -95,6 +96,7 @@ export function useCrewGiving({
           appId,
           for: {
             mateProjectId: newTaskMate,
+            crewId,
             crewName,
             take: () => takeOnPut(start()),
           },

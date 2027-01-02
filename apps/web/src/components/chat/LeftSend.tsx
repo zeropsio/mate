@@ -101,7 +101,7 @@ import { useZeropsMate } from "../../zerops/useZeropsMates";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { beginCrewSending } from "./crewSending";
-import { readComposerFileDataUrl } from "./ChatComposer";
+import { readComposerFileDataUrl } from "./usePersistedDraftImages";
 import {
   composerSendIds,
   conversationStillRead,

@@ -74,6 +74,7 @@ export function usePlayedCall(mate: Pick<CallPlace, "mateName" | "tint" | "shape
       box: {
         read: () => held.current,
         write: put,
+        keep: put,
         send,
         sendPast: (text, id) => ({ id, outcome: send(text, id) }),
         holds: () => false,

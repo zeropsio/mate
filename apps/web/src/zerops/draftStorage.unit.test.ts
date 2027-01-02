@@ -4,9 +4,11 @@ import { expect, it } from "vite-plus/test";
 import { settleRecoveredSends } from "../components/chat/savedSendRecovery";
 import {
   COMPOSER_DRAFT_STORAGE_KEY,
+  persistableImageAttachments,
   saveComposerDrafts,
   useComposerDraftStore,
   type ChangeSendBack,
+  type ComposerImageAttachment,
 } from "../composerDraftStore";
 import {
   releaseAttachmentUploads,
@@ -20,6 +22,7 @@ import {
 } from "../lib/composerPictures";
 import { useQueuedMessageStore } from "../queuedMessageStore";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
+import { dropNewTask, newTaskDraftId, writeNewTaskTitle } from "./newTaskDraft";
 
 const owner = "composer-draft-storage";
 const version = useComposerDraftStore.persist.getOptions().version ?? 0;
@@ -76,6 +79,93 @@ async function withStoredDrafts(
     else Reflect.deleteProperty(globalThis, "window");
   }
 }
+
+const cartTask = {
+  mode: "manual",
+  title: "Fix the cart",
+  choice: { forMate: "p-wren", urgent: true },
+  card: "card-1",
+} as const;
+
+// witness: apps/web/src/composerDraftStore.ts |     ...(persistedDraft.task === undefined ? {} : { task: persistedDraft.task }), →
+it("CDS-TASKKEPT: A conversation's task, its mode, title, taker and card, stays with its draft through a reload and moves with its words, another conversation keeping its own; breaks: a half-written task loses its title on a reload or comes back as an ordinary message, or stands in the next conversation opened", async () => {
+  const first = thread("task-first");
+  const second = thread("task-second");
+  const third = thread("task-third");
+  const raw = JSON.stringify({ prompt: "", attachments: [], task: cartTask });
+  await withStoredDrafts(version, [[first, raw]], async (stored) => {
+    const drafts = () => useComposerDraftStore.getState();
+    expect(drafts().getComposerDraft(first)?.task).toEqual(cartTask);
+    expect(drafts().getComposerDraft(second)?.task).toBeUndefined();
+
+    drafts().setPrompt(first, "Every line has a total.");
+    drafts().setComposerTask(second, { ...cartTask, mode: "auto", title: "", card: "card-2" });
+    drafts().moveComposerPromptAndImages(first, third);
+    expect(drafts().getComposerDraft(first)).toBeNull();
+    expect(drafts().getComposerDraft(third)?.task).toEqual({
+      ...cartTask,
+      choice: { forMate: null, urgent: true },
+    });
+    drafts().setComposerTask(second, null);
+    await closeAccountLifetime();
+    expect(stored(second)).toBeNull();
+    expect(JSON.parse(stored(third) ?? "")).toMatchObject({
+      prompt: "Every line has a total.",
+      task: { title: "Fix the cart", card: "card-1" },
+    });
+  });
+});
+
+// witness: apps/web/src/composerDraftStore.ts | const task = Equal.equals(mine.task, base?.task) ? incoming.task : mine.task; → const task = incoming.task;
+it("CDS-TASKTWOTABS: A task written here stands while another tab types into the same draft, and one written there comes here; breaks: a letter typed in a second tab takes the title away", async () => {
+  const chat = thread("task-tabs");
+  const raw = (prompt: string, task?: object) =>
+    JSON.stringify({ prompt, attachments: [], ...(task === undefined ? {} : { task }) });
+  await withStoredDrafts(version, [[chat, raw("a")]], async (_stored, otherTab) => {
+    const draft = () => useComposerDraftStore.getState().getComposerDraft(chat);
+    otherTab(chat, raw("ab", cartTask));
+    expect(draft()).toMatchObject({ prompt: "ab", task: cartTask });
+    const mine = { ...cartTask, title: "Fix the bill" };
+    useComposerDraftStore.getState().setComposerTask(chat, mine);
+    otherTab(chat, raw("abc", cartTask));
+    expect(draft()).toMatchObject({ prompt: "abc", task: mine });
+  });
+});
+
+// witness: apps/web/src/zerops/newTaskDraft.ts | (held ?? { ...NO_TASK, card: randomUUID() }) → { ...NO_TASK, card: randomUUID() }
+it("CDS-NEWTASKSTAYS: A New task half written is stored under its Board, under one card until it is dropped; breaks: a notification pressed over the open dialog throws away the title, the brief and the pictures", async () => {
+  const board = newTaskDraftId("a-shop");
+  const drafts = () => useComposerDraftStore.getState();
+  await withStoredDrafts(version, [], async () => {
+    writeNewTaskTitle(board, "Fix the ");
+    const card = drafts().getComposerDraft(board)?.task?.card ?? "";
+    expect(card).not.toBe("");
+    writeNewTaskTitle(board, "Fix the cart");
+    drafts().setPrompt(board, "Every line has a total.");
+    saveComposerDrafts();
+    const key = accountStorageKeyOf(
+      owner,
+      `${COMPOSER_DRAFT_STORAGE_KEY}:draftsByThreadKey:${board}`,
+    );
+    expect(JSON.parse(window.localStorage.getItem(key) ?? "null")).toMatchObject({
+      prompt: "Every line has a total.",
+      task: { title: "Fix the cart", card },
+    });
+    dropNewTask(board);
+    expect(drafts().getComposerDraft(board)).toBeNull();
+    saveComposerDrafts();
+    expect(window.localStorage.getItem(key)).toBeNull();
+  });
+});
+
+// witness: apps/web/src/zerops/newTaskDraft.ts | crewId === undefined ? "" : `:${crewId}` → ""
+it("CDS-NEWTASKCREW: A New task half written for a crew is a draft apart from the Board's own; breaks: a task meant for the whole Board opens in the crew's dialog and goes to the crew", async () => {
+  await withStoredDrafts(version, [], async () => {
+    writeNewTaskTitle(newTaskDraftId("a-shop"), "Fix the cart");
+    const crew = newTaskDraftId("a-shop", "c-docs");
+    expect(useComposerDraftStore.getState().getComposerDraft(crew)).toBeNull();
+  });
+});
 
 // witness: apps/web/src/zerops/draftStorage.ts | if (value === undefined) continue; → if (value === undefined) break;
 it("CDS1: A corrupt composer draft leaves its readable neighbours available and keeps its bytes when one is edited", async () => {
@@ -602,6 +692,83 @@ const sendsBack: ChangeSendBack = {
   basis: "1.basis",
 };
 
+const aimKey = (ref: ScopedThreadRef) =>
+  `${COMPOSER_DRAFT_STORAGE_KEY}:aimsByThreadKey:${scopedThreadKey(ref)}`;
+const storedAimOf = (ref: ScopedThreadRef) =>
+  JSON.parse(window.localStorage.getItem(accountStorageKeyOf(owner, aimKey(ref))) ?? "null");
+
+// witness: apps/web/src/composerDraftStore.ts | const aimsByThreadKey = { ...normalizedPersisted.aimsByThreadKey }; → const aimsByThreadKey = {};
+it("CDS-AIMKEPT: The Draft a message being written is aimed at is there after a reload, and gone from storage once cleared; breaks: the words come back about nothing, and the Mate mends another change", async () => {
+  const chat = thread("aim-kept");
+  let raw = "";
+  await withStoredDrafts(version, [], async () => {
+    useComposerDraftStore.getState().setPrompt(chat, "Smaller, please");
+    useComposerDraftStore.getState().aimComposer(chat, about, sendsBack);
+    saveComposerDrafts();
+    raw = JSON.stringify(storedAimOf(chat));
+  });
+  await withStoredDrafts(
+    version,
+    [],
+    async () => {
+      const drafts = useComposerDraftStore.getState();
+      expect(drafts.getComposerAim(chat)).toEqual(about);
+      expect(drafts.getComposerAimBack(chat)).toEqual(sendsBack);
+      expect(drafts.getComposerAim(thread("aim-other"))).toBeUndefined();
+      drafts.clearComposerAim(chat);
+      saveComposerDrafts();
+      expect(storedAimOf(chat)).toBeNull();
+    },
+    [[aimKey(chat), raw]],
+  );
+});
+
+// witness: apps/web/src/composerDraftStore.ts |       !isOut(state, about), →       true,
+it("CDS-AIMOUT: An aim that left with a message is not stored as the next one's too; breaks: after a reload in the middle of a send the next words go to the change again", async () => {
+  const chat = thread("aim-out");
+  const content = {
+    ...{ prompt: "Smaller", images: [], files: [], persistedAttachments: [] },
+    ...{ nonPersistedImageIds: [], terminalContexts: [], reviewComments: [] },
+  };
+  await withStoredDrafts(version, [], async (stored) => {
+    const drafts = useComposerDraftStore.getState();
+    drafts.aimComposer(chat, about);
+    const aim = drafts.getComposerAim(chat)!;
+    drafts.clearComposerContent(chat, {
+      messageId: MessageId.make("out"),
+      content,
+      about: aim,
+    });
+    drafts.setPrompt(chat, "And then");
+    expect(drafts.getComposerAim(chat)).toBe(aim);
+    saveComposerDrafts();
+    expect(storedAimOf(chat)).toBeNull();
+    expect(JSON.parse(stored(chat) ?? "null").pendingSends).toMatchObject([{ about }]);
+  });
+});
+
+// witness: apps/web/src/composerDraftStore.ts | if (!Equal.equals(mine, known) || Equal.equals(mine, theirs)) return; → if (Equal.equals(mine, theirs)) return;
+it("CDS-AIMTWOTABS: A tab follows the aim another one sets or clears, and keeps the one set here since; breaks: cleared there, it comes back with the next word typed here", async () => {
+  const chat = thread("aim-tabs");
+  const other = { ...about, number: 8 };
+  await withStoredDrafts(version, [], async () => {
+    const drafts = useComposerDraftStore.getState();
+    const otherTab = (aim: object | null) => {
+      const key = accountStorageKeyOf(owner, aimKey(chat));
+      if (aim === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, JSON.stringify(aim));
+      window.dispatchEvent(Object.assign(new Event("storage"), { key }));
+    };
+    otherTab({ about });
+    expect(drafts.getComposerAim(chat)).toEqual(about);
+    otherTab(null);
+    expect(drafts.getComposerAim(chat)).toBeUndefined();
+    drafts.aimComposer(chat, other);
+    otherTab({ about });
+    expect(drafts.getComposerAim(chat)).toEqual(other);
+  });
+});
+
 /** Where a message aimed at a Draft stands after its page was reloaded and its Mate answered. */
 async function reloadedAimed(state: string, typedSince: string, end: "taken" | "refused") {
   let row: unknown;
@@ -716,4 +883,86 @@ it("CDS-AIMWAITS: Beside newer words, a message aimed at a Draft that the Mate d
     ...nothing,
     waits: [[about, sendsBack]],
   });
+});
+
+const shot = (id: string, asPasted: boolean) => ({
+  ...{ type: "image" as const, id, name: `${id}.png`, mimeType: "image/png", sizeBytes: 4 },
+  previewUrl: "",
+  file: new File(["copy"], `${id}.png`, { type: "image/png" }),
+  picture: {
+    ...{ sourceWidth: 20, sourceHeight: 10, crop: { x: 0, y: 0, w: 10, h: 10 }, marks: [] },
+    ...{ width: 10, height: 10, asPasted, keepOriginal: true, preparing: false },
+    source: new File(["pasted"], `${id}.png`, { type: "image/png" }),
+  },
+});
+
+/** An IndexedDB of one store, which a worker lacks: each request answers once its caller listens. */
+function fakeIndexedDb(rows: Map<string, unknown>) {
+  const answers = (result: unknown, event: string) => {
+    const target = Object.assign(new EventTarget(), { result });
+    queueMicrotask(() => target.dispatchEvent(new Event(event)));
+    return target;
+  };
+  const store = {
+    put: (value: unknown, key: string) => void rows.set(key, value),
+    get: (key: string) => ({ result: rows.get(key) }),
+    openCursor: () => answers(null, "success"),
+  };
+  const transaction = () => Object.assign(answers(null, "complete"), { objectStore: () => store });
+  return { open: () => answers({ transaction }, "success") };
+}
+
+/** The pictures drafts hold after a reload, and what this browser kept of their pasted files. */
+async function reloadedPictures(pictures: ReadonlyArray<ReturnType<typeof shot>>) {
+  const chat = thread("original");
+  const rows = new Map<string, unknown>();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true,
+    value: fakeIndexedDb(rows),
+  });
+  try {
+    let raw = "";
+    await withStoredDrafts(version, [], async (stored) => {
+      const drafts = useComposerDraftStore.getState();
+      drafts.addImages(chat, [...pictures]);
+      const images = drafts.getComposerDraft(chat)!.images;
+      drafts.syncPersistedAttachments(
+        chat,
+        await persistableImageAttachments(
+          images,
+          [],
+          async (held) => `data:image/png;base64,${btoa(await held.text())}`,
+        ),
+      );
+      await closeAccountLifetime();
+      raw = stored(chat) ?? "";
+    });
+    let images: ReadonlyArray<ComposerImageAttachment> = [];
+    await withStoredDrafts(version, [[chat, raw]], async () => {
+      for (let turn = 0; turn < 100; turn += 1) await Promise.resolve();
+      images = useComposerDraftStore.getState().getComposerDraft(chat)?.images ?? [];
+    });
+    return { images, kept: [...rows.keys()] };
+  } finally {
+    if (before) Object.defineProperty(globalThis, "indexedDB", before);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+  }
+}
+
+// witness: apps/web/src/composerDraftStore.ts |   void bringOriginalsBack(drafts.map(([threadKey]) => threadKey)); →
+it("CDS-ORIGINALKEPT: A cropped picture read from storage has its pasted file again and still goes with it; breaks: after a reload the crop can no longer be widened, and the original its writer asked to keep is not sent", async () => {
+  const { images, kept } = await reloadedPictures([shot("cropped", false)]);
+  expect(kept).toEqual([`${owner}\u0000cropped`]);
+  expect(await images[0]?.picture?.source?.text()).toBe("pasted");
+  expect(await images[0]?.file.text()).toBe("copy");
+  expect(images[0]?.picture?.keepOriginal).toBe(true);
+});
+
+// witness: apps/web/src/composerDraftStore.ts | source: attachment.picture.asPasted ? file : null, → source: null,
+it("CDS-ORIGINALOWN: A picture never cropped is its own original after a reload, kept no second time; breaks: it can no longer be cropped, or stands in this browser twice", async () => {
+  const { images, kept } = await reloadedPictures([shot("whole", true)]);
+  expect(kept).toEqual([]);
+  expect(images[0]?.picture?.source).toBe(images[0]?.file);
+  expect(images[0]?.picture?.keepOriginal).toBe(true);
 });

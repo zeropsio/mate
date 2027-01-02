@@ -40,6 +40,7 @@ export function asItStands(at: () => CallStand): CallStand {
     box: {
       read: () => at().box.read(),
       write: (text) => at().box.write(text),
+      keep: (text) => at().box.keep(text),
       send: (text, id) => at().box.send(text, id),
       sendPast: (text, id) => at().box.sendPast(text, id),
       holds: (text) => at().box.holds(text),

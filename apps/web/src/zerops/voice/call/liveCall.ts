@@ -23,6 +23,8 @@ import {
   SAYS_UNANSWERED,
   type ToldNews,
 } from "./callChannel";
+import { captureAccountLifetime } from "~/zerops/accountLifetime";
+
 import { openDoor } from "./callDoor";
 import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import { type CallLevels, SILENCE } from "./callFigure";
@@ -699,11 +701,24 @@ export const liveCall =
     };
     document.addEventListener("visibilitychange", seenAgain);
 
+    const sameAccount = captureAccountLifetime();
+    let areKept = false;
+    /** What they said over a shared window and no order took: only the end of the call is its end. */
+    const keepsRemarks = () => {
+      const remarks = (session.channel.left().walk?.turns ?? [])
+        .flatMap(({ by, text }) => (by === "person" ? [text.trim()] : []))
+        .filter((text) => text !== "");
+      if (areKept || remarks.length === 0 || !sameAccount()) return;
+      areKept = true;
+      hands.keep(remarks.join("\n"));
+    };
+
     /** Its page is closed: nobody hears it any more, and nothing here can wait for its end. */
     const pageCloses = ({ persisted }: PageTransitionEvent) => {
       if (persisted) return;
       session.door.post({ type: "session.close" });
       session.finished ??= "page-closed";
+      keepsRemarks();
       tellHq(session);
     };
     window.addEventListener("pagehide", pageCloses);
@@ -773,6 +788,7 @@ export const liveCall =
         const [lost] = await Promise.all([last.channel.close(), lettingGo, counts(last)]);
         return lost || [...held, ...last.channel.untold()].some(({ text }) => text === orderLost);
       } finally {
+        keepsRemarks();
         tellHq(last);
         window.removeEventListener("pagehide", pageCloses);
         last.peer.close();

@@ -20,6 +20,8 @@ import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { HqPutTaskRequest, HqTaskPut } from "@t3tools/shared/hqIntake";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
+import type { ComposerTaskDraft } from "~/composerDraftStore";
+
 import type { BoardFace } from "./useBoardTasks";
 
 /** Said where something other than a picture would go with a task. */
@@ -56,6 +58,14 @@ export interface ComposerTaskChoice {
 
 export const ANY_MATE_NORMAL: ComposerTaskChoice = { forMate: null, urgent: false };
 
+/** A draft that is to become no task: what one begun starts from, under a card of its own. */
+export const NO_TASK: ComposerTaskDraft = {
+  mode: "chat",
+  title: "",
+  choice: ANY_MATE_NORMAL,
+  card: "",
+};
+
 export function taskModeExit(title: string, reason: "chat" | "auto" | "put") {
   return {
     mode: "chat" as const,
@@ -76,6 +86,7 @@ interface TaskContent {
   readonly title: string;
   readonly prompt: string;
   readonly images: ReadonlyArray<{ readonly id: string }>;
+  readonly choice: ComposerTaskChoice;
 }
 
 /** Whether the composer still holds what was sent: words changed while HQ answered are not on the Board. */
@@ -83,6 +94,8 @@ export function draftStands(sent: TaskContent, current: TaskContent | null) {
   return (
     current?.title === sent.title &&
     current.prompt === sent.prompt &&
+    current.choice.forMate === sent.choice.forMate &&
+    current.choice.urgent === sent.choice.urgent &&
     current.images.length === sent.images.length &&
     sent.images.every((image, index) => image === current.images[index])
   );

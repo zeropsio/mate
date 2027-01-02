@@ -351,6 +351,14 @@ where a test sentence names that row, and updates the row in the same commit.
   the composer is dropped once its conversation has it. _Why:_ The Mate got the words and the Draft
   stayed ready to accept; an old pick put Full access back. _Held by:_ CS-AIMRELOAD, CS-SENDBACK,
   CS-PICKTAKEN
+- What a person is writing is there after a reload, another page and another conversation, in this
+  browser and under their account: a Task in the composer with its title, taker and Urgent, the
+  Board's New task, the Draft a message is about, a picture with its crop and the file it was cropped
+  from. Sent or cancelled, it goes; what was changed after the press stays. What they said over a
+  shared window before a call ended, and no order took, waits in that chat's box unsent. _Why:_ A
+  phone that reclaimed the page turned a Task into a message and threw a New task away.
+  _Held by:_ CDS-TASKKEPT, CDS-TASKTWOTABS, CDS-NEWTASKSTAYS, CDS-AIMKEPT, CDS-AIMOUT, CDS-AIMTWOTABS,
+  CDS-ORIGINALKEPT, PJ-PUTLEFT, CDS-PUTCHANGED, VCH-KEPT, VCH-REMARKSKEPT, VCH-REMARKSCLOSED, VCH-REMARKSOWN
 - A message that came back unsent, refused or ended by a Stop, is kept by its Mate and offered to its
   author alone on every device: "Your message came back: Ben stopped Ada", Put it in the box. Only
   the page that itself stopped or sent it fills its own box unasked, while that is empty. Take it

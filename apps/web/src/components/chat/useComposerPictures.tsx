@@ -117,6 +117,8 @@ export interface ComposerPictures {
    * place takes, or null for a picture this composer cannot place again.
    */
   readonly paste: (ids: ReadonlyArray<string>) => ReadonlyArray<string | null>;
+  /** The draft on screen is dropped: pictures added to it and still being read do not come. */
+  readonly forget: () => void;
   /**
    * Why the message cannot go yet, or null: a picture of the draft on screen that could not be made
    * or is still preparing, or one added and still being read (or waiting for a word being composed), in the draft only then.
@@ -450,6 +452,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
   const additions = useRef<Array<{ readonly target: DraftTarget; readonly added: Promise<void> }>>(
     [],
   );
+  const forgotten = useRef<symbol[]>([]);
   // How many files of each addition are not in their draft yet.
   const [arrivals, setArrivals] = useState<
     ReadonlyArray<{ readonly key: symbol; readonly target: DraftTarget; readonly left: number }>
@@ -464,8 +467,10 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
       files: ReadonlyArray<File>,
       options: ComposerPictureOptions | undefined,
       landed: () => void,
+      isForgotten: () => boolean,
     ) => {
       for (const file of files) {
+        if (isForgotten()) return;
         // However it ends (in the draft, refused, or ending the addition), it arrives no longer.
         try {
           const { onError } = latest.current;
@@ -527,6 +532,11 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
           drawThumbnail(id, picture);
           // A word being composed with an input method is finished first: writing the text breaks it.
           if (isOnScreen(target)) await latest.current.editorRef.current?.compositionSettled();
+          if (isForgotten()) {
+            arriving.current.delete(id);
+            owners.current.delete(id);
+            return;
+          }
           // On screen it lands at the caret; in a draft off screen, at its end.
           const shown = isOnScreen(target);
           const { editorRef, draftWords, promptRef, onPromptWritten } = latest.current;
@@ -588,7 +598,10 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
                 : [],
           ),
         );
-      const run = () => addInOrder({ draftTarget: target, environmentId }, files, options, landed);
+      const run = () =>
+        addInOrder({ draftTarget: target, environmentId }, files, options, landed, () =>
+          forgotten.current.includes(key),
+        );
       // Runs after the one before however that ended: its failure is its own caller's to hear.
       const before = additions.current.findLast((entry) => sameDraft(entry.target, target));
       const added = before ? before.added.then(run, run) : run();
@@ -596,6 +609,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
       additions.current.push(entry);
       const forget = () => {
         additions.current = additions.current.filter((other) => other !== entry);
+        forgotten.current = forgotten.current.filter((other) => other !== key);
         // Files an addition never reached (it stopped at the limit) are not coming either.
         setArrivals((now) => now.filter((arrival) => arrival.key !== key));
       };
@@ -604,6 +618,12 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     },
     [addInOrder],
   );
+
+  const forget = () => {
+    const mine = arrivals.filter(({ target }) => sameDraft(target, input.draftTarget));
+    forgotten.current.push(...mine.map(({ key }) => key));
+    setArrivals((now) => now.filter((arrival) => !mine.includes(arrival)));
+  };
 
   const edit = useCallback(
     (id: string, next: ComposerPicture) => {
@@ -908,6 +928,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     retry,
     sync,
     paste,
+    forget,
     blockReason: picturesBlockReason(
       input.images,
       arrivals

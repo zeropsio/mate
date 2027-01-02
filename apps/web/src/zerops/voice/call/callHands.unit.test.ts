@@ -83,6 +83,7 @@ function page({
       write: (text) => {
         held.words = text;
       },
+      keep: (text) => void did.push(`keep ${text}`),
       send: async (text, id) => {
         did.push(`send ${text}`);
         held.words = "";
@@ -422,7 +423,7 @@ describe("what a call does in its conversation", () => {
   // witness: apps/web/src/zerops/voice/call/callHands.ts | show: panel.show, → show: panel.show, accept: stop,
   it("VCH-HANDS: A call may send, stop, answer, look and open, and holds nothing that accepts, merges or releases; breaks: a word misheard signs for its person", () => {
     expect(Object.keys(page().hands).sort()).toEqual([
-      ...["answer", "asked", "here", "running", "send", "show", "stop", "told"],
+      ...["answer", "asked", "here", "keep", "running", "send", "show", "stop", "told"],
     ]);
   });
 });

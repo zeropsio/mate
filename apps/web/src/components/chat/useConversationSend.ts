@@ -111,7 +111,8 @@ import {
   type QueuedSendFailure,
 } from "../ChatView.logic";
 import type { useLocalDispatchState } from "../useLocalDispatchState";
-import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer";
+import type { ChatComposerHandle } from "./ChatComposer";
+import { readComposerFileDataUrl } from "./usePersistedDraftImages";
 import {
   composerSendIds,
   heldByQuestion,

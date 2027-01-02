@@ -42,6 +42,23 @@ it("VCH-ONEBUBBLE: An order refused in the chat and said again goes as that one 
   useQueuedMessageStore.setState({ queuesByThreadKey: {} });
 });
 
+// witness: apps/web/src/zerops/voice/call/callBox.ts | held === "" ? text : `${held}\n\n${text}` → text
+it("VCH-KEPT: Remarks a call leaves stand in the box after what its person wrote there, and nothing is sent; breaks: a half-written message is gone as the call ends", () => {
+  const box = callBoxOf({ environmentId: place[0], threadId: place[1] }, ...place, {
+    stop: async () => true,
+    answer: async () => true,
+    taken: () => true,
+    settings: () => undefined,
+  });
+  box.keep("zmenši fotku");
+  expect(box.read()).toBe("zmenši fotku");
+  box.write("Rozepsané. ");
+  box.keep("zmenši fotku\na patičku");
+  expect(box.read()).toBe("Rozepsané.\n\nzmenši fotku\na patičku");
+  expect(inChat()).toEqual([]);
+  box.write("");
+});
+
 // witness: apps/web/src/zerops/voice/call/callBox.ts | ...(settings === undefined ? {} : { settings }), → ...{},
 it("VCH-SETTINGS: An order said on a call that waits in the chat goes with the access its box showed as it was said, wherever its person is by then; breaks: an agent set to Supervised edits files unasked after the person opens another chat", () => {
   useQueuedMessageStore.setState({ queuesByThreadKey: {} });
