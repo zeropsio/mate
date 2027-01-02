@@ -231,7 +231,10 @@ function proposalOutcomeWords(
       return running ? "Sending to your Chief…" : "Sent to your Chief.";
     case "domain.add": {
       const names = domainNames(proposal.params.domains);
-      return running ? `Adding ${names}…` : `Added ${names}.`;
+      // True also where the project had them before the press (`domainAlreadyThere`).
+      return running
+        ? `Adding ${names}…`
+        : `${names} ${oneOrMany(proposal.params.domains.length, "is", "are")} added.`;
     }
     case "access.set": {
       const place = proposal.projectName ?? "the project";
