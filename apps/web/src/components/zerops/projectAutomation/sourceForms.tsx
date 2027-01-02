@@ -758,7 +758,8 @@ function ScheduleForm({
         );
       }}
     >
-      <div className="flex flex-wrap items-end gap-2">
+      {/* From the top, so the names keep one line where a field is taller than the next. */}
+      <div className="flex flex-wrap items-start gap-2">
         <TextField
           label={`${name}'s new schedule`}
           onChange={setTitle}
