@@ -714,6 +714,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       );
     case "RunTakenUp":
       return withRun(state, event.runId, (run) => ({ ...run, maintenance: false }));
+    case "RunNamedDraft":
+      return withRun(state, event.runId, (run) => ({
+        ...run,
+        named: withAbout(run.named ?? [], [event.draft]),
+      }));
     case "RunDrew":
       return withRun(state, event.runId, (run) => {
         const { design, file, how } = event;

@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
-import { messageAbout, runAbout, type ConversationState, type RunRecord } from "../domain/state.ts";
+import { messageAbout, runAbout, type ConversationState } from "../domain/state.ts";
 import { releaseTaskTake } from "./takenTaskHolds.ts";
 import { dropSentRun, dropSentRunOfRequest } from "./runSent.ts";
 import { tallyDrew, tallyItem } from "./runTally.ts";
@@ -17,9 +17,7 @@ import { tallyDrew, tallyItem } from "./runTally.ts";
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
 
 /** What a run is known to work on as its record keeps it (`Run.about`); none known: none kept. */
-const aboutJson = (
-  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout">,
-): string | null => {
+const aboutJson = (run: Parameters<typeof runAbout>[0]): string | null => {
   const about = runAbout(run);
   return about.length === 0 ? null : JSON.stringify(about);
 };
@@ -98,6 +96,7 @@ const projectWith = (
     case "RunNotContinued":
     case "RunRequeued":
     case "RunTakenUp":
+    case "RunNamedDraft":
     case "RunUnresponsive":
     case "RunResponsive":
       return upsertRun(sql, state, event.runId, event.seq);

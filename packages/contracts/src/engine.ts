@@ -419,14 +419,15 @@ export const sameRunDraft = (
 ): boolean => left.appId === right.appId && left.number === right.number;
 
 /**
- * The Drafts a run is known to work on, each once, from exactly four sources: what the
+ * The Drafts a run is known to work on, each once, from exactly five sources: what the
  * run it joins (`joins`) worked on as this one was queued, whatever that run is; the Draft the
  * wake that queued it names (`WakeArmed.about`: a merged Draft's wake); each of its own
  * messages the agent took that names a Draft, its opening one and each steered into it: aimed at it
  * (from its card, a fix asked from a card or a refusal, a retry of a run that named it) or a notice
- * about it, never a message folded into another; and, when its message went into a turn filed
+ * about it, never a message folded into another; when its message went into a turn filed
  * under another run (`TurnFiled`: Claude takes a message on its way into the turn a steer into that
- * run opened once its turn had ended), what that run was about. The only answer every surface reads
+ * run opened once its turn had ended), what that run was about; and each Draft a call of its own
+ * took the copy of, or handed over (`RunNamedDraft`). The only answer every surface reads
  * of which Draft a run works on: a run nothing names a Draft for names none, never a guess. A Draft
  * is named with its application: a run about one application's Draft never names another's, which
  * a Mate moved between them may hold under the same number. Version rule: a server built before
@@ -1876,6 +1877,11 @@ export const RunRequeued = event("RunRequeued", {
  * Mate's from here, never maintenance.
  */
 export const RunTakenUp = event("RunTakenUp", { runId: RunId });
+/**
+ * A call of the run's own names the Draft it works on: it took the working copy of the open Draft's
+ * branch (zcp's `zerops_lease`, a copy it held already included), or handed the Draft over.
+ */
+export const RunNamedDraft = event("RunNamedDraft", { runId: RunId, draft: RunDraft });
 /** What became of a design's file from before the first change of it to after the last. */
 export const DrewHow = Schema.Literals(["added", "changed", "removed"]);
 export type DrewHow = typeof DrewHow.Type;
@@ -2319,6 +2325,7 @@ const knownEvents = [
   RunNotContinued,
   RunRequeued,
   RunTakenUp,
+  RunNamedDraft,
   RunDrew,
   HelperDrew,
   HelpersTold,

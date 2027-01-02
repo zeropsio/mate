@@ -29,6 +29,7 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "Recovered":
     case "BindLease":
     case "LeaseReused":
+    case "CallNamedDraft":
     case "UnbindLease":
     // A candidate's boot closes the old asks its conversations left behind, before its commit.
     case "CloseUnnamedStart":

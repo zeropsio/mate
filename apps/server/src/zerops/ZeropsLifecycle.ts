@@ -79,6 +79,7 @@ import {
   type LeaseChange,
   type LeaseFacts,
 } from "./lease/leaseBinding.ts";
+import { draftCallOf, type DraftCall } from "./lease/draftCall.ts";
 import { answeredAt, leaseStateOf, stampMs } from "./lease/leaseState.ts";
 import { extractZeropsEnvelope } from "./zeropsEnvelope.ts";
 import { ZeropsLeaseRoster } from "./ZeropsRepositorySource.ts";
@@ -270,6 +271,15 @@ export interface ZeropsLifecycleOptions {
     conversation: ThreadId,
     change: LeaseChange,
     key: string,
+  ) => Effect.Effect<void>;
+  /**
+   * Told each successful call that took a Draft's copy or handed a Draft over (`draftCallOf`), for
+   * the conversation that owns the session it ran in: the run whose call it was works on that Draft.
+   */
+  readonly nameDraft?: (
+    origin: { readonly conversation: ThreadId; readonly providerTurnId?: string },
+    call: DraftCall,
+    source: string,
   ) => Effect.Effect<void>;
   /** Told the aliases of every lease each read of zcp's leases names, and the last one at start. */
   readonly noteLeases?: (aliases: ReadonlyArray<string>) => Effect.Effect<void>;
@@ -716,6 +726,20 @@ export const make = (options: ZeropsLifecycleOptions) =>
               };
             }
             yield* applyFacts(facts, event.eventId);
+            const owner = options.threadOwner?.(event.threadId);
+            const named = draftCallOf(call);
+            if (owner !== undefined && named !== undefined) {
+              yield* (
+                options.nameDraft?.(
+                  {
+                    conversation: ThreadId.make(owner),
+                    ...(event.turnId === undefined ? {} : { providerTurnId: event.turnId }),
+                  },
+                  named,
+                  event.eventId,
+                ) ?? Effect.void
+              );
+            }
             if (
               event.type === "item.completed" &&
               call.name === "zerops_lease" &&
@@ -799,7 +823,10 @@ export const make = (options: ZeropsLifecycleOptions) =>
  */
 export const layer = (
   threadOwner: NonNullable<ZeropsLifecycleOptions["threadOwner"]>,
-  leases?: Pick<ZeropsLifecycleOptions, "leaseBindings" | "recordLease" | "checkoutChanged">,
+  leases?: Pick<
+    ZeropsLifecycleOptions,
+    "leaseBindings" | "recordLease" | "nameDraft" | "checkoutChanged"
+  >,
 ) =>
   Layer.effect(
     ZeropsLifecycle,

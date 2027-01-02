@@ -12,13 +12,20 @@ import {
   type LeaseReleaseTarget,
   LeaseTaskRefusal,
   type RunId,
+  sameRunDraft,
 } from "@t3tools/contracts";
 
 import type { Command, HeldTask } from "./command.ts";
 import { settleStarts } from "./decide.asks.ts";
 import { isLive, type StepBuilder } from "./decide.step.ts";
 import { taskActedFor } from "./decide.taskChange.ts";
-import { activeRun, leaseHoldingId, type ConversationState, type RunRecord } from "./state.ts";
+import {
+  activeRun,
+  leaseHoldingId,
+  runAbout,
+  type ConversationState,
+  type RunRecord,
+} from "./state.ts";
 
 /**
  * A named acquire can finish after another run has started; one from a turn filed beside a run's
@@ -67,6 +74,21 @@ export const reuseLease = (
   command: Extract<Command, { readonly _tag: "LeaseReused" }>,
 ): void => {
   refuseOtherTask(b, acquiringRun(b.state, command.providerTurnId), command.heldTasks);
+};
+
+/**
+ * The run whose call took a Draft's copy or handed the Draft over works on it: said once per run. A
+ * crewmate's work is its crew's, which names its own Draft.
+ */
+export const callNamesDraft = (
+  b: StepBuilder,
+  command: Extract<Command, { readonly _tag: "CallNamedDraft" }>,
+): void => {
+  if (b.state.agent?.profile.kind === "crewmate") return;
+  const run = acquiringRun(b.state, command.providerTurnId);
+  if (run === undefined || runAbout(run).some((draft) => sameRunDraft(draft, command.draft)))
+    return;
+  b.emit({ _tag: "RunNamedDraft", runId: run.id, draft: command.draft });
 };
 
 /**

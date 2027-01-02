@@ -75,6 +75,7 @@ import * as ZeropsMateAttentionModule from "./ZeropsMateAttention.ts";
 import * as ZeropsObserveCredentialFileModule from "./ZeropsObserveCredentialFile.ts";
 import * as ZeropsProjectFeedModule from "./ZeropsProjectFeed.ts";
 import * as ZeropsMateStateModule from "./ZeropsMateState.ts";
+import { draftsOfCall } from "./lease/draftCall.ts";
 import * as ZeropsLinkValuesModule from "./ZeropsLinkValues.ts";
 import * as ZeropsMateOwnerModule from "./ZeropsMateOwner.ts";
 import * as ZeropsMateConfigureModule from "./ZeropsMateConfigure.ts";
@@ -432,6 +433,32 @@ const ZeropsLifecycleLive = Layer.unwrap(
     const engine = yield* MateEngine;
     const vcsStatus = yield* VcsStatusBroadcaster;
     const workspaceEntries = yield* WorkspaceEntries;
+    const mateState = yield* ZeropsMateStateModule.ZeropsMateState;
+    const tell = (
+      conversation: ThreadId,
+      change: Parameters<typeof engine.deliver>[1],
+      key: string,
+    ) =>
+      engine
+        .deliver(ConversationId.make(conversation), change, CommandId.make(key), { kind: "engine" })
+        .pipe(
+          Effect.flatMap((result) =>
+            result._tag === "Rejected"
+              ? Effect.logWarning("A conversation's record refused its lease change", {
+                  conversation,
+                  change: change._tag,
+                  rejection: result.rejection,
+                })
+              : Effect.void,
+          ),
+          Effect.catch((error) =>
+            Effect.logWarning("A conversation's lease change could not be recorded", {
+              conversation,
+              change: change._tag,
+              error: error.message,
+            }),
+          ),
+        );
     return ZeropsLifecycle.layer(conversationOfThread, {
       checkoutChanged: (alias) => {
         const checkout = `${ZEROPS_WORKSPACE_ROOT}/${alias}`;
@@ -455,29 +482,24 @@ const ZeropsLifecycleLive = Layer.unwrap(
         })),
         complete,
       })),
-      recordLease: (conversation, change, key) =>
-        engine
-          .deliver(ConversationId.make(conversation), change, CommandId.make(key), {
-            kind: "engine",
-          })
-          .pipe(
-            Effect.flatMap((result) =>
-              result._tag === "Rejected"
-                ? Effect.logWarning("A conversation's record refused its lease change", {
-                    conversation,
-                    change: change._tag,
-                    rejection: result.rejection,
-                  })
-                : Effect.void,
-            ),
-            Effect.catch((error) =>
-              Effect.logWarning("A conversation's lease change could not be recorded", {
-                conversation,
-                change: change._tag,
-                error: error.message,
-              }),
-            ),
-          ),
+      recordLease: tell,
+      // Off the feed's fiber: HQ, which knows the Draft of a copy's branch, may be slow to answer.
+      nameDraft: ({ conversation, providerTurnId }, call, source) =>
+        Effect.gen(function* () {
+          const drafts =
+            "handed" in call ? [call.handed] : draftsOfCall(call, yield* mateState.current);
+          for (const draft of drafts) {
+            yield* tell(
+              conversation,
+              {
+                _tag: "CallNamedDraft",
+                draft,
+                ...(providerTurnId === undefined ? {} : { providerTurnId }),
+              },
+              `draft:${source}:${draft.appId}/${String(draft.number)}`,
+            );
+          }
+        }).pipe(Effect.forkDetach, Effect.asVoid),
     });
   }),
 ).pipe(

@@ -199,8 +199,10 @@ where a test sentence names that row, and updates the row in the same commit.
   while it runs: the turn's end is the agent's word that it is done), and each a wake other than a usage wake due now goes on from; about what their
   delivered aimed messages and notices name, the Draft the wake that queued it names (a merged
   Draft's wake), what the run each joins or continues was about (not when the agent's own turn joins
-  only the latest run that ran), and, for a message Claude took into the turn a steer into another
-  run opened, filed under that run, what that run was about), or a crew's run works on it: its card
+  only the latest run that ran), for a message Claude took into the turn a steer into another
+  run opened, filed under that run, what that run was about, and each Draft a call of their own took
+  the copy of, one it held already included, or handed over; HQ names the Draft of a copy's branch,
+  and while it is silent a copy names none), or a crew's run works on it: its card
   says its Mate is changing it, with no ask press. While a usage limit pauses the conversation,
   whatever its row's state, the row's `pause` says what the runs waiting it out are about: each its
   usage wake will resume (`usageWakeResumes`: never in an archived conversation or a crewmate's
@@ -229,7 +231,7 @@ where a test sentence names that row, and updates the row in the same commit.
   RS-ROWQUEUED, ED-FILEDINTO, RS-RESULTLATE, ED-RUNABOUT, ED-ABOUTJOINS, ED-OWNFILED,
   ED-ABOUTREFUSED, ED-CONTINUES, ED-CONTINUESONCE, ES-RUN-ABOUT, ES-ABOUT-REFUSED, PJ-CARDDRAFTS,
   CS-HEADATWORK, CS-HEADWAITING, CS-HEADMERGED, MN-HEADKNOWN, WSA-KNOWNONLY, WSA-APPDRAFT,
-  MN-HEADAPP, ED-WAKEABOUT, RH-MERGEDABOUT
+  MN-HEADAPP, ED-WAKEABOUT, RH-MERGEDABOUT, ED-CALLNAMED, LB-DRAFTCOPY, LB-DRAFTCALL
 - A refused call is no alarm while its run works; it turns red only once the run ended and nothing
   undid it. A release offered mid-run stands only once that run stops working. _Why:_ A refusal the
   Mate was already acting on read as an alarm. _Held by:_ CS33, CS36

@@ -509,6 +509,15 @@ export type Command =
       readonly providerTurnId?: string;
     }
   /**
+   * The Zerops side's: a call of the agent's took the copy of an open Draft's branch, or handed the
+   * Draft over. The run whose call it was works on that Draft.
+   */
+  | {
+      readonly _tag: "CallNamedDraft";
+      readonly draft: RunDraft;
+      readonly providerTurnId?: string;
+    }
+  /**
    * The Zerops side's: the answer to a message this conversation sent another Mate was settled
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.
    */

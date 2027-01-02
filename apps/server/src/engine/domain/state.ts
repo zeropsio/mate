@@ -198,6 +198,8 @@ export interface RunRecord {
    * is not known to go on with that work.
    */
   readonly takenAbout: ReadonlyArray<RunDraft>;
+  /** The Drafts its own calls took the copy of or handed over (`RunNamedDraft`), in order; absent: none. */
+  readonly named?: ReadonlyArray<RunDraft>;
   /**
    * The person's messages queued in a row before its own that go in its turn, oldest first: each
    * one's run ended folded into this one (`RunEnd` "folded").
@@ -241,18 +243,18 @@ interface FoldedMessage {
 /**
  * The Drafts a run works on (`Run.about`): what the run it joins works on, whatever kind of run that
  * is (a compaction, a withdrawn one), then the one the wake that queued it names, then those its
- * own messages name, then what the run whose filed turn its message went into was about.
+ * own messages name, then what the run whose filed turn its message went into was about, then those
+ * its own calls name.
  */
 export const runAbout = (
-  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout">,
+  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout" | "named">,
 ): ReadonlyArray<RunDraft> =>
-  withAbout(
-    withAbout(
-      withAbout(run.joinedAbout, run.wokeAbout),
-      run.aimed.map((message) => message.draft),
-    ),
-    run.takenAbout,
-  );
+  withAbout(run.joinedAbout, [
+    ...run.wokeAbout,
+    ...run.aimed.map((message) => message.draft),
+    ...run.takenAbout,
+    ...(run.named ?? []),
+  ]);
 
 /**
  * What a run that goes on with `run` works on. A message refused before its run began leaves that

@@ -59,6 +59,30 @@ it("ED-RUNABOUT: A run is known to work on the Draft its message was aimed at, t
   ).toEqual([4]);
 });
 
+// witness: apps/server/src/engine/domain/state.ts |     ...(run.named ?? []), →     ...[],
+it("ED-CALLNAMED: A run works on each Draft a call of its own took the copy of or handed over, each once and beside what its message names, and so does the run that goes on with it; a call of a turn no run of the conversation has, and a crewmate's, names none; breaks: a Draft reads ready to accept while the turn a typed message started changes it", () => {
+  const took = (number: number, providerTurnId?: string): Command => ({
+    _tag: "CallNamedDraft",
+    draft: { appId: APP, number },
+    ...(providerTurnId === undefined ? {} : { providerTurnId }),
+  });
+  const typed = play([...running, took(13), took(13), took(9)]);
+  expect(about(typed, 1), "a typed message's run").toEqual([13, 9]);
+  expect(play([...running, took(13), took(13)]).events, "said once").toEqual([]);
+  expect(about(play([...aimedRunning(7), took(7), took(9)]), 1), "an aimed one's").toEqual([7, 9]);
+  const cut = [...running, took(13), atWork(), recovered];
+  expect(about(play([...cut, fired("restart-continuation", r(1), T0)]), 2), "goes on").toEqual([
+    13,
+  ]);
+  expect(about(play([...running, took(13, "another-turn")]), 1), "no run's turn").toEqual([]);
+  const { state } = play(running);
+  const crewmate = {
+    ...state,
+    agent: { ...state.agent!, profile: { kind: "crewmate" as const, id: "max", name: "Max" } },
+  };
+  expect(about(play([took(13)], crewmate), 1), "a crewmate's").toEqual([]);
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | : passedOnAbout(state.runs[event.joins]!), → : [],
 it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what its own messages name, through every run between: a usage resume, a resume of a resume, a restart's continuation, the agent's own turn after a hidden compaction; the agent's own turn that joins the latest run only because it ran last, with no steer or finished result of it to take up, works on none of its Drafts; breaks: a watcher an aimed run on #6 left wakes the agent while the conversation is idle, and its turn names #7, the Draft the run after it worked on", () => {
   const limited = [...aimedRunning(7), signal({ kind: "usage-limit", resetsAt: T0 + MINUTE })];

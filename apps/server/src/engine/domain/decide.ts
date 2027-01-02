@@ -51,7 +51,7 @@ import {
   valueHeldTold,
   vaultRestartedTold,
 } from "./decide.asks.ts";
-import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
+import { askLeaseRelease, bindLease, callNamesDraft, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
 import { recovered } from "./decide.restart.ts";
@@ -264,6 +264,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       return bindLease(b, command);
     case "LeaseReused":
       return reuseLease(b, command);
+    case "CallNamedDraft":
+      return callNamesDraft(b, command);
     case "UnbindLease":
       if (b.state.leases.some(({ lease }) => lease.alias === command.ended)) {
         b.emit({ _tag: "LeaseUnbound", alias: command.ended });
