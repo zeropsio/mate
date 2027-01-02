@@ -9,7 +9,7 @@
 import { githubSendRefusalWords, hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { useThreadDetail } from "~/state/entities";
@@ -24,7 +24,19 @@ import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
-import { pickerAccounts, usedAppIds } from "../github/githubConnect.logic";
+import {
+  freshNames,
+  pickerAccounts,
+  rememberLeaving,
+  rememberSeen,
+  returnWithSeen,
+  seenBefore,
+  usedAppIds,
+} from "../github/githubConnect.logic";
+import { githubReturn } from "../github/githubReturn";
+import { showAskInConversation } from "../../ask/askPress";
+import { useOrgRight } from "~/zerops/useHqOffers";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { originAskSeat } from "../origin/originAsk.logic";
 import {
   githubSendDeclinePending,
@@ -36,8 +48,11 @@ import {
   type GithubSendAskRecord,
   githubSendAskFromKey,
   githubSendAskKey,
+  githubSendAskRowId,
   githubSendAskState,
   githubSendOfAsk,
+  githubSendReturnedTo,
+  githubSendTripKey,
   githubSendOpenAsks,
   githubSendOpenAsksKey,
   sendOpeningAccount,
@@ -83,8 +98,12 @@ export function useGithubSendAskRecord(where: GithubSendAskWhere) {
     : { ask, environmentId, threadRef };
 }
 
-/** The person opens GitHub in another tab from the choice: a send remembers nothing of it. */
-const leavesNothing = () => {};
+/** This page load's return from GitHub, noted once for every picker and card that reads it. */
+const githubBack = () => {
+  const back = githubReturn();
+  rememberSeen(back.seen, back.github);
+  return back;
+};
 
 /** What the send card draws of one ask, with the choice's parts while it offers one. */
 export function useGithubSendAsk(input: {
@@ -104,6 +123,8 @@ export function useGithubSendAsk(input: {
   const answeredAt = useAnsweredAt();
   const operations = useAccountOperationsOptional();
   const { declining, refusal: answerRefused } = useGithubSendAnswer(requestId);
+  const admin = useOrgRight("structure");
+  const orgName = useZeropsSessionOptional()?.activeOrganization?.name;
   const tell = useTellGithubSend(environmentId, threadRef);
   // HQ sends it and tells the Mate itself, so one HQ lets send it answers from here too.
   const readerPresses = originAskSeat(use(ConversationWatchContext), target.connects) === "answers";
@@ -111,12 +132,17 @@ export function useGithubSendAsk(input: {
   // It waits on the person while open: the organization's accounts are read then.
   const github = useGitMirrorApps(ask.state === "open");
   const ready = github.apps?.kind === "ready" ? github.apps : null;
+  // A trip to GitHub is remembered under this ask alone: back from it, its new repositories read
+  // as new here, never on a connect card of the same repository.
+  const tripKey = githubSendTripKey(requestId);
+  useState(githubBack);
+  const before = appId === null ? null : seenBefore(appId, tripKey);
+  const fresh = useMemo(() => freshNames(github.apps, before), [github.apps, before]);
+  const usedApps = useMemo(() => usedAppIds(detail.repos, ask.repo), [detail.repos, ask.repo]);
+  const [adding, setAdding] = useState(false);
   const accounts = useMemo(
-    () =>
-      ready === null
-        ? []
-        : pickerAccounts(ready, github.viewerId, usedAppIds(detail.repos, ask.repo)),
-    [ready, github.viewerId, detail.repos, ask.repo],
+    () => (ready === null ? [] : pickerAccounts(ready, github.viewerId, usedApps)),
+    [ready, github.viewerId, usedApps],
   );
   const [chosenAccount, setAccount] = useState<string | null>(null);
   const [chosenRepository, setPicked] = useState<string | null>(null);
@@ -124,10 +150,10 @@ export function useGithubSendAsk(input: {
   const [branch, setBranch] = useState(ask.branch);
   const account =
     accounts.find((each) => each.account === chosenAccount) ??
-    sendOpeningAccount(accounts, ask.repository);
+    sendOpeningAccount(accounts, ask.repository, fresh);
   const rows = useMemo(
-    () => (account === null ? [] : sendRepositories(account, ask.repository)),
-    [account, ask.repository],
+    () => (account === null ? [] : sendRepositories(account, ask.repository, fresh)),
+    [account, ask.repository, fresh],
   );
   // The suggested repository is picked until the person picks another.
   const picked =
@@ -138,6 +164,10 @@ export function useGithubSendAsk(input: {
         : null;
   const pickedRow = rows.find((row) => row.repository.fullName === picked) ?? null;
 
+  const change = detail.changes?.find((each) => each.number === ask.change);
+  // The change goes as it stands when the person presses: its head in HQ's detail now, else the
+  // one it was asked at. HQ refuses one that moved on in between (`changed`).
+  const seen = change?.repos.find((each) => each.repo === ask.repo)?.head ?? ask.head;
   const intent: PressIntent | undefined =
     orgId === null || appId === null || pickedRow === null || branch.trim() === ""
       ? undefined
@@ -153,12 +183,12 @@ export function useGithubSendAsk(input: {
           branch: branch.trim(),
           title: ask.title,
           body: ask.body,
-          seen: ask.head,
+          seen,
         });
-  const act = useOperationAct(intent);
+  // The last press stands, refused or not, until the next one, whatever is edited meanwhile.
+  const [pressed, setPressed] = useState<PressIntent | undefined>(undefined);
+  const act = useOperationAct(pressed);
   const send = githubSendOfAsk(detail.githubSends, ask);
-  const change = detail.changes?.find((each) => each.number === ask.change);
-  const headNow = change?.repos.find((each) => each.repo === ask.repo)?.head ?? undefined;
   const card = githubSendAskState({
     state: ask.state,
     url: ask.url,
@@ -175,8 +205,16 @@ export function useGithubSendAsk(input: {
         : act?.stage === "failed"
           ? { kind: "refused", words: act.reason ?? OPERATION_PRESS_REFUSED }
           : null,
-    headNow,
-    askedHead: ask.head,
+    // Open while HQ lists it among the open ones; merged once any repository holds its landing.
+    changeState:
+      change === undefined
+        ? undefined
+        : detail.openChanges?.some((each) => each.number === ask.change) === true
+          ? "open"
+          : change.repos.some((each) => each.mergedSha !== null)
+            ? "merged"
+            : "closed",
+    adding,
     held:
       offer.kind === "refused"
         ? offer.reason === "not_structure_writer"
@@ -191,12 +229,23 @@ export function useGithubSendAsk(input: {
     at: ask.answeredAt === null ? null : answeredAt(ask.answeredAt),
   });
 
-  // HQ's send done at the asked commit answers the ask, once, unless the person's Not now is on its way.
-  const doneUrl =
-    ask.state === "open" && send?.state === "done" ? send.pullRequest?.url : undefined;
+  // HQ's send done since the ask answers it, once, unless the person's Not now is on its way.
+  const done =
+    ask.state === "open" && send?.state === "done" && send.pullRequest !== undefined
+      ? { url: send.pullRequest.url, head: send.head }
+      : undefined;
+  const doneUrl = done?.url;
+  const doneHead = done?.head;
   useEffect(() => {
-    if (doneUrl !== undefined) void tell(requestId, { outcome: "sent", url: doneUrl });
-  }, [doneUrl, requestId, tell]);
+    if (doneUrl !== undefined && doneHead !== undefined)
+      void tell(requestId, { outcome: "sent", url: doneUrl, head: doneHead });
+  }, [doneUrl, doneHead, requestId, tell]);
+
+  // Leaving for GitHub notes what is there now; the trip comes back to this page, to this card.
+  const leaving = () => {
+    if (appId !== null) rememberLeaving(appId, tripKey, github.apps);
+  };
+  const back = () => returnWithSeen(window.location.href, appId ?? "", tripKey, github.apps);
 
   const notNow = () => void tell(requestId, { outcome: "declined" });
   return {
@@ -210,11 +259,12 @@ export function useGithubSendAsk(input: {
       onBranch: setBranch,
       onNotNow: notNow,
       onRetry: () => {
-        if (doneUrl !== undefined) void tell(requestId, { outcome: "sent", url: doneUrl });
+        if (done !== undefined) void tell(requestId, { outcome: "sent", ...done });
         else notNow();
       },
       onSend: () => {
         if (intent === undefined || operations === null || act?.stage === "working") return;
+        setPressed(() => intent);
         // Its state is the account's record of it, and HQ's detail; the promise says nothing more.
         void operations.press(intent).catch(() => undefined);
       },
@@ -224,6 +274,35 @@ export function useGithubSendAsk(input: {
       repo: ask.repo,
       title: ask.title,
     },
+    /** The picker's own step that adds a GitHub account, while the card stands on it. */
+    trip:
+      card.face !== "account" || ready === null
+        ? null
+        : {
+            apps: ready,
+            viewerId: github.viewerId,
+            admin,
+            usedApps,
+            orgName,
+            repo: ask.repo,
+            authority: target.authority,
+            returned: before?.returned ?? null,
+            installing: github.installing,
+            actions: {
+              install: async (githubAppId: number) => {
+                leaving();
+                return github.install(githubAppId, back());
+              },
+              make: async (owner: string | null, name: string) => {
+                leaving();
+                return github.make(owner, name, back());
+              },
+              again: github.again,
+              checking: github.checking,
+              leaving,
+            },
+            onBack: accounts.length === 0 ? null : () => setAdding(false),
+          },
     /** The account and repository choice, while an account is offered; `null` otherwise. */
     choice:
       accounts.length === 0
@@ -233,7 +312,10 @@ export function useGithubSendAsk(input: {
             accounts,
             checking: github.checking,
             again: github.again,
-            leaving: leavesNothing,
+            leaving,
+            /** Who may add one, where HQ does not let this person; `null` where it does. */
+            authority: target.authority,
+            onAdd: () => setAdding(true),
             nameOf: teammates,
             onAccount: (next: string) => {
               setAccount(next);
@@ -273,8 +355,22 @@ export function useGithubSendsDone(openKey: string, threadRef: ScopedThreadRef):
     for (const ask of open) {
       const send = githubSendOfAsk(githubSends, ask);
       const url = send?.state === "done" ? send.pullRequest?.url : undefined;
-      if (url !== undefined && !githubSendDeclinePending(ask.requestId))
-        void tell(ask.requestId, { outcome: "sent", url });
+      if (url !== undefined && send !== null && !githubSendDeclinePending(ask.requestId))
+        void tell(ask.requestId, { outcome: "sent", url, head: send.head });
     }
   }, [githubSends, open, tell]);
+
+  // Back from GitHub for one of these asks, the conversation shows its card, once; a connect ask
+  // of the same repository keeps its own way back (`MirrorAskWatch`).
+  const [returnedTo] = useState(() => githubSendReturnedTo(githubBack().seen));
+  const shown = useRef(false);
+  const returned = open.some((ask) => ask.requestId === returnedTo) ? returnedTo : null;
+  useEffect(() => {
+    if (returned === null || shown.current) return;
+    shown.current = true;
+    showAskInConversation({
+      askId: returned,
+      holds: (row) => (row as { readonly id?: string }).id === githubSendAskRowId(returned),
+    });
+  }, [returned]);
 }

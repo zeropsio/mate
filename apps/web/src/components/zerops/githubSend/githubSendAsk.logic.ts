@@ -78,9 +78,14 @@ export interface GithubSendAskRecord {
   readonly url: string | null;
   readonly answeredBy: string | null;
   readonly answeredAt: number | null;
+  /** When it was asked: only a send started since answers it. */
+  readonly askedAt: number;
 }
 
-const recordOf = (payload: GithubSendAskActivityPayload): GithubSendAskRecord => ({
+const recordOf = (
+  payload: GithubSendAskActivityPayload,
+  createdAt: string,
+): GithubSendAskRecord => ({
   requestId: payload.requestId,
   repo: payload.repo,
   change: payload.change,
@@ -94,6 +99,7 @@ const recordOf = (payload: GithubSendAskActivityPayload): GithubSendAskRecord =>
   url: payload.url,
   answeredBy: payload.answer?.by.kind === "person" ? payload.answer.by.subject : null,
   answeredAt: payload.answer?.at ?? null,
+  askedAt: Date.parse(createdAt),
 });
 
 /**
@@ -105,7 +111,9 @@ export function githubSendAskKey(
   requestId: string,
 ): string {
   const found = payloadsOf(activities).find(({ payload }) => payload.requestId === requestId);
-  return found === undefined ? "" : JSON.stringify(recordOf(found.payload));
+  return found === undefined
+    ? ""
+    : JSON.stringify(recordOf(found.payload, found.activity.createdAt));
 }
 
 /** The record back from its string; `null` for none. */
@@ -121,9 +129,16 @@ export function githubSendOpenAsksKey(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
 ): string {
   return payloadsOf(activities)
-    .flatMap(({ payload }) =>
+    .flatMap(({ activity, payload }) =>
       payload.state === "open"
-        ? [[payload.requestId, payload.repo, String(payload.change), payload.head].join("\t")]
+        ? [
+            [
+              payload.requestId,
+              payload.repo,
+              String(payload.change),
+              String(Date.parse(activity.createdAt)),
+            ].join("\t"),
+          ]
         : [],
     )
     .join("\n");
@@ -132,12 +147,31 @@ export function githubSendOpenAsksKey(
 /** The open asks back from their string. */
 export function githubSendOpenAsks(
   key: string,
-): ReadonlyArray<Pick<GithubSendAskRecord, "requestId" | "repo" | "change" | "head">> {
+): ReadonlyArray<Pick<GithubSendAskRecord, "requestId" | "repo" | "change" | "askedAt">> {
   if (key === "") return [];
   return key.split("\n").map((line) => {
-    const [requestId = "", repo = "", change = "0", head = ""] = line.split("\t");
-    return { requestId, repo, change: Number(change), head };
+    const [requestId = "", repo = "", change = "0", askedAt = "0"] = line.split("\t");
+    return { requestId, repo, change: Number(change), askedAt: Number(askedAt) };
   });
+}
+
+/**
+ * The key a send ask's trip to GitHub is remembered and carried back under, in the connect trip's
+ * own marker (`SEEN_PARAM`) where a connect carries its repository: `send:` and the request, which
+ * no repository's name can be, so a connect ask of the same repository never takes it.
+ */
+export const githubSendTripKey = (requestId: string): string =>
+  `send:${encodeURIComponent(requestId)}`;
+
+/** The send ask a trip came back for (`<project>|send:<request>|<ids>`); `null` for any other. */
+export function githubSendReturnedTo(seen: string | null): string | null {
+  const key = seen?.split("|")[1];
+  if (key === undefined || !key.startsWith("send:")) return null;
+  try {
+    return decodeURIComponent(key.slice("send:".length));
+  } catch {
+    return null;
+  }
 }
 
 /** The card's title: the verb and its subject. */
@@ -156,10 +190,6 @@ export const GITHUB_SEND_ONCE = "Goes out as one commit. Nothing stays connected
 export const GITHUB_SEND_HELD =
   "Only an Owner or Admin can send it to GitHub. It waits for one, who answers here.";
 
-/** What the card says where the organization's apps reach no GitHub account yet. */
-export const GITHUB_SEND_NO_ACCOUNT =
-  "Mate works in no GitHub account yet. An Owner or Admin adds one in Settings › Automation, then it can be sent.";
-
 /** A done pull request, as the card links it: "Pull request #412 on GitHub". */
 export const sentPullRequestWords = (number: number | null): string =>
   number === null ? "Pull request on GitHub" : `Pull request #${String(number)} on GitHub`;
@@ -171,16 +201,18 @@ export function pullRequestNumber(url: string): number | null {
 }
 
 /**
- * HQ's newest send of the asked change from its repository at the asked commit, to whichever GitHub
- * repository; `null` while HQ shows none. A send of another commit is another version's.
+ * HQ's newest send of the asked change from its repository that started once the ask was open,
+ * whatever commit it carried, to whichever GitHub repository; `null` while HQ shows none. An older
+ * send answered an older ask.
  */
 export function githubSendOfAsk(
   sends: ReadonlyArray<HqGithubSend> | undefined,
-  ask: Pick<GithubSendAskRecord, "repo" | "change" | "head">,
+  ask: Pick<GithubSendAskRecord, "repo" | "change" | "askedAt">,
 ): HqGithubSend | null {
   let newest: HqGithubSend | null = null;
   for (const send of sends ?? []) {
-    if (send.change !== ask.change || send.repo !== ask.repo || send.head !== ask.head) continue;
+    if (send.change !== ask.change || send.repo !== ask.repo) continue;
+    if (Date.parse(send.at) < ask.askedAt) continue;
     if (newest === null || Date.parse(send.at) >= Date.parse(newest.at)) newest = send;
   }
   return newest;
@@ -188,12 +220,14 @@ export function githubSendOfAsk(
 
 /**
  * The repositories an account offers a send, the suggested one first, then the rest by name, the
- * archived ones last and not pickable. Another code repository using one keeps it pickable: a send
- * writes only its own branch there.
+ * archived ones last and not pickable, those a trip to GitHub just added marked new (`fresh`,
+ * lowercased). Another code repository using one keeps it pickable: a send writes only its own
+ * branch there.
  */
 export function sendRepositories(
   account: PickerAccount,
   suggested: string | null,
+  fresh: ReadonlySet<string>,
 ): ReadonlyArray<PickerRepository> {
   const wanted = suggested?.toLowerCase();
   const rows = account.reach.map(({ repository, app, installation }): PickerRepository => ({
@@ -204,7 +238,7 @@ export function sendRepositories(
     suggested: !repository.archived && repository.fullName.toLowerCase() === wanted,
     nameMatches: false,
     current: false,
-    fresh: false,
+    fresh: fresh.has(repository.fullName.toLowerCase()),
   }));
   const order = (row: PickerRepository) => (row.suggested ? 0 : row.inactive === null ? 1 : 2);
   return rows.toSorted(
@@ -212,16 +246,23 @@ export function sendRepositories(
   );
 }
 
-/** The account the choice opens on: the one that reaches the suggested repository, else the first. */
+/**
+ * The account the choice opens on: the one that reaches the suggested repository, else the one a
+ * trip to GitHub just added repositories to, else the first.
+ */
 export function sendOpeningAccount(
   accounts: ReadonlyArray<PickerAccount>,
   suggested: string | null,
+  fresh: ReadonlySet<string>,
 ): PickerAccount | null {
   const wanted = suggested?.toLowerCase();
-  return (
+  const reaching = (test: (name: string) => boolean) =>
     accounts.find((each) =>
-      each.reach.some(({ repository }) => repository.fullName.toLowerCase() === wanted),
-    ) ??
+      each.reach.some(({ repository }) => test(repository.fullName.toLowerCase())),
+    );
+  return (
+    reaching((name) => name === wanted) ??
+    reaching((name) => fresh.has(name)) ??
     accounts[0] ??
     null
   );
@@ -237,11 +278,11 @@ const whoAndWhen = (by: string | null, at: string | null): string | null => {
 export type GithubSendFace =
   | "reading"
   | "waiting"
-  | "noAccount"
+  | "account"
   | "sending"
   | "done"
   | "failed"
-  | "movedOn"
+  | "ended"
   | "held"
   | "notNow"
   | "replaced";
@@ -256,9 +297,10 @@ export interface GithubSendCard {
 }
 
 /**
- * Where the send card stands, from the engine's record, HQ's send at the ask's head, this tab's
- * press and answer, the change as HQ shows it now and whether this person may send. One decision:
- * the card draws its answer.
+ * Where the send card stands, from the engine's record, HQ's send since the ask, this tab's press
+ * and answer, the change as HQ shows it now, the organization's GitHub accounts and whether this
+ * person may send. One decision: the card draws its answer. `account` is the picker's own step
+ * that adds a GitHub account: where none is added yet, or at the choice's Add account.
  */
 export function githubSendAskState(input: {
   readonly state: GithubSendAskActivityPayload["state"];
@@ -268,7 +310,7 @@ export function githubSendAskState(input: {
   readonly declining: boolean;
   /** The engine's refusal of this tab's answer, in its words. */
   readonly answerRefused: string | null;
-  /** HQ's send of the change at the ask's head (`githubSendOfAsk`). */
+  /** HQ's newest send of the change since the ask (`githubSendOfAsk`). */
   readonly send: Pick<HqGithubSend, "state" | "pullRequest"> | null;
   /** HQ's refusal of that send, in the send's words; `null` unless it failed. */
   readonly sendRefused: string | null;
@@ -277,9 +319,10 @@ export function githubSendAskState(input: {
     | { readonly kind: "working" }
     | { readonly kind: "refused"; readonly words: string }
     | null;
-  /** The change's head in the repository now; `undefined` while HQ has not said. */
-  readonly headNow: string | null | undefined;
-  readonly askedHead: string;
+  /** The change's state as HQ shows it now (`open`, `merged`, `closed`); `undefined` while unread. */
+  readonly changeState: string | undefined;
+  /** The person pressed the choice's Add account. */
+  readonly adding: boolean;
   /**
    * HQ's words where it does not let this person send it (`GITHUB_SEND_HELD` where an Owner or
    * Admin does); `null` where it does.
@@ -287,7 +330,7 @@ export function githubSendAskState(input: {
   readonly held: string | null;
   /** The organization's GitHub apps as read; `null` while they are read. */
   readonly apps: GitMirrorApps | null;
-  /** Whether any account the apps reach is offered. */
+  /** How many accounts the apps reach. */
   readonly accounts: number;
   readonly change: number;
   readonly mateName: string;
@@ -303,7 +346,7 @@ export function githubSendAskState(input: {
       kind: "done",
       // The link says what became of it; the line only who sent it and when, as the record says.
       words: recorded ? whoAndWhen(input.by, input.at) : null,
-      told: GITHUB_SEND_ONCE,
+      told: null,
     },
     refusal: null,
     pullRequest:
@@ -345,24 +388,20 @@ export function githubSendAskState(input: {
       state: { kind: "working", words: OPENING_PULL_REQUEST, pressed: "main" },
       ...none,
     };
-  if (input.headNow !== undefined && input.headNow !== input.askedHead)
+  if (input.changeState === "merged" || input.changeState === "closed")
     return {
-      face: "movedOn",
+      face: "ended",
       state: {
         kind: "othersToAnswer",
-        words: `#${String(input.change)} moved on since this was asked. ${input.mateName} asks again with the new version.`,
+        words: `#${String(input.change)} was ${input.changeState} meanwhile, so there is nothing to send.`,
       },
       ...none,
     };
   if (input.held !== null)
     return { face: "held", state: { kind: "othersToAnswer", words: input.held }, ...none };
   if (input.apps === null) return { face: "reading", state: { kind: "waiting" }, ...none };
-  if (input.apps.kind === "ready" && input.accounts === 0)
-    return {
-      face: "noAccount",
-      state: { kind: "othersToAnswer", words: GITHUB_SEND_NO_ACCOUNT },
-      ...none,
-    };
+  if (input.apps.kind === "ready" && (input.accounts === 0 || input.adding))
+    return { face: "account", state: { kind: "waiting" }, ...none };
   const refusal =
     input.press?.kind === "refused"
       ? input.press.words

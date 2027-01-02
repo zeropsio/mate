@@ -45,7 +45,7 @@ import { StartAsk } from "~/components/ask/StartAsk";
 import { startAskRows } from "~/components/ask/startAsk.logic";
 import { scheduleAskRequest } from "~/components/ask/scheduleAsk.logic";
 import { AppSchedulesView } from "~/components/zerops/projectAutomation/sourceForms";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import {
@@ -53,6 +53,7 @@ import {
   GithubConnectReading,
   GithubRepositoryChoice,
 } from "~/components/zerops/github/GithubConnectPicker";
+import { PlusIcon } from "lucide-react";
 import { pickerAccounts } from "~/components/zerops/github/githubConnect.logic";
 import { GithubSendAskCard } from "~/components/zerops/githubSend/GithubSendAskCard";
 import {
@@ -1641,10 +1642,11 @@ const SEND_STATES = [
   ["waiting", "Needs you"],
   ["reading", "Reading GitHub"],
   ["noAccount", "No GitHub account yet"],
+  ["addAccount", "Add an account"],
   ["sending", "Sending"],
   ["done", "Done"],
   ["branchTaken", "Failed: branch taken"],
-  ["movedOn", "Moved on"],
+  ["ended", "Change merged meanwhile"],
   ["held", "Held for an Owner or Admin"],
   ["notNow", "Not now"],
 ] as const;
@@ -1652,7 +1654,6 @@ type SendState = (typeof SEND_STATES)[number][0];
 const SEND = {
   repo: "shop",
   change: 13,
-  head: "a".repeat(40),
   branch: "mate/13-card-checkout",
   title: "Checkout takes cards",
   body: "Adds card payments to checkout.\n\n- A **Pay by card** step after the address\n- Receipts by email\n\nTried on the Preview with a test card.",
@@ -1661,6 +1662,7 @@ const SEND = {
   pull: "https://github.com/acme/shop/pull/412",
 };
 const SEND_ACCOUNTS = pickerAccounts(MIRROR_READY, "u-ada", []);
+const NO_FRESH: ReadonlySet<string> = new Set();
 
 function Send() {
   const [state, setState] = useState<SendState>(
@@ -1671,11 +1673,11 @@ function Send() {
   const [picked, setPicked] = useState<string | null>(null);
   const account =
     SEND_ACCOUNTS.find((each) => each.account === chosen) ??
-    sendOpeningAccount(SEND_ACCOUNTS, SEND.repository);
-  const rows = account === null ? [] : sendRepositories(account, SEND.repository);
+    sendOpeningAccount(SEND_ACCOUNTS, SEND.repository, NO_FRESH);
+  const rows = account === null ? [] : sendRepositories(account, SEND.repository, NO_FRESH);
   const card = githubSendAskState({
-    state: state === "notNow" ? "declined" : "open",
-    url: null,
+    state: state === "notNow" ? "declined" : state === "done" ? "sent" : "open",
+    url: state === "done" ? SEND.pull : null,
     declining: false,
     answerRefused: null,
     send:
@@ -1689,15 +1691,15 @@ function Send() {
         ? "That branch on GitHub holds work this change didn't put there, so nothing was sent. Choose another branch name and send again."
         : null,
     press: state === "sending" ? { kind: "working" } : null,
-    headNow: state === "movedOn" ? "b".repeat(40) : SEND.head,
-    askedHead: SEND.head,
+    changeState: state === "ended" ? "merged" : "open",
+    adding: state === "addAccount",
     held: state === "held" ? GITHUB_SEND_HELD : null,
     apps: state === "reading" ? null : state === "noAccount" ? MIRROR_APPS_NONE : MIRROR_APPS,
     accounts: state === "noAccount" ? 0 : SEND_ACCOUNTS.length,
     change: SEND.change,
     mateName: MATE,
-    by: state === "notNow" ? "Ada" : null,
-    at: state === "notNow" ? "12:20" : null,
+    by: state === "notNow" || state === "done" ? "Ada" : null,
+    at: state === "notNow" || state === "done" ? "12:20" : null,
   });
   const shown = picked ?? rows.find((row) => row.suggested)?.repository.fullName ?? null;
   return (
@@ -1716,7 +1718,17 @@ function Send() {
             <GithubRepositoryChoice
               account={account}
               accounts={SEND_ACCOUNTS}
-              checkAgain={null}
+              addAccount={
+                <Button onClick={() => setState("addAccount")} variant="ghost">
+                  <PlusIcon aria-hidden="true" />
+                  Add account
+                </Button>
+              }
+              checkAgain={
+                <InlineButton onClick={NOTHING} tone="muted">
+                  Check again
+                </InlineButton>
+              }
               leaving={NOTHING}
               nameOf={(id) => PEOPLE[id]}
               onAccount={(next) => {
@@ -1744,6 +1756,29 @@ function Send() {
         reason={SEND.reason}
         repo={SEND.repo}
         title={SEND.title}
+        trip={
+          state === "noAccount" || state === "addAccount"
+            ? {
+                actions: {
+                  install: async () => false,
+                  make: async () => false,
+                  again: NOTHING,
+                  checking: false,
+                  leaving: NOTHING,
+                },
+                admin: true,
+                apps: state === "noAccount" ? MIRROR_APPS_NONE : MIRROR_APPS,
+                authority: null,
+                installing: { kind: "idle" },
+                onBack: state === "addAccount" ? () => setState("waiting") : null,
+                orgName: "Acme",
+                repo: SEND.repo,
+                returned: null,
+                usedApps: [],
+                viewerId: "u-ada",
+              }
+            : null
+        }
       />
     </Specimen>
   );

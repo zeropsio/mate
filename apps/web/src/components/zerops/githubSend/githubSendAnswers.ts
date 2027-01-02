@@ -19,7 +19,7 @@ import { useMateCommand } from "~/zerops/accountEnvironments";
 
 /** How the person, or HQ's done send, answered: never a token. */
 type GithubSendSaid =
-  | { readonly outcome: "sent"; readonly url: string }
+  | { readonly outcome: "sent"; readonly url: string; readonly head: string }
   | { readonly outcome: "declined" };
 
 interface GithubSendAnswer {

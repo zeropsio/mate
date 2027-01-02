@@ -538,10 +538,11 @@ both compact.
 
 - **Send to GitHub**: one change's files as one new commit HQ makes (never the change's own
   history), pushed to a branch of a GitHub repository the person picks with the connect picker's
-  own account and repository choice, with one pull request opened from it. Its one quiet line says
-  it: "Goes out as one commit. Nothing stays connected." It never offers
-  to create a repository or a token; once the change moved on it offers no press, and its Mate asks
-  again. Done, it links "Pull request #n on GitHub".
+  own account and repository choice (an account is added by the picker's own step), with one pull
+  request opened from it. It sends the change as it stands at the press, and its one quiet line
+  says so while it waits: "Goes out as one commit. Nothing stays connected." It never offers to
+  create a repository or a token; once the change was merged or closed it offers no press. Done,
+  it links "Pull request #n on GitHub", then who and when.
 
 - **Anatomy**: its kind and where it acts (This Mate, Stage, Production, Project or
   Organization, then the service), a title on one line that is a verb and its subject and says
