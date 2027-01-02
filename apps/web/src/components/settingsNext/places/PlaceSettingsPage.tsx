@@ -7,6 +7,7 @@ import { Loading } from "~/components/ui/loading";
 import { PageBody } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import { ProductionPageRemoval } from "~/components/zerops/ProductionRemoval";
+import { ACCESS_TITLE, AccessHelp } from "~/components/zerops/project/projectHelp";
 import { StageBuildSettings } from "~/components/zerops/stage/StageBuildSettings";
 import { StageRemoval } from "~/components/zerops/stage/StageRemoval";
 import { useStageRecord } from "~/zerops/useStageSettings";
@@ -55,7 +56,7 @@ export function PlaceSettingsPage({
         <>
           {stage === undefined ? null : <StageBuildSettings appId={groupId} stage={stage} />}
           {projectId === undefined || moved ? null : (
-            <Section title="Who has access">
+            <Section help={<AccessHelp />} title={ACCESS_TITLE}>
               <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
             </Section>
           )}

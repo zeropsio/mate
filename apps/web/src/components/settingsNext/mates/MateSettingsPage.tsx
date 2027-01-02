@@ -39,6 +39,7 @@ import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { MateMainPreview, MateWorkRow } from "~/components/zerops/place/MateMainPreview";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives";
+import { ACCESS_TITLE, AccessHelp } from "~/components/zerops/project/projectHelp";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
@@ -706,7 +707,7 @@ function ExistingMatePage({
           <>
             <MateAsksSetting name={name} projectId={projectId} />
             <FollowSettings level={{ level: "mate", projectId }} />
-            <Section title="Who has access">
+            <Section help={<AccessHelp />} title={ACCESS_TITLE}>
               <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
             </Section>
           </>

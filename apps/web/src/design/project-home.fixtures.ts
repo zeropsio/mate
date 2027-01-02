@@ -1750,9 +1750,15 @@ export const projectHomeFixtures = {
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
   "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "agents" }),
+  "mate-harbor-settings": stoppedOverview({
+    tab: "mates",
+    mate: "harbor-finch",
+    sub: "settings",
+  }),
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
   "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
   "place-kettle": kettle({ tab: "places", place: production }),
+  "place-kettle-settings": kettle({ tab: "places", place: production, sub: "settings" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code", repo: "weather" }),
   "links-kettle": kettle({ tab: "links" }),
