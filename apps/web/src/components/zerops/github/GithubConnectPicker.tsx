@@ -510,19 +510,13 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   const [chosenRepository, setPicked] = useState<string | null>(initial?.picked ?? null);
   // The repository HQ would create, named like the code until the person renames it.
   const [newName, setNewName] = useState(initial?.newName ?? repo);
-  // The GitHub organization typed to own the app the trip makes; `null`: not asked, its own account.
-  const [makeOwner, setMakeOwner] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [sent, setSent] = useState<Sent | null>(initial?.sent ?? null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [draft, setDraft] = useState(NO_TOKEN_DRAFT);
   const { url, token } = draft;
   const setToken = (typed: string) => setDraft((held) => tokenTyped(held, typed));
-  // The trip pressed and not refused: one press leaves once.
-  const [leaving, setLeaving] = useState(false);
-  useBackOnPage(useCallback(() => setLeaving(false), []));
-  const [tried, setTried] = useState(false);
-  const [pageOpened, setPageOpened] = useState(false);
+  const tripPresses = useAccountTrip(actions, props.installing);
   const account =
     accounts.find((each) => each.account === chosenAccount) ??
     accounts.find(
@@ -662,15 +656,6 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   // steps to add an account are where the picker opens.
   const opens =
     ready !== null && unansweredCount(ready) === 0 && !accounts.some(pickable(props.project, repo));
-  const leave = (trip: Promise<boolean>) => {
-    if (leaving) return;
-    setLeaving(true);
-    setTried(true);
-    void trip.then((left) => {
-      if (!left) setLeaving(false);
-    });
-  };
-
   let body: React.ReactNode;
   let foot: React.ReactNode;
   let card: React.ReactNode;
@@ -717,26 +702,11 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   } else if (step === "explain" || (step === "pick" && opens)) {
     ({ body, foot, card } = explainStep({
       ...props,
+      ...tripPresses,
       trip,
+      offersNewRepository: entry?.remote == null,
       onBack: step === "explain" && !opens ? () => setStep("pick") : null,
       onToken: () => setStep("token"),
-      pending: leaving || props.installing.kind === "working",
-      refusal:
-        tried && !leaving && props.installing.kind === "refused" ? props.installing.words : null,
-      onTrip: (app) => {
-        if (!leaving) leave(actions.install(app.appId));
-      },
-      makeOwner,
-      setMakeOwner,
-      onMake: (name) => {
-        if (!leaving && actions.make !== undefined)
-          leave(actions.make(makeOwner === null ? null : appOwner(makeOwner), name));
-      },
-      pageOpened,
-      onPage: () => {
-        actions.leaving();
-        setPageOpened(true);
-      },
     }));
   } else if (step === "token") {
     const canVerify =
@@ -811,20 +781,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   }
   const key = target !== null && progress !== null ? "progress" : step;
   if (density === "compact")
-    return (
-      <div className="grid gap-3" data-github-connect="">
-        <div
-          className="grid animate-zerops-appear content-start gap-3 motion-reduce:animate-none"
-          key={key}
-        >
-          {body}
-        </div>
-        <div className="flex flex-wrap items-center gap-2" data-github-connect-foot="">
-          {card}
-          {props.footerEnd}
-        </div>
-      </div>
-    );
+    return <CompactStep body={body} card={card} footerEnd={props.footerEnd} step={key} />;
   return (
     <>
       <DialogPanel>
@@ -1256,9 +1213,14 @@ export function GithubRepositoryChoice({
               <OutLink href={account.installation.manageUrl}>
                 Choose more of {account.account}'s repositories
               </OutLink>
-            </span>{" "}
-            · {notListed}
-            {checkAgain}
+            </span>
+            {notListed === null && checkAgain === null ? null : (
+              <>
+                {" "}
+                · {notListed}
+                {checkAgain}
+              </>
+            )}
           </Text>
         </>
       )}
@@ -1437,29 +1399,149 @@ function NewRepositoryRow({
   );
 }
 
+/** The presses that leave for GitHub to add an account, and where they stand (`useAccountTrip`). */
+interface AccountTripPresses {
+  /** The trip is asked for: the press waits. */
+  readonly pending: boolean;
+  /** HQ refused the trip, in its words. */
+  readonly refusal: string | null;
+  readonly onTrip: (app: GitMirrorAppEntry) => void;
+  /** The GitHub organization typed to own the app; `null`: not asked for. */
+  readonly makeOwner: string | null;
+  readonly setMakeOwner: (owner: string | null) => void;
+  readonly onMake: (name: string) => void;
+  /** GitHub's own install page was opened in another tab. */
+  readonly pageOpened: boolean;
+  readonly onPage: () => void;
+}
+
+/** One trip to GitHub at a time: pressed and not refused, it leaves once, until back on the page. */
+function useAccountTrip(
+  actions: Pick<GithubConnectActions, "install" | "make" | "leaving">,
+  installing: GitMirrorInstallAction,
+): AccountTripPresses {
+  // The GitHub organization typed to own the app the trip makes; `null`: not asked, its own account.
+  const [makeOwner, setMakeOwner] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  useBackOnPage(useCallback(() => setLeaving(false), []));
+  const [tried, setTried] = useState(false);
+  const [pageOpened, setPageOpened] = useState(false);
+  const leave = (trip: Promise<boolean>) => {
+    if (leaving) return;
+    setLeaving(true);
+    setTried(true);
+    void trip.then((left) => {
+      if (!left) setLeaving(false);
+    });
+  };
+  return {
+    pending: leaving || installing.kind === "working",
+    refusal: tried && !leaving && installing.kind === "refused" ? installing.words : null,
+    onTrip: (app) => {
+      if (!leaving) leave(actions.install(app.appId));
+    },
+    makeOwner,
+    setMakeOwner,
+    onMake: (name) => {
+      if (!leaving && actions.make !== undefined)
+        leave(actions.make(makeOwner === null ? null : appOwner(makeOwner), name));
+    },
+    pageOpened,
+    onPage: () => {
+      actions.leaving();
+      setPageOpened(true);
+    },
+  };
+}
+
+/** A step in an ask card: its body, then the card's one footer row, its press first. */
+function CompactStep(props: {
+  readonly body: React.ReactNode;
+  readonly card: React.ReactNode;
+  readonly footerEnd: React.ReactNode;
+  readonly step: string;
+}) {
+  return (
+    <div className="grid gap-3" data-github-connect="">
+      <div
+        className="grid animate-zerops-appear content-start gap-3 motion-reduce:animate-none"
+        key={props.step}
+      >
+        {props.body}
+      </div>
+      <div className="flex flex-wrap items-center gap-2" data-github-connect-foot="">
+        {props.card}
+        {props.footerEnd}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The picker's own step that adds a GitHub account, alone, in an ask card: the trip `githubTrip`
+ * decides (install, make, or ask an Owner or Admin), its one press, "Continue on GitHub", and
+ * Back to the accounts where there are some. A send to GitHub holds it where no account is added
+ * yet, or at its choice's Add account; the trip comes back as the holder's `actions` say.
+ */
+export function GithubAccountTrip(props: {
+  readonly apps: GitMirrorApps;
+  readonly viewerId: string | null;
+  /** This person may make the organization's app (an Owner or Admin). */
+  readonly admin: boolean;
+  /** The org apps the project's other repositories go through, most used first. */
+  readonly usedApps: ReadonlyArray<number>;
+  readonly orgName: string | undefined;
+  /** The code repository, as the steps name it. */
+  readonly repo: string;
+  /** Who may add one, where HQ does not let this person; `null` where it does. */
+  readonly authority: string | null;
+  readonly returned: "requested" | "waiting" | null;
+  readonly installing: GitMirrorInstallAction;
+  readonly actions: Pick<
+    GithubConnectActions,
+    "install" | "make" | "again" | "checking" | "leaving"
+  >;
+  /** Back to the accounts; `null` where there are none to go back to. */
+  readonly onBack: (() => void) | null;
+  readonly footerEnd?: React.ReactNode;
+}) {
+  const presses = useAccountTrip(props.actions, props.installing);
+  const { body, card } = explainStep({
+    ...props,
+    ...presses,
+    density: "compact",
+    offersNewRepository: false,
+    trip: githubTrip({
+      apps: props.apps.kind === "ready" ? props.apps.apps : [],
+      viewerId: props.viewerId,
+      used: props.usedApps,
+      makes: props.admin && props.actions.make !== undefined,
+      organization: props.orgName,
+    }),
+    // A token connects; it sends nothing, and an ask card offers none.
+    onToken: () => {},
+  });
+  return <CompactStep body={body} card={card} footerEnd={props.footerEnd} step="explain" />;
+}
+
 /**
  * Before leaving for GitHub: what its pages will ask, as numbered steps, and the one press that
  * goes there. What the trip does is decided (`GithubTrip`), never asked.
  */
 function explainStep(
-  input: GithubConnectPickerViewProps & {
-    readonly trip: GithubTrip;
-    /** Back to the accounts; `null` where the picker opens here, with none to go back to. */
-    readonly onBack: (() => void) | null;
-    readonly onToken: () => void;
-    /** The trip is asked for: the press waits. */
-    readonly pending: boolean;
-    /** HQ refused the trip, in its words. */
-    readonly refusal: string | null;
-    readonly onTrip: (app: GitMirrorAppEntry) => void;
-    /** The GitHub organization typed to own the app; `null`: not asked for. */
-    readonly makeOwner: string | null;
-    readonly setMakeOwner: (owner: string | null) => void;
-    readonly onMake: (name: string) => void;
-    /** GitHub's own install page was opened in another tab. */
-    readonly pageOpened: boolean;
-    readonly onPage: () => void;
-  },
+  input: Pick<
+    GithubConnectPickerViewProps,
+    "apps" | "orgName" | "repo" | "viewerId" | "density" | "authority" | "returned"
+  > &
+    AccountTripPresses & {
+      readonly actions: Pick<GithubConnectActions, "leaving" | "checking" | "again">;
+      /** The steps say to make an empty repository on GitHub first: the code has none yet. */
+      readonly offersNewRepository: boolean;
+      readonly trip: GithubTrip;
+      /** Back to the accounts; `null` where the picker opens here, with none to go back to. */
+      readonly onBack: (() => void) | null;
+      readonly onToken: () => void;
+    },
 ): StepParts {
   const { apps, orgName, actions, repo, viewerId, trip } = input;
   const size = pressSize(input.density);
@@ -1573,7 +1655,7 @@ function explainStep(
           ) : null}
           <Text className="empty:hidden" render={<p />} variant="note">
             {trip.kind === "install" ? `GitHub's page calls Mate “${trip.app.name}”. ` : null}
-            {input.entry?.remote == null ? <>No repository yet? {newRepository} first.</> : null}
+            {input.offersNewRepository ? <>No repository yet? {newRepository} first.</> : null}
             {trip.kind === "make" && input.makeOwner === null ? (
               <>
                 {" "}
