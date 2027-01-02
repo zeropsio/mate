@@ -20,7 +20,6 @@ import {
   mergedCardLinks,
   openCopyAt,
   placeSites,
-  releaseEffectParts,
   stageBehindRepos,
   stoppedMateParts,
   turnParts,
@@ -29,7 +28,6 @@ import {
   type MergedCardMain,
   type CopyFollow,
   type ChangeSites,
-  type ReleaseEffectParts,
   runsAtDoors,
   type AwaitsAddress,
   type StageHold,
@@ -47,7 +45,6 @@ import {
 } from "../../../zerops/mainPreview.ts";
 import { changeStandingLine, type NamedStanding } from "../../../zerops/mateNextStep.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
-import { serviceStands } from "../../../zerops/platformStatus.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -113,7 +110,6 @@ import { productionPlaceOf as productionPlace } from "../place/productionPlace.t
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import type { PublicAddress } from "../../../zerops/placeAddresses.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
-import { projectServices } from "../services.ts";
 import { withStageServices } from "../placedServices.ts";
 import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
@@ -714,7 +710,6 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
             "stage",
             placeDoors(open),
             { groupId: appId, mateProjectId: undefined },
-            appCalledParts(read, orgId, appId),
             projectId === undefined ? undefined : { projectId, addresses: open },
           ),
         },
@@ -930,7 +925,6 @@ export const productionSitesOf: Projection<
       "production",
       placeDoors(place.open),
       { groupId: appId, mateProjectId: undefined },
-      appCalledParts(read, orgId, appId),
       { projectId: production.target.projectId, addresses: place.open },
     );
   },
@@ -981,7 +975,6 @@ export const placeSitesOf: Projection<PlaceSitesKey, ChangeSites | undefined> = 
       at.place,
       placeDoors(open),
       { groupId: key.appId, mateProjectId: undefined },
-      appCalledParts(read, key.orgId, key.appId),
       { projectId: at.projectId, addresses: open },
     );
   },
@@ -995,56 +988,6 @@ export const placeSitesOf: Projection<PlaceSitesKey, ChangeSites | undefined> = 
       ...(at === undefined
         ? []
         : (placePage.demand?.(read, { orgId: key.orgId, projectId: at.projectId }) ?? [])),
-    ];
-  },
-};
-
-/** One release of an application, by its tag. */
-export interface ReleaseEffectsKey {
-  readonly orgId: string;
-  readonly appId: string;
-  readonly tag: string;
-}
-
-/**
- * What one release does to Production besides its deploys, as parts (`releaseEffectParts`): the
- * services its record names it creates or changes (`Release.effects`), each creation standing as HQ
- * says it went, and else as Production's platform answers for the service. Every surface that says
- * where a release went live reads it beside Production's doors (`withEffectParts`): the release's
- * sheet, and a released change's card and sheet (`changeEffectParts`). None where HQ's record says
- * none or is not read.
- */
-export const releaseEffectPartsOf: Projection<ReleaseEffectsKey, ReleaseEffectParts | undefined> = {
-  name: "releaseEffectPartsOf",
-  keyOf: ({ orgId, appId, tag }) => JSON.stringify([orgId, appId, tag]),
-  derive: (read, { orgId, appId, tag }) => {
-    const effects = read
-      .derived(hqAppDetail, { orgId, appId })
-      .releases?.find((release) => release.tag === tag)?.effects;
-    if (effects === undefined || effects.length === 0) return undefined;
-    const production = read.derived(productionPlace, { orgId, appId });
-    const services =
-      production?.target.kind === "zerops"
-        ? read.derived(projectServices, { orgId, projectId: production.target.projectId }).services
-        : undefined;
-    return releaseEffectParts({
-      effects,
-      active: new Map(
-        (services ?? []).map(
-          (service) => [service.name, serviceStands(service.status) === "running"] as const,
-        ),
-      ),
-    });
-  },
-  equals: sameValue,
-  // The application's releases, with Production's services (`placePage`).
-  demand: (read, { orgId, appId }) => {
-    const production = read.derived(productionPlace, { orgId, appId });
-    return [
-      { family: "hqAppDetail", ownerId: appId },
-      ...(production?.target.kind !== "zerops"
-        ? []
-        : (placePage.demand?.(read, { orgId, projectId: production.target.projectId }) ?? [])),
     ];
   },
 };

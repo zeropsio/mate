@@ -7,7 +7,6 @@ import type { ChangePlace } from "@t3tools/client-runtime/zerops/changeSites";
 import { ZeropsUserId } from "@t3tools/contracts";
 
 import type { AppPart } from "~/components/zerops/addresses/openApp.logic";
-import type { CopyStartView } from "~/components/zerops/addresses/partMark.logic";
 
 import type { EvidenceFixture } from "./mount";
 import { minutesAgo } from "./time.fixtures";
@@ -19,10 +18,10 @@ export interface OpenAppRow {
   /** Where its parts run. */
   readonly place: ChangePlace;
   readonly parts: ReadonlyArray<AppPart>;
-  /** Its list stands open. */
-  readonly open?: boolean;
-  /** How each part's start stands, where it was pressed. */
-  readonly start?: CopyStartView;
+  /** Whose copy it is. */
+  readonly of?: string;
+  readonly mainOf?: string;
+  readonly lasts?: string;
 }
 
 const NAMES = [
@@ -67,10 +66,9 @@ const production = (name: string): AppPart => {
   };
 };
 
-const productionRow = (count: number, open = true): OpenAppRow => ({
+const productionRow = (count: number): OpenAppRow => ({
   place: "production",
   parts: NAMES.slice(0, count).map(production),
-  open,
 });
 
 /** A Draft's dev copy's part: running at its generated host, opened beside the chat. */
@@ -86,29 +84,53 @@ const draft = (name: string, changed: boolean): AppPart => {
   };
 };
 
+const LASTS = "Temporary, until it’s merged";
+const DRAFT = { place: "draft", of: "Draft #32", lasts: LASTS } as const;
+const PREVIEW = { place: "preview", of: "Preview #32", lasts: LASTS } as const;
+
+/** An app at one long domain of its own. */
+const long = (name: string, host: string): AppPart => ({
+  ...production("api"),
+  key: name,
+  name,
+  address: { ...served(host), groupId },
+  addresses: { all: [served(host)], projectId },
+});
+
 const ROWS = {
   "one-app": {
     ...productionRow(1),
-    parts: [{ ...production("api"), key: "app", name: "app" }],
+    parts: [long("app", "almanac.example")],
   },
   "twelve-apps": productionRow(12),
   "change-twelve": {
-    place: "draft",
+    ...DRAFT,
     parts: NAMES.map((name) => draft(name, ["app", "api", "billing"].includes(name))),
-    open: true,
   },
   "seven-addresses": productionRow(3),
+  "long-names": {
+    place: "production",
+    parts: [
+      long("customerportal", "portal.customers.almanac-logistics.example"),
+      long("notificationsgateway", "notifications-gateway.almanac-logistics.example"),
+      long(
+        "warehousemanagementadmin",
+        "warehouse-management-admin.internal.almanac-logistics.example",
+      ),
+    ],
+  },
   "main-beside": {
     place: "draft",
+    of: "From this reply",
+    mainOf: "Otto's app",
     parts: [
       { ...draft("app", true), changed: undefined },
       { ...draft("api", true), changed: undefined, main: true },
       { ...draft("admin", true), changed: undefined, main: true },
     ],
-    open: true,
   },
   building: {
-    place: "preview",
+    ...PREVIEW,
     parts: [
       {
         key: "app",
@@ -120,18 +142,16 @@ const ROWS = {
       },
       { key: "api", name: "api", mark: "busy", words: "Building", changed: true },
     ],
-    open: true,
   },
   asleep: {
-    place: "draft",
+    ...DRAFT,
     parts: [
       { ...draft("app", true), mark: "asleep", words: "Asleep" },
       { ...draft("api", true), mark: "asleep", words: "Asleep" },
     ],
-    open: true,
   },
   stopped: {
-    place: "draft",
+    ...DRAFT,
     parts: [
       {
         key: "app",
@@ -142,11 +162,9 @@ const ROWS = {
         start: { appId: groupId, number: 32 },
       },
     ],
-    open: true,
-    start: { mark: "stopped", words: "Stopped", action: "Start" },
   },
   "start-refused": {
-    place: "draft",
+    ...DRAFT,
     parts: [
       {
         key: "app",
@@ -157,29 +175,13 @@ const ROWS = {
         start: { appId: groupId, number: 32 },
       },
     ],
-    open: true,
-    start: {
-      mark: "stopped",
-      words: "Didn't start",
-      action: "Start",
-      reason: "Zerops isn't answering. Try again in a minute.",
-    },
   },
   "didnt-build": {
-    place: "preview",
+    ...PREVIEW,
     parts: [
       draft("app", true),
       { key: "api", name: "api", mark: "failed", words: "Didn't build", changed: true },
     ],
-    open: true,
-  },
-  failed: {
-    place: "preview",
-    parts: [
-      { key: "app", name: "app", mark: "failed", words: "Didn't build", changed: true },
-      draft("api", true),
-    ],
-    open: true,
   },
 } as const satisfies Record<string, OpenAppRow>;
 
@@ -198,6 +200,9 @@ const seen = (row: OpenAppRow): EvidenceFixture<OpenAppRow> => ({
         canCreateProjects: false,
       },
     },
+    account: { orgId: "open-app-fixture", commits: [] },
+    // HQ refuses a start pressed here: the list says why.
+    refusals: { "wake-previews": { code: "unavailable", reason: "mate_unavailable" } },
   },
 });
 

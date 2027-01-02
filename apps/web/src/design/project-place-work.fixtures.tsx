@@ -228,19 +228,23 @@ const underWay = (line: Pick<PlaceLine, "words" | "run" | "clock">): PlaceWorkPa
 const RUN_SINCE = Date.now() - 64_000;
 
 /** Nothing of a place's work but what a state shows. */
-/** What runs there, opened from the page's top. */
+/** What opens there, from the page's top: the app at the domain its page names, then the rest. */
 const OPENS = (
   <OpenApp
-    parts={["app", "api", "admin", "docs", "worker"].map((name) => ({
-      key: `nursery-production-${name}`,
-      name,
-      mark: "running",
-      address: {
-        url: `https://${name}-616b-3000.prg1.zerops.app`,
-        host: `${name}-616b-3000.prg1.zerops.app`,
-        groupId: "nursery",
-      },
-    }))}
+    parts={["app", "api", "admin", "docs", "help"].map((name) => {
+      const made = `${name}-616b-3000.prg1.zerops.app`;
+      const all = (name === "app" ? ["shop.example", made] : [made]).map((host) => ({
+        url: `https://${host}`,
+        host,
+      }));
+      return {
+        key: `nursery-production-${name}`,
+        name,
+        mark: "running",
+        address: { url: all[0]!.url, host: all[0]!.host, groupId: "nursery" },
+        addresses: { projectId: "nursery-production", all },
+      };
+    })}
     place="production"
   />
 );

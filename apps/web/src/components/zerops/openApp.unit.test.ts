@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { appGroups, frontApp, type AppPart } from "./addresses/openApp.logic";
+import { appGroups, listedApps, type AppPart } from "./addresses/openApp.logic";
 
 const address = { url: "https://app.example", host: "app.example", groupId: "shop" };
 const runs = (key: string, more: Partial<AppPart> = {}): AppPart => ({
@@ -10,35 +10,38 @@ const runs = (key: string, more: Partial<AppPart> = {}): AppPart => ({
   address,
   ...more,
 });
-const worker: AppPart = { key: "worker", name: "worker", mark: "unknown" };
-const listed = (parts: ReadonlyArray<AppPart>) =>
-  appGroups(parts).map(({ head, parts: group }) => [head, ...group.map(({ key }) => key)]);
+const bare = (key: string, mark: AppPart["mark"]): AppPart => ({ key, name: key, mark });
+const grouped = (parts: ReadonlyArray<AppPart>) =>
+  appGroups(listedApps(parts)).map(({ head, parts: group }) => [
+    head,
+    ...group.map(({ key }) => key),
+  ]);
 
-// witness: apps/web/src/components/zerops/addresses/openApp.logic.ts |       part.mark === "failed", →       false,
-it("MN-OPENAPP: Open opens the front door, held there while it builds or did not build, and passes over a part with nothing to open; its list holds every part, a change's changed ones first, a run's own before its Mate's main's; breaks: a front door that failed hands Open to another app, which opens in its place", () => {
-  const front = (...parts: ReadonlyArray<AppPart>) => frontApp(parts)?.key;
+// witness: apps/web/src/components/zerops/addresses/openApp.logic.ts |         address !== undefined || start !== undefined || mark === "busy" || mark === "failed", →         true,
+it("MN-OPENAPP: Open lists by name every app that opens, will once it is up or started, or did not build, a change's changed ones first, a run's own before its Mate's main's, and no part that only runs; breaks: a worker or a database stands in the list with nothing to open", () => {
   expect([
-    front(runs("app"), runs("api")),
-    front(worker, runs("app")),
-    front({ key: "app", name: "app", mark: "busy" }, runs("api")),
-    front({ key: "app", name: "app", mark: "failed" }, runs("api")),
-    front(),
-  ]).toEqual(["app", "app", "app", "app", undefined]);
-  expect([
-    listed([runs("app"), worker]),
-    listed([runs("app", { changed: false }), runs("api", { changed: true })]),
-    listed([runs("app", { changed: true }), runs("api", { changed: true })]),
-    listed([runs("app"), runs("api", { main: true })]),
+    grouped([runs("web"), bare("worker", "running"), bare("db", "unknown"), runs("api")]),
+    grouped([
+      bare("web", "failed"),
+      bare("docs", "busy"),
+      { ...bare("api", "stopped"), start: { appId: "shop", number: 32 } },
+    ]),
+    grouped([runs("app", { changed: false }), runs("api", { changed: true })]),
+    grouped([runs("app", { changed: true }), runs("api", { changed: true })]),
+    grouped([runs("api", { main: true }), runs("app")]),
+    grouped([bare("worker", "running")]),
   ]).toEqual([
-    [[undefined, "app", "worker"]],
+    [[undefined, "api", "web"]],
+    [[undefined, "api", "docs", "web"]],
     [
       ["changed", "api"],
       ["beside", "app"],
     ],
-    [[undefined, "app", "api"]],
+    [[undefined, "api", "app"]],
     [
       [undefined, "app"],
       ["main", "api"],
     ],
+    [],
   ]);
 });

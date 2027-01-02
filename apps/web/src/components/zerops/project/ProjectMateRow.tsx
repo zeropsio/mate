@@ -13,6 +13,7 @@ import {
   type MateMainPreviewRead,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { Atom } from "effect/reactivity";
 import { useMemo, type ReactElement, type ReactNode } from "react";
 
@@ -61,7 +62,16 @@ export function ProjectMateRow({
         look="row"
         name={name}
         opens={
-          app === undefined ? <OpenAppSeat /> : <OpenApp parts={app.changed} place={app.place} />
+          app === undefined ? (
+            <OpenAppSeat />
+          ) : (
+            <OpenApp
+              keeps
+              of={MAIN_PREVIEW_WORDS.title(name)}
+              parts={app.changed}
+              place={app.place}
+            />
+          )
         }
         vault={vault === undefined ? undefined : { link: vault }}
         vaultHidden={theirs}

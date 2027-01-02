@@ -53,7 +53,7 @@ A UI change that departs from a line of this guide edits that line in the same c
     and is never cut. The answer to a press is said where it was pressed and only after it, so a list never moves
     under a hand.
   - **What a tooltip may say:** an icon's name and its key; in one short sentence, where a press leads or what it does
-    (Accept, Merge), or what a path's stop is and which press leads there; the address Open opens; a name cut or folded
+    (Accept, Merge), or what a path's stop is and which press leads there; the address a line of Open's list opens; a name cut or folded
     away, whole (`TooltipWhole`, only while it is cut); the exact figure behind a drawing. Never the press's label
     again (`t3code/no-tooltip-repeat`): a press whose label says it all has none.
   - **Under a finger:** what shows only under the pointer is drawn from the start (`pointer-coarse:`), and what opens
@@ -81,8 +81,8 @@ A UI change that departs from a line of this guide edits that line in the same c
   What only runs, and what its Mate does while nobody can press, stands flat in that seat's box, with no edge to press. **Open** stands
   beside it, and nothing else: asking its Mate for a change is a message, so it is a speech bubble in the head's corner, before the fold and the ···. Only a failure that waits for the reader puts **Check again** between them.
   Two edges hold it: its number, its stop's mark and its press start on the card's; its title and its stops' names on the title's. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
-  good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts is Open's
-  tooltip, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card beside the one
+  good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts heads Open's
+  list, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card beside the one
   stop it draws, which it names where there is nothing else to say, with a dot a stop after it. It is cut before it wraps; only somebody else's words for what is
   wrong (GitHub's, a check's) and a title take a line more. Its pages on the canvas are in its ··· at every width, a narrow card's fold too.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
@@ -162,7 +162,7 @@ One word for each thing:
   merged code". On its Mate's page it is always the top card's row after the Mate's work, never moved by its state: a
   dot (green runs, amber behind, red didn't build, hollow stopped or nothing yet), one line (**{Project} with
   everything merged so far** only while it runs all of it, **N changes behind** with **Update**, or what is wrong),
-  its **Open** at the row's end. The Mate's menu says the same with that button and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** in the list behind it. A change's card
+  its **Open** at the row's end. The Mate's menu is a pop already, so it holds the list itself, then one press to its Mate's tasks. A part whose newest deploy failed **didn't build** in that list. A change's card
   carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is
   building** (or **Main didn't build**); then main's app takes its place at the address that stays, whatever main does
   next. Live, it has none.
@@ -170,15 +170,18 @@ One word for each thing:
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. A running copy
-  of an app is opened by one button, the same component everywhere (`OpenApp`): **Open**, one word and one width
-  whatever it opens, the globe before it. It opens the front door beside the chat, or in a new tab where it cannot be
-  framed there. Asleep, a moon takes the globe's place and opening wakes it; while it starts or is built a ring turns
-  there and the button is held; stopped, the same button is **Start**. Its arrow always stands, and lists every app with every
-  address, one a line, each with its new tab and its copy, **opens first** on the one Open opens, searched by name from
-  nine apps up: never a row of links, never a **+N**. A change's list says what it **Changed here**, then what **Runs
-  beside it**; a turn's parts that run its Mate's main stand under **Main**. Where a part did not build the arrow has a red
-  dot, and the row or card it stands on says which in words. Its tooltip says how the app stands and its address. Draft,
-  Preview and Stage are never its word. The signpost is domains' (**Manage domains**), the globe never is.
+  of an app is opened by one button, the same component everywhere (`OpenApp`): **Open**, one word, one width
+  and one face, the globe before it. It always opens the list of the apps that run there, for one app as for twelve, and
+  never opens one by itself: no default, no better guess, since which app is wanted changes with what the person is doing.
+  The list is headed by whose copy it is (**Production**, **Juno's app**, **Draft #12** with how long its addresses last),
+  then every app by name with every address, one a line, its own domain first, each with its copy and its new tab,
+  searched by name from nine apps up: never a row of links, never a **+N**, and an address breaks to a second line before
+  it is cut. A line opens beside the chat, or in a new tab where it cannot be framed there. Only what a person opens is
+  listed, with what will open once it is up (**Building**, **Asleep**, **Stopped** with **Start**) and what **didn't
+  build**: never a worker or a database that only runs. A change's list says what it **Changed here**, then what **Runs
+  beside it**; a reply's is **From this reply**, then its Mate's app under that app's name. How an app stands is said on
+  its line, what is wrong by the row or card the button is on, never by the button. Draft, Preview and Stage are never its
+  word. The signpost is domains' (**Manage domains**), the globe never is.
   On the project page a place's row has **Manage domains**, **Vault** and Open at its end, a Mate's row Vault and Open,
   and no press to its conversation, which the menu has; both stand in straight columns, their room kept where one has
   nothing to open, and on a phone on one line under the row's words. A place's row is its mark, its name and one line:

@@ -28,7 +28,8 @@
 import { AnimatedHeight } from "~/components/AnimatedHeight";
 import { TimelineRowKeyCtx } from "~/components/chat/keptOpens";
 import { RowHeightStepsCtx, useRowHeightSteps } from "~/components/chat/useRowHeightSteps";
-import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
+import { PLACE_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   askToChange,
   CHANGE_CARD_WORDS,
@@ -95,6 +96,7 @@ import {
   type ChangeCardLinks,
 } from "@t3tools/client-runtime/zerops/changeSites";
 import { OpenApp } from "../addresses/OpenApp";
+import { listedApps } from "../addresses/openApp.logic";
 import { ON_CANVAS_WORD, useOnCanvas } from "../designs/review/ChangeOnCanvas";
 import type { CrewCardAct, CrewCardActions, CrewOnCard } from "../../ask/crewOnCard.logic";
 import { PiecesMeter } from "../../ask/EndedRunRow";
@@ -1051,11 +1053,11 @@ export function PressAnswer({
 export const pressRefused = (why: string | null): ReactNode =>
   why === null ? null : <PressAnswer said={{ line: why, failed: true }} />;
 
-/** Where a change runs, its links once they are read and hold a part (`changeCardLinks`). */
+/** Where a change runs, its links once they are read and hold an app to open (`listedApps`). */
 type DrawnLinks = Exclude<ChangeCardLinks, { readonly kind: "none" }>;
 
 const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
-  links === undefined || links.parts.length === 0 ? undefined : links;
+  links === undefined || listedApps(links.parts).length === 0 ? undefined : links;
 
 /**
  * Merged, its copies answer no more and main does not run it yet: where it last ran, its parts in
@@ -1098,29 +1100,34 @@ function useWhereItRuns(model: ChangeCardModel): {
   return { links: dead ? undefined : links, last: links ?? ran };
 }
 
-/** Whether its card or its sheet says what is wrong in words. */
-const saysWrong = ({ status }: ChangeCardModel): boolean =>
-  status?.wrong !== undefined || status?.reason !== undefined || status?.fails === true;
-
 /** Opens where a change runs, among the presses of its card and its sheet alike (`OpenApp`). */
 function ChangeOpens({
   links,
-  said,
+  number,
+  mate,
 }: {
   readonly links: DrawnLinks;
-  /** The card says what is wrong in words of its own. */
-  readonly said: boolean;
+  readonly number: number | undefined;
+  /** Whose it is: once main runs it, its Mate's own app is what opens. */
+  readonly mate: string;
 }) {
+  const { place } = links;
   return (
     <OpenApp
       lasts={
-        links.place === "main"
+        place === "main"
           ? undefined
           : CHANGE_CARD_WORDS.lasts[links.main === undefined ? "open" : "merged"]
       }
+      of={
+        place === "main"
+          ? MAIN_PREVIEW_WORDS.title(mate)
+          : [PLACE_WORDS[place], number === undefined ? undefined : `#${String(number)}`]
+              .filter((word) => word !== undefined)
+              .join(" ")
+      }
       parts={links.parts}
-      place={links.place}
-      said={said}
+      place={place}
       size="card"
     />
   );
@@ -1415,7 +1422,7 @@ function OpenCard({
             opened={links !== undefined}
             opens={
               place === undefined ? undefined : (
-                <ChangeOpens links={place} said={saysWrong(model)} />
+                <ChangeOpens links={place} mate={mate} number={number} />
               )
             }
             presses={movePresses}
@@ -1670,6 +1677,10 @@ export function ChangeCardExpanded({
   const model = useChangeCard(process, reader, facts);
   const tips = usePhaseTips(process, model, model.stop, facts, number);
   const { links } = useWhereItRuns(model);
+  const opens =
+    links === undefined ? undefined : (
+      <ChangeOpens links={links} mate={process.mate.name} number={number} />
+    );
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
   const list = useMergeAskList(model.mergeAsking, onPress, asksMerge);
@@ -1702,11 +1713,7 @@ export function ChangeCardExpanded({
         {/* Gone live, it runs at no address of its own: its row closes in one ease, its gap with it. */}
         <AnimatedHeight>
           <div className="pt-4 empty:hidden">
-            {links === undefined || footed ? null : (
-              <span className="flex">
-                <ChangeOpens links={links} said={saysWrong(model)} />
-              </span>
-            )}
+            {opens === undefined || footed ? null : <span className="flex">{opens}</span>}
             {foot !== null ? null : (
               <div className="@container grid gap-2.5 empty:hidden" ref={setRow} />
             )}
@@ -1718,10 +1725,10 @@ export function ChangeCardExpanded({
       {!footed || dock === null ? null : (
         <WorkSheetDocked dock={dock}>
           <SheetSeat
-            links={links}
             list={list}
             model={model}
             onHover={setHovered}
+            opens={opens}
             presses={offered}
             pressing={pressing}
             standingOf={standingOf}
@@ -1744,7 +1751,7 @@ export function ChangeCardExpanded({
  * presses are held, and whom to ask for the merge.
  */
 function SheetSeat({
-  links,
+  opens,
   model,
   presses,
   list,
@@ -1752,8 +1759,8 @@ function SheetSeat({
   standingOf,
   onHover,
 }: {
-  /** Where it runs, opened at the presses' end. */
-  readonly links: DrawnLinks | undefined;
+  /** Opens where it runs, at the presses' end (`ChangeOpens`). */
+  readonly opens: ReactNode;
   readonly model: ChangeCardModel;
   readonly presses: ReadonlyArray<DrawnPress>;
   readonly list: MergeAskList;
@@ -1774,10 +1781,8 @@ function SheetSeat({
         onPress={list.press}
         // Only an ask to take back: no seat stands empty over it.
         open={model.press !== undefined || seated.length > 0}
-        opened={links !== undefined}
-        opens={
-          links === undefined ? undefined : <ChangeOpens links={links} said={saysWrong(model)} />
-        }
+        opened={opens !== undefined}
+        opens={opens}
         presses={seated}
         pressing={pressing}
         standingOf={standingOf}

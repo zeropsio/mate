@@ -39,7 +39,8 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenMateTasks } from "~/zerops/mateTasksAsk";
 import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
 
-import { OpenApp } from "../addresses/OpenApp";
+import { AppsList, OpenApp } from "../addresses/OpenApp";
+import { listedApps } from "../addresses/openApp.logic";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { MateStartPress } from "../MateLinkLine";
 
@@ -195,7 +196,8 @@ function MainPreviewBody({
       {read.standing === "stopped" ? (
         <MainPreviewStopped mateProjectId={mateProjectId} name={read.name} />
       ) : read.services && !read.sites ? null : read.standing === "none" ||
-        read.sites === undefined ? (
+        read.sites === undefined ||
+        listedApps(read.sites.changed).length === 0 ? (
         // Nothing merged, or it runs with no part to open.
         <Text render={<p />} variant="remark">
           {read.standing !== "none"
@@ -207,9 +209,8 @@ function MainPreviewBody({
                 : MAIN_PREVIEW_WORDS.notYet(read.name)}
         </Text>
       ) : (
-        <span className="flex">
-          <OpenApp parts={read.sites.changed} place={read.sites.place} />
-        </span>
+        // In a pop already: the list itself, never a button that opens a second pop.
+        <AppsList parts={read.sites.changed} place={read.sites.place} />
       )}
       <Separator />
       {/* The row's own ground reaches past the words above, as a pressable row's does. */}
@@ -374,7 +375,11 @@ function MainPreviewRow({
       }
       end={
         runs && read.sites !== undefined ? (
-          <OpenApp parts={read.sites.changed} place={read.sites.place} />
+          <OpenApp
+            of={MAIN_PREVIEW_WORDS.title(read.name)}
+            parts={read.sites.changed}
+            place={read.sites.place}
+          />
         ) : undefined
       }
       fix={

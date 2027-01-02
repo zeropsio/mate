@@ -40,10 +40,10 @@ export function PlaceOpens({
   readonly size?: OpenAppSize;
 }) {
   const sites = usePlaceSites(groupId, environmentId);
-  if (sites === undefined || (keeps && sites.changed.length === 0))
-    return <OpenAppSeat size={size} />;
+  if (sites === undefined) return <OpenAppSeat size={size} />;
   return (
     <OpenApp
+      keeps={keeps}
       manage={manage ? { groupId, environmentId } : undefined}
       parts={sites.changed}
       place={sites.place}

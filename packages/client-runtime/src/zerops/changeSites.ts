@@ -147,21 +147,19 @@ export const CHANGE_SITES_WORDS = {
   running: "Running",
   /** A part that runs with no address of its own while its public address is on its way. */
   noAddress: "No public address yet",
-  /** A service a release creates in production, while HQ creates it. */
-  creating: "Creating",
-  /** A service a release was to create, where HQ's creation of it failed. */
-  notCreated: "Not created",
   /**
    * A main's preview that runs another commit than the one asked of it (main's head, or its held
    * stage's Update) with nothing building: the gap is no activity, so never "Building".
    */
   behindMain: "Out of date",
   /** A main's preview that builds while the version it ran before still serves, open (#1194). */
-  updating: "Serving the previous version · Updating",
+  updating: "Updating",
   /** A change's copy part stopped with nothing to open that would wake it. */
   stopped: "Stopped",
   /** A part stopped that wakes on use: opening it, or a Draft taking its pool. */
   asleep: "Asleep",
+  /** Over what a reply left running, in the list behind its Open. */
+  ofReply: "From this reply",
   /** Over the parts a change changed, in the list behind its Open. */
   changedHere: "Changed here",
   /** Over the parts a change brings along unchanged, under them. */
@@ -1083,9 +1081,7 @@ export function withBuilds(
  * (`placeDoors` of its open addresses), opened beside the conversation of the Mate it is shown
  * for, where there is one. Each stands as the platform answers for its service: running where it
  * serves, quiet where the platform cannot tell (a service starting, one running a process of its
- * own). The front door leads, then the entry part before the parts it calls, as a change's build
- * parts stand: never the order of the services' names. Each part carries every address its service
- * answers at (`every`), its door's first.
+ * own). Each part carries every address its service answers at (`every`), its door's first.
  */
 export function placeSites(
   place: "stage" | "production",
@@ -1095,11 +1091,8 @@ export function placeSites(
     readonly url: string;
     readonly host: string;
     readonly answers: Answers;
-    readonly frontDoor?: boolean;
   }>,
   at: PartPlace,
-  /** The parts another part calls (`calledParts`): each stands after its callers. */
-  called: ReadonlySet<string>,
   /**
    * Every address the place answers at (`placePage`'s open ones), and its project: each part
    * carries its own (`ChangePart.addresses`).
@@ -1114,12 +1107,7 @@ export function placeSites(
   },
 ): ChangeSites | undefined {
   if (doors.length === 0) return undefined;
-  const ordered = callersFirst(doors, called, ({ service }) => service);
-  const led = [
-    ...ordered.filter(({ frontDoor }) => frontDoor === true),
-    ...ordered.filter(({ frontDoor }) => frontDoor !== true),
-  ];
-  const parts = led.map(({ serviceId, service, url, host, answers }): ChangePart => {
+  const parts = doors.map(({ serviceId, service, url, host, answers }): ChangePart => {
     // Only what a browser opens: a door's address first, then its service's others.
     const others = (every?.addresses ?? []).filter(
       (other) => other.serviceId === serviceId && other.url !== url && opensInBrowser(other.url),
@@ -1143,79 +1131,6 @@ export function placeSites(
     };
   });
   return { place, changed: parts, unchanged: [] };
-}
-
-/**
- * The parts a release touches in Production besides its deploys (`releaseEffectParts`): the
- * services it creates, and the services Production runs whose settings it changes.
- */
-export interface ReleaseEffectParts {
-  readonly created: ReadonlyArray<ChangePart>;
-  readonly changed: ReadonlyArray<ChangePart>;
-}
-
-/**
- * Each service a release creates or whose settings it changes (`Release.effects`), once, in the
- * effects' order, as a part. A creation stands as HQ says it went (`state`): "Creating" while it is
- * pending, "Not created" once it failed; once done, where HQ does not say, and for a service whose
- * settings it changes, the part stands as the platform answers for it, running where it is active
- * and quiet where it is not or is not read, as a door is (`placeSites`). None opens: a managed
- * service has no page of its own to open.
- */
-export function releaseEffectParts(input: {
-  readonly effects:
-    | ReadonlyArray<{ readonly kind: string; readonly service: string; readonly state?: string }>
-    | undefined;
-  /** Whether the platform runs each Production service, by hostname; absent while unread. */
-  readonly active: ReadonlyMap<string, boolean>;
-}): ReleaseEffectParts {
-  const platform = (service: string) =>
-    input.active.get(service) === true ? MARK.running : MARK.unknown;
-  const part = (
-    service: string,
-    standing: { readonly mark: ChangePartMark; readonly words?: string },
-  ) => ({
-    key: `effect:${service}`,
-    name: service,
-    ...standing,
-  });
-  const created = new Map<string, ChangePart>();
-  const changed = new Map<string, ChangePart>();
-  for (const { kind, service, state } of input.effects ?? []) {
-    if (kind === "create" && !created.has(service))
-      created.set(
-        service,
-        part(
-          service,
-          state === "pending"
-            ? { mark: "busy", words: CHANGE_SITES_WORDS.creating }
-            : state === "failed"
-              ? { mark: "failed", words: CHANGE_SITES_WORDS.notCreated }
-              : platform(service),
-        ),
-      );
-    if (kind === "settings" && !changed.has(service))
-      changed.set(service, part(service, platform(service)));
-  }
-  return { created: [...created.values()], changed: [...changed.values()] };
-}
-
-/**
- * Production's doors with the parts a release touches besides them (`releaseEffectParts`), so a
- * service it created or changed stands beside what users open: one a door already shows is the
- * door's.
- */
-export function withEffectParts(
-  sites: ChangeSites | undefined,
-  parts: ReadonlyArray<ChangePart>,
-): ChangeSites | undefined {
-  const shown = new Set(
-    [...(sites?.changed ?? []), ...(sites?.unchanged ?? [])].map(({ name }) => name),
-  );
-  const added = parts.filter(({ name }) => !shown.has(name));
-  if (added.length === 0) return sites;
-  if (sites === undefined) return { place: "production", changed: added, unchanged: [] };
-  return { ...sites, changed: [...sites.changed, ...added] };
 }
 
 /** A service a turn left running, as its report hands it over. */

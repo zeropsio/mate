@@ -496,7 +496,7 @@ it("PJ-ADDRESS-VERSION: When a push gives only a new version ID, Stage keeps its
     });
     const deployment = runs.state === "known" ? runs.value[0]?.deployment : undefined;
     const { open } = placeAddressesOf(read, key);
-    const sites = placeSites("stage", placeDoors(open), { groupId: "app" }, new Set<string>());
+    const sites = placeSites("stage", placeDoors(open), { groupId: "app" });
     return [
       typeof version === "string" ? version : version.source,
       deployment?.state === "known" ? deployment.value.kind : deployment?.state,

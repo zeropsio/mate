@@ -83,14 +83,9 @@ import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import {
   nextReleaseLinksOf,
   productionSitesOf,
-  releaseEffectPartsOf,
   type NextReleaseLinks,
 } from "@t3tools/client-runtime/data/projections/work";
-import {
-  withEffectParts,
-  type ChangeSites,
-  type ReleaseEffectParts,
-} from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -1770,7 +1765,6 @@ export function useRollbackSheetData({
 }
 
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
-const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
 const READING_NEXT = Atom.make<NextReleaseLinks>({
   standing: undefined,
   where: { kind: "none", reading: true },
@@ -1798,11 +1792,6 @@ export function useReleaseSeat(
     orgId === null ? null : { orgId, appId: groupId },
     NO_SITES,
   );
-  const effects = useProjection(
-    releaseEffectPartsOf,
-    orgId === null || !inProduction || tag === undefined ? null : { orgId, appId: groupId, tag },
-    NO_EFFECT_PARTS,
-  );
   const next = useProjection(
     nextReleaseLinksOf,
     useMemo(
@@ -1820,13 +1809,6 @@ export function useReleaseSeat(
   const offers = useProjectOffers(groupId);
   // Another Stage being created holds no add.
   const { adding } = useEnvironmentCreationActivity();
-  const production = useMemo(
-    () =>
-      effects === undefined
-        ? doors
-        : withEffectParts(doors, [...effects.created, ...effects.changed]),
-    [doors, effects],
-  );
   const state = stageRow?.state;
   const trouble: StageTrouble | undefined =
     state === undefined || state.tone !== "danger"
@@ -1849,7 +1831,7 @@ export function useReleaseSeat(
         };
   return releaseSeatOf({
     inProduction,
-    production,
+    production: doors,
     next: next.where,
     trouble,
     missing: {

@@ -13,7 +13,8 @@
  */
 import { useImageIntent } from "~/assets/MateImages";
 import { turnPartsOf, type TurnPartsRead } from "@t3tools/client-runtime/data/projections/work";
-import type { TurnService } from "@t3tools/client-runtime/zerops/changeSites";
+import { CHANGE_SITES_WORDS, type TurnService } from "@t3tools/client-runtime/zerops/changeSites";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { Atom } from "effect/reactivity";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -40,6 +41,8 @@ import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
 import { OpenApp } from "../zerops/addresses/OpenApp";
+import { listedApps } from "../zerops/addresses/openApp.logic";
+import { useMateFaceOf } from "~/zerops/mateFaces";
 import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
@@ -653,7 +656,8 @@ function Report({
     };
   }, [left, rows]);
   const orgId = useAccountOrgId() ?? undefined;
-  const { parts, read: partsRead } = useProjection(
+  const mateName = useMateFaceOf(now.mate?.projectId ?? "")?.name;
+  const { parts: ran, read: partsRead } = useProjection(
     turnPartsOf,
     services.length === 0
       ? null
@@ -667,6 +671,7 @@ function Report({
         },
     NO_PARTS,
   );
+  const parts = listedApps(ran);
   // Drawn before the facts it draws from are read, it would grow or shrink under the reader once
   // they come: the conversation is placed out of sight until they do (`resultReading`).
   useTimelineRowReading(
@@ -767,7 +772,12 @@ function Report({
             ))}
             {parts.length === 0 ? null : (
               <div className="flex min-w-0" data-turn-parts="">
-                <OpenApp parts={parts} place="draft" />
+                <OpenApp
+                  mainOf={mateName === undefined ? undefined : MAIN_PREVIEW_WORDS.title(mateName)}
+                  of={CHANGE_SITES_WORDS.ofReply}
+                  parts={parts}
+                  place="draft"
+                />
               </div>
             )}
             {lines.map((row) => (

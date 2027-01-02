@@ -137,28 +137,25 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
 });
 
 // witness: apps/web/src/components/zerops/process/ChangeSeat.tsx | status?.reason === undefined ? status?.wrong : undefined → status?.wrong
-it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says it after one cross, whole under its path, and nowhere else: not beside its presses, not on Open's corner, and with no list of Open's where its one part did not build; breaks: one failed check is told four times on one card", () => {
-  const told = (state: "try-fixing-why" | "failed-why" | "failed-told" | "try-fixing") => {
+it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says it after one cross, whole under its path, and nowhere else on it: not beside its presses, and not on Open, whose list alone says which app; breaks: one failed check is told four times on one card", () => {
+  const told = (state: "try-fixing-why" | "failed-why" | "failed-told") => {
     const card = document.createElement("div");
     card.innerHTML = renderToStaticMarkup(stateElement(changeCardFlow, state));
     return {
       crossed: [...card.querySelectorAll("svg.text-status-failed")].map(
         (cross) => cross.closest("p") !== null,
       ),
-      dots: card.querySelectorAll('[data-open-app] [data-slot="dot"]').length,
-      presses: card.querySelectorAll("[data-open-app] button").length,
+      opens: [...card.querySelectorAll("[data-open-app]")].map(({ textContent }) => textContent),
     };
   };
   expect({
     long: told("try-fixing-why"),
     asked: told("failed-why"),
     short: told("failed-told"),
-    listed: told("try-fixing").presses,
   }).toEqual({
-    long: { crossed: [true], dots: 0, presses: 1 },
-    asked: { crossed: [true], dots: 0, presses: 1 },
-    short: { crossed: [], dots: 0, presses: 1 },
-    listed: 2,
+    long: { crossed: [true], opens: ["Open"] },
+    asked: { crossed: [true], opens: ["Open"] },
+    short: { crossed: [], opens: ["Open"] },
   });
 });
 
@@ -397,8 +394,8 @@ it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own p
     await act(() => root.unmount());
     container.remove();
   }
-  const ask = ["Every app and address"];
-  const mend = (again: string) => ["Ask Lark to fix it", again, "Every app and address"];
+  const ask = ["Open"];
+  const mend = (again: string) => ["Ask Lark to fix it", again, "Open"];
   expect(way).toEqual({
     making: ["Lark is making it"],
     checking: ["Checking", ...ask],
@@ -414,7 +411,7 @@ it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own p
     "asked-merger": ["Merge", ...ask],
     mergeable: ["Merge", ...ask],
     merging: ["Merging…", ...ask],
-    merged: ["Every app and address"],
+    merged: ["Open"],
   });
 });
 

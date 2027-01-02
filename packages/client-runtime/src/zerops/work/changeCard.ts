@@ -49,10 +49,8 @@ const REVIEW_RELEASE = "Review release…";
 /** What the card's view says of its own, beside its status. */
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
-  /** Over the parts of a Mate's merged app, after a turn's own in the list behind Open. */
-  onMain: "Main",
   /**
-   * In Open's tooltip, beside the address it is about, how long that address lasts: while the
+   * At the head of Open's list, how long its addresses last: while the
    * change is open, and once merged until main runs it. Main's own stays, and says nothing.
    */
   lasts: { open: "Temporary, until it’s merged", merged: "Temporary, until main runs it" },

@@ -1,7 +1,7 @@
 /**
- * What the one button that opens a running copy's app (`OpenApp`) opens at once, and how its arrow
- * lists the rest. Pure, over the parts as `placeSites`, `changeCardLinks` and a turn's report order
- * them: the front door is the first part, by position.
+ * What the one button that opens a running copy's app (`OpenApp`) lists, and in which order. Pure,
+ * over the parts as `placeSites`, `changeCardLinks` and a turn's report give them. It picks none of
+ * them for the person: which app is wanted changes with what they are doing.
  */
 import type { ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 
@@ -18,20 +18,19 @@ export const startable = (part: AppPart): part is StartablePart =>
   part.start !== undefined && part.address === undefined;
 
 /**
- * The part Open opens: the front door, whatever it does now, since what stands there must not
- * change as a build ends. Only one that has nothing to say or open (a worker, a part with no public
- * address) gives way to the next.
+ * The apps a list holds: what opens, what will once it is up or started, and what did not build. A
+ * worker or a database that only runs is none of them. By name, so an app stands in the same place
+ * in every copy of its project.
  */
-export const frontApp = (parts: ReadonlyArray<AppPart>): AppPart | undefined =>
-  parts.find(
-    (part) =>
-      part.address !== undefined ||
-      part.start !== undefined ||
-      part.mark === "busy" ||
-      part.mark === "failed",
-  ) ?? parts[0];
+export const listedApps = <Part extends AppPart>(parts: ReadonlyArray<Part>): ReadonlyArray<Part> =>
+  parts
+    .filter(
+      ({ address, start, mark }) =>
+        address !== undefined || start !== undefined || mark === "busy" || mark === "failed",
+    )
+    .toSorted((left, right) => left.name.localeCompare(right.name, "en", { numeric: true }));
 
-/** What a group of the arrow's list is under; none where the list is one group. */
+/** What a group of the list is under; none where the list is one group. */
 export type AppGroupHead = "changed" | "beside" | "main" | undefined;
 
 export interface AppGroup {
@@ -40,8 +39,8 @@ export interface AppGroup {
 }
 
 /**
- * The arrow's list: every part, none left out or counted. A change's are those it changed, then
- * what runs beside them unchanged; a turn's its own, then its Mate's main's.
+ * The list's groups: a change's are those it changed, then what runs beside them unchanged; a
+ * turn's its own, then its Mate's main's.
  */
 export function appGroups(parts: ReadonlyArray<AppPart>): ReadonlyArray<AppGroup> {
   const main = parts.filter((part) => part.main === true);
@@ -57,7 +56,7 @@ export function appGroups(parts: ReadonlyArray<AppPart>): ReadonlyArray<AppGroup
   return groups.filter((group) => group.parts.length > 0);
 }
 
-/** From how many parts on the arrow's list is searched by name. */
+/** From how many apps on the list is searched by name. */
 export const SEARCHED_FROM = 9;
 
 /** The parts whose name, or an address of theirs, holds what was typed. */
@@ -71,7 +70,7 @@ export function findApps(parts: ReadonlyArray<AppPart>, typed: string): Readonly
   );
 }
 
-/** Every address a part answers at, the one it opens first; none while it has nothing to open. */
+/** Every address a part answers at, its own domain first; none while it has nothing to open. */
 export const addressesOf = (
   part: ChangePart,
 ): ReadonlyArray<{ readonly url: string; readonly host: string }> =>

@@ -1,7 +1,7 @@
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useContext, type ComponentProps, type MouseEvent } from "react";
+import { useContext, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 
 import { ServiceBrowserLinkContext } from "~/components/ServiceBrowserLink";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -94,12 +94,15 @@ export function AddressNewTab({
   address,
   host,
   size = "icon-xs",
+  otherwise = null,
 }: {
   readonly address: AddressToOpen;
   readonly host: string;
   readonly size?: "icon-xs" | "icon-2xs";
+  /** What stands there where the address's own press is that new tab. */
+  readonly otherwise?: ReactNode;
 }) {
-  if (useAddressOpening(address) === null) return null;
+  if (useAddressOpening(address) === null) return otherwise;
   return (
     <Tooltip>
       <TooltipTrigger

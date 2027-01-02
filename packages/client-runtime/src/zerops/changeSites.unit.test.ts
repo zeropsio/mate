@@ -6,7 +6,6 @@ import { expect, it } from "vite-plus/test";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
-  calledParts,
   changeCardLinks,
   copyFollow,
   openCopyAt,
@@ -15,11 +14,8 @@ import {
   mateMainSites,
   mergedCardLinks,
   partBuilds,
-  placeSites,
-  releaseEffectParts,
   turnParts,
   withBuilds,
-  withEffectParts,
   type ChangePart,
   type MergedCardMain,
   type PartOrder,
@@ -554,40 +550,6 @@ it("ZV-BUILTONLY: Once a change's check has recorded the parts it built, its row
   ).toEqual(["web"]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   const ordered = callersFirst(doors, called, ({ service }) => service); →   const ordered = doors;
-it("ZV-PLACEENTRY: A Stage's and a Production's doors stand with the entry part before the parts it calls, as the application's Preview builds say, whatever order their names sort in; breaks: the release sheet lists the API before the landing page people open", () => {
-  const called = calledParts([
-    {
-      parts: [
-        { repo: "app", part: "apistage", setup: "api", role: "changed", outcome: "ok" },
-        {
-          repo: "app",
-          part: "webstage",
-          setup: "web",
-          role: "caller",
-          calls: ["apistage"],
-          outcome: "ok",
-        },
-      ],
-    },
-  ]);
-  const door = (service: string) => ({
-    serviceId: service,
-    service,
-    url: `https://${service}.example.com`,
-    host: `${service}.example.com`,
-    answers: "serves" as const,
-  });
-  const names = (place: "stage" | "production", services: ReadonlyArray<string>) =>
-    placeSites(place, services.map(door), { groupId: "shop" }, called)?.changed.map(
-      ({ name }) => name,
-    );
-  expect([names("production", ["api", "web"]), names("stage", ["apistage", "webstage"])]).toEqual([
-    ["web", "api"],
-    ["webstage", "apistage"],
-  ]);
-});
-
 /** A dev copy reset to main: it runs for no change, and has since gone to sleep. */
 const resetCopy = Schema.decodeUnknownSync(HqRun)({
   slot: "dev",
@@ -955,7 +917,7 @@ it("ZV-MAINENTRY: A Mate's main's previews stand with the entry part before the 
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     return { ...standing, words: CHANGE_SITES_WORDS.updating, serves: true }; →     return standing;
-it("ZV-MATEMAINHEAD: A Mate's main's preview says what it serves by its run's own state (#1194): one building while a version it ran before serves keeps that version open and says Serving the previous version · Updating, one on another commit than main's head with nothing building says Behind main and opens, never Building, one building with nothing served before builds, one that failed opens nothing; breaks: the previous main's 200 is read as a fault, or a commit gap is told as a build", () => {
+it("ZV-MATEMAINHEAD: A Mate's main's preview says what it serves by its run's own state (#1194): one building while a version it ran before serves keeps that version open and says Updating, one on another commit than main's head with nothing building says Behind main and opens, never Building, one building with nothing served before builds, one that failed opens nothing; breaks: the previous main's 200 is read as a fault, or a commit gap is told as a build", () => {
   const tile = (commit: string | null, state: HqRun["state"] = "running") => {
     const part = mateMainSites(
       [mainRun(commit, state)],
@@ -972,7 +934,7 @@ it("ZV-MATEMAINHEAD: A Mate's main's preview says what it serves by its run's ow
     tile(null, "building"),
     tile(later, "failed"),
   ]).toEqual([
-    ["busy", "Serving the previous version · Updating", true],
+    ["busy", "Updating", true],
     ["running", "Out of date", true],
     ["running", "Running", true],
     ["busy", "Building", false],
@@ -1135,64 +1097,6 @@ it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its o
   expect(sites?.changed.map((part) => part.build)).toEqual([
     { since: "2026-12-12T18:31:00Z", at: 1, steps: 3, usualMs: 120_000 },
     undefined,
-    undefined,
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts | ? { mark: "busy", words: CHANGE_SITES_WORDS.creating } → ? platform(service)
-it("ZV-EFFECTPARTS: A release's parts besides its deploys are each service it creates, then each whose settings it changes, once, in its effects' order, a creation Creating while HQ says it is pending, Not created once it failed, and a created one HQ says is done or does not say, or a changed one, running where the platform runs it and quiet where it does not or is unread, none opening anything; breaks: the cache a release creates reads Running before it exists, a failed creation reads Running, or a service stands twice", () => {
-  const parts = releaseEffectParts({
-    effects: [
-      { kind: "create", service: "cache", state: "done" },
-      { kind: "create", service: "db", state: "pending" },
-      { kind: "create", service: "queue", state: "failed" },
-      { kind: "create", service: "mail" },
-      { kind: "settings", service: "search", state: "done" },
-      { kind: "settings", service: "api", state: "failed" },
-      { kind: "settings", service: "search", state: "done" },
-      { kind: "storage-move", service: "files", state: "done" },
-    ],
-    active: new Map([
-      ["cache", true],
-      ["db", true],
-      ["search", false],
-      ["api", true],
-    ]),
-  });
-  const rows = (each: ReadonlyArray<ChangePart>) =>
-    each.map(({ name, mark, words, address }) => [name, mark, words, address]);
-  expect({ created: rows(parts.created), changed: rows(parts.changed) }).toEqual({
-    created: [
-      ["cache", "running", "Running", undefined],
-      ["db", "busy", "Creating", undefined],
-      ["queue", "failed", "Not created", undefined],
-      ["mail", "unknown", undefined, undefined],
-    ],
-    changed: [
-      ["search", "unknown", undefined, undefined],
-      ["api", "running", "Running", undefined],
-    ],
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   const added = parts.filter(({ name }) => !shown.has(name)); →   const added = parts;
-it("ZV-WITHEFFECTS: Production's tiles are its doors, then each part a release touches besides them that no door shows, and those parts alone as Production where it has no doors; breaks: the cache a release created appears nowhere because the app runs no door for it, or a service a door shows stands twice", () => {
-  const doors = {
-    place: "production" as const,
-    changed: [{ key: "s-app", name: "app", mark: "running" as const }],
-    unchanged: [],
-  };
-  const cache = { key: "effect:cache", name: "cache", mark: "busy" as const, words: "Creating" };
-  const app = { key: "effect:app", name: "app", mark: "running" as const };
-  expect([
-    withEffectParts(doors, [app, cache]),
-    withEffectParts(undefined, [cache]),
-    withEffectParts(doors, []),
-    withEffectParts(undefined, []),
-  ]).toEqual([
-    { place: "production", changed: [doors.changed[0], cache], unchanged: [] },
-    { place: "production", changed: [cache], unchanged: [] },
-    doors,
     undefined,
   ]);
 });
