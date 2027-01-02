@@ -2016,6 +2016,16 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ).pipe(Effect.tapError(() => writeHome(files, principal).pipe(Effect.ignore)));
           });
 
+        /** `run`, the press by a caller that holds the homes' writes, on the chat's account where it begins a run. */
+        const pressHoldingHome = (
+          press: CrewCommand,
+          principal: CrewPressPrincipal,
+          run: ReturnType<typeof runWithStartGate>,
+        ) =>
+          startsRun(press) || press._tag === "resume"
+            ? toChatAccount(press, principal).pipe(Effect.andThen(run))
+            : run;
+
         const answeredOnce = (
           press: CrewCommand,
           principal: CrewPressPrincipal,
@@ -2054,9 +2064,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return key === undefined ? act : answeredOnce(press, principal, key, act);
           }
           if (key !== undefined) return answeredOnce(press, principal, key, run);
-          const act = startsRun(press)
-            ? toChatAccount(press, principal).pipe(Effect.andThen(run))
-            : run;
+          const act = pressHoldingHome(press, principal, run);
           return CREW_HOME_PRESSES.has(press._tag) ? access.write(act) : act;
         };
 
@@ -2297,7 +2305,13 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           ),
           writeFiles,
           takeCrewmates,
-          runWithStartGate,
+          /** A put's press, which holds the homes' writes for the files it wrote. */
+          pressOfPut: (press: CrewCommand, principal: CrewPressPrincipal, giving?: BoardGiving) =>
+            pressHoldingHome(
+              press,
+              principal,
+              runWithStartGate(press, principal, undefined, giving),
+            ),
           command,
           taskPage,
         };
@@ -2788,7 +2802,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       const named = files.crewId;
       const then = files.presses ?? [];
       const press = ({ front }: WrittenCrew, command: CrewCommand) =>
-        front.service.runWithStartGate(command, principal, undefined, giving);
+        front.service.pressOfPut(command, principal, giving);
       return writeThenPress(
         {
           ...(named === undefined
