@@ -5,7 +5,6 @@ import { expect, it } from "vite-plus/test";
 
 import {
   processSteps,
-  type CrewSetupProcess,
   type ProcessMate,
   type ProcessPerson,
   type ProcessReader,
@@ -172,93 +171,6 @@ it("WSA102: A failed release's step is the reader's own where the surface offers
     cause: release.cause,
   });
   expect(deployOf(release, dana)).toMatchObject({ kind: "step", mark: "failed", presses: [] });
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       meter: failed || ready ? undefined : { done, total: setup.builders.length }, →       meter: failed ? undefined : { done, total: setup.builders.length },
-it("WSA121: A crew's set-up counts its copies while they are made and, once every copy stands, names the copies' time together in the count's place; breaks: a finished set-up keeps counting, or names no time", () => {
-  const setUp = (builders: CrewSetupProcess["builders"]) =>
-    processSteps(
-      {
-        process: "crew-setup",
-        crew: { name: "Feature crew", lead: nell, builders: [theo, pax] },
-        mate: lark,
-        created: { by: dana },
-        builders,
-        next: "task",
-      },
-      reader(dana),
-    ).steps.find(({ key }) => key === "set-up");
-  const making = setUp([
-    { mate: theo, state: "done", tookMs: 38_000 },
-    { mate: pax, state: "running" },
-  ]);
-  expect(making).toMatchObject({ kind: "step", meter: { done: 1, total: 2 } });
-  const stands = setUp([
-    { mate: theo, state: "done", tookMs: 38_000 },
-    { mate: pax, state: "done", tookMs: 95_000 },
-  ]);
-  expect(stands).toMatchObject({ kind: "step", mark: "done", time: "2m 13s" });
-  expect(stands?.kind === "step" ? stands.meter : "no step").toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       time: ready && took !== undefined && took >= 1000 ? processTook(took) : undefined, →       time: ready && took !== undefined ? processTook(took) : undefined,
-it("WSA141: A crew's set-up that stands names no time where a copy's time was not recorded or its copies already stood; breaks: a crew set up hours ago reads as set up now", () => {
-  const time = (builders: CrewSetupProcess["builders"]) => {
-    const step = processSteps(
-      {
-        process: "crew-setup",
-        crew: { name: "Feature crew", lead: nell, builders: [theo, pax] },
-        mate: lark,
-        created: { by: dana },
-        builders,
-        next: "task",
-      },
-      reader(dana),
-    ).steps.find(({ key }) => key === "set-up");
-    return step?.kind === "step" ? step.time : "no step";
-  };
-  expect([
-    time([
-      { mate: theo, state: "done", tookMs: 38_000 },
-      { mate: pax, state: "done" },
-    ]),
-    time([
-      { mate: theo, state: "done", tookMs: 0 },
-      { mate: pax, state: "done", tookMs: 0 },
-    ]),
-    time([
-      { mate: theo, state: "done", tookMs: 38_000 },
-      { mate: pax, state: "done", tookMs: 95_000 },
-    ]),
-  ]).toEqual([undefined, undefined, "2m 13s"]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const gone = failures.find((builder) => builder.gone === true); →   const gone = failures.find((builder) => false);
-it("WSA120: A crew's set-up offers its creator, for a builder's copy that was made and is gone since, Rebuild its copy, which has the crew make it again, and for a copy that could not be made, Ask the Mate to fix it, each for its own copy; breaks: a gone copy sends the Mate off to remake it by hand where the crew never sees it, and the set-up stays failed", () => {
-  const step = processSteps(
-    {
-      process: "crew-setup",
-      crew: { name: "Feature crew", lead: nell, builders: [theo, pax] },
-      mate: lark,
-      created: { by: dana },
-      builders: [
-        { mate: theo, state: "failed", reason: "npm ci exited 1" },
-        { mate: pax, state: "failed", reason: "Its copy of Lark's code is missing", gone: true },
-      ],
-      next: "task",
-    },
-    reader(dana),
-  ).steps.find(({ key }) => key === "set-up");
-  expect(
-    (step?.kind === "step" ? step.presses : []).map((press) => [
-      press.act,
-      press.label,
-      press.target,
-    ]),
-  ).toEqual([
-    ["ask-to-fix", "Ask Lark to fix it", "theo"],
-    ["rebuild-copy", "Rebuild its copy", "pax"],
-  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (work.merger.kind === "role") → if (work.merger.kind === "mate")

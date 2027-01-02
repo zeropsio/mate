@@ -50,7 +50,6 @@ const ACT_PRESSES = {
   "unarchive-github": null,
   "check-github": null,
   "open-review": null,
-  "rebuild-copy": null,
   "sign-in": null,
   "tell-crew": null,
   "open-conversation": null,
@@ -183,13 +182,12 @@ export function pressRoute(
       return { to: "sign-in" };
     case "what-changed":
       return { to: "what-changed" };
-    // Acts of a release, a run, a piece or a copy, never drawn on a change.
+    // Acts of a release, a run or a piece, never drawn on a change.
     case "accept-piece":
     case "release":
     case "release-again":
     case "run-again":
     case "open-log":
-    case "rebuild-copy":
     case "end":
       return { to: "nowhere" };
   }

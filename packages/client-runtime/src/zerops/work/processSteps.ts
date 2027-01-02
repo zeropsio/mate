@@ -2,11 +2,11 @@
  * The one derivation of a piece of work's steps: the steps of the stop a piece of work stands at, each with
  * its mark, its act, who does it, how long it took and, on the reader's own step, its
  * presses. One function feeds a work's card, its sheet's Now, the release sheet and a crew's
- * set-up; surfaces draw its answer (`ProcessLine`, `ChangeCard`) and never pick a step, a press
+ * piece; surfaces draw its answer (`ProcessLine`, `ChangeCard`) and never pick a step, a press
  * or an open row of their own.
  *
  * Its input is what the work's readers already know, said once per moment: a work in progress,
- * in review, merged or live; a release; a crew being set up. Each moment carries only its own
+ * in review, merged or live; a release; a crew's piece. Each moment carries only its own
  * facts, so a step is never implied by a mix of flags.
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -22,7 +22,7 @@ import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
 import { MERGE_ASK_WORDS, type ProcessMergeAsk } from "./mergeAsk.ts";
 
-import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
+import { CREW_PROCESS_WORDS } from "../crew/phrases.ts";
 import {
   LINK_WORDS,
   MAIN_CHECK_WORDS,
@@ -584,29 +584,6 @@ export interface AddStageProcess {
   readonly parts: ReadonlyArray<string>;
 }
 
-/** A crew being set up: a working copy per builder, then its first task. */
-export interface CrewSetupProcess {
-  readonly process: "crew-setup";
-  readonly crew: ProcessCrew;
-  /** The Mate that sets it up. */
-  readonly mate: ProcessMate;
-  /**
-   * Who created it and when, where known: a crew records neither, so a surface says the person
-   * whose sign-ins its crewmates run on (the one who could press Create crew), or nobody.
-   */
-  readonly created: { readonly by?: ProcessPerson | undefined; readonly at?: string | undefined };
-  readonly builders: ReadonlyArray<{
-    readonly mate: ProcessMate;
-    readonly state: "queued" | "running" | "done" | "failed";
-    readonly tookMs?: number | undefined;
-    readonly reason?: string | undefined;
-    /** A failed copy that was made and is gone since: the crew makes it again on Rebuild its copy. */
-    readonly gone?: true | undefined;
-  }>;
-  /** `plan`: it was made for a task, whose plan its lead writes next; `task`: it waits for one. */
-  readonly next: "plan" | "task";
-}
-
 /**
  * One crew piece in its own sheet: its builder builds it, then it waits for the person's Accept,
  * which adds it to the task's work.
@@ -662,7 +639,6 @@ export type ProcessInput =
   | ReleaseProcess
   | PutLiveProcess
   | AddStageProcess
-  | CrewSetupProcess
   | PieceProcess;
 
 /* ------------------------------------------------------------ answer */
@@ -754,7 +730,6 @@ export type ProcessAct =
   | "unarchive-github"
   | "check-github"
   | "open-review"
-  | "rebuild-copy"
   | "sign-in"
   | "tell-crew"
   | "open-conversation"
@@ -934,9 +909,6 @@ function step(
 ): StepOf<"step"> {
   return { kind: "step", key, mark, act, presses: [], ...rest };
 }
-
-const doneCount = (parts: ReadonlyArray<{ readonly state: string }>) =>
-  parts.filter(({ state }) => state === "done").length;
 
 /**
  * Description ›, on the step that stands for the work's code at each stop until it is live: Worked
@@ -2087,79 +2059,6 @@ function addStageSteps(
   ];
 }
 
-function crewSetupSteps(
-  setup: CrewSetupProcess,
-  reader: ProcessReader,
-): ReadonlyArray<ProcessStepView> {
-  const failures = setup.builders.filter(({ state }) => state === "failed");
-  const failed = failures.length > 0;
-  const done = doneCount(setup.builders);
-  const ready = done === setup.builders.length;
-  const by = setup.created.by;
-  const mine = by !== undefined && by.id === reader.person.id;
-  // A copy that could not be made is the Mate's to fix; one made and gone since, the crew's to make
-  // again. Each is offered once, for the first copy it is for, to whoever created the crew.
-  const gone = failures.find((builder) => builder.gone === true);
-  const unmade = failures.find((builder) => builder.gone !== true);
-  const fixes: ReadonlyArray<ProcessPress> = !mine
-    ? []
-    : [
-        ...(unmade === undefined
-          ? []
-          : [
-              {
-                act: "ask-to-fix" as const,
-                ...PROCESS_PRESS.askToFix(setup.mate.name),
-                look: "primary" as const,
-                target: unmade.mate.id,
-              },
-            ]),
-        ...(gone === undefined
-          ? []
-          : [
-              {
-                act: "rebuild-copy" as const,
-                label: CREW_ROW_VERBS.rebuildCopy,
-                tip: crewRowVerbLine("rebuildCopy", setup.mate.name),
-                look: unmade === undefined ? ("primary" as const) : ("secondary" as const),
-                target: gone.mate.id,
-              },
-            ]),
-      ];
-  // The Mate makes the copies one after another, so the set-up took their times together.
-  const took = setup.builders.every(({ tookMs }) => tookMs !== undefined)
-    ? setup.builders.reduce((sum, { tookMs }) => sum + (tookMs ?? 0), 0)
-    : undefined;
-  // A task is given from the crew's own card once its copies stand (`crewTabLine`): here it
-  // is only the step to come.
-  const next: ProcessStepView =
-    setup.next === "plan" && setup.crew.lead !== undefined
-      ? step("plan", "waiting", PROCESS_STEP.plan, { actor: mateActor(setup.crew.lead) })
-      : step("give-task", "waiting", CREW_PROCESS_WORDS.giveTask, {
-          actor: by === undefined ? undefined : personActor(by, reader),
-        });
-  return [
-    step("created", "done", CREW_PROCESS_WORDS.created, {
-      actor: by === undefined ? undefined : personActor(by, reader),
-      time: setup.created.at === undefined ? undefined : reader.clock(setup.created.at),
-    }),
-    step("set-up", failed ? "failed" : ready ? "done" : "running", CREW_PROCESS_WORDS.setUp, {
-      actor: mateActor(setup.mate, ready || failed ? "idle" : "working"),
-      // How many copies stand while they are made; once every one stands, how long it took. A time
-      // not recorded, or copies that already stood, say none: no word reads as when it happened.
-      meter: failed || ready ? undefined : { done, total: setup.builders.length },
-      cause: failed
-        ? failures
-            .map((builder) => CREW_PROCESS_WORDS.copyFailed(builder.mate.name, builder.reason))
-            .join(" ")
-        : undefined,
-      presses: fixes,
-      time: ready && took !== undefined && took >= 1000 ? processTook(took) : undefined,
-    }),
-    next,
-  ];
-}
-
 /**
  * A piece's own steps: Work by its builder, with the owner's Review ahead of it, then the owner's
  * Review with Accept once built; Stopped alone where its run stopped before it was built.
@@ -2318,9 +2217,7 @@ export function processSteps(
           ? putLiveSteps(process, reader)
           : process.process === "add-stage"
             ? addStageSteps(process, reader)
-            : process.process === "piece"
-              ? pieceSteps(process, reader)
-              : crewSetupSteps(process, reader);
+            : pieceSteps(process, reader);
   const shown = options.sheet === true ? sheetSteps(steps, options.seated) : steps;
   const current = currentOf(shown);
   const waitsFor = waitingOn(shown[current], reader);

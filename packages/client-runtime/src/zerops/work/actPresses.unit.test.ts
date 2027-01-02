@@ -44,7 +44,6 @@ const DOES: { readonly [Act in ProcessAct]: unknown } = {
   "release-again": { to: "nowhere" },
   "run-again": { to: "nowhere" },
   "open-log": { to: "nowhere" },
-  "rebuild-copy": { to: "nowhere" },
   end: { to: "nowhere" },
 };
 

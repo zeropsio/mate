@@ -388,9 +388,7 @@ export const CREW_GIVE_REFUSED = {
 
 /** A crew's steps: its set-up's, its run's, and what their presses do on click. */
 export const CREW_PROCESS_WORDS = {
-  created: "Crew created",
-  setUp: "Set up",
-  /** A builder's copy that failed, as its set-up's step says it. */
+  /** A builder's copy that failed, as its crew's card says it. */
   copyFailed: (builder: string, reason: string | undefined) =>
     reason === undefined || reason.trim() === ""
       ? `${builder}'s set-up failed.`

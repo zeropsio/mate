@@ -1,6 +1,6 @@
 /**
  * A piece of work's steps, drawn from `processSteps`: the one way a change's or a task's sheet,
- * the release sheet, a crew piece's sheet and a crew's set-up show the steps of the stop it stands
+ * the release sheet and a crew piece's sheet show the steps of the stop it stands
  * at, one line each with who and when, and a release's card its one step (`folded`). It turns the
  * derivation's actors into faces and its presses into the kit's buttons, each with its sentence
  * under it; what a press does is the caller's (`onPress`, by its act and target).
