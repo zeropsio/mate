@@ -380,7 +380,7 @@ plainIt(
   () => {
     // As HQ's spec/delivery.md "Preflight" gives the remote: no `via` and no `githubAppId`.
     const { via: _via, githubAppId: _app, ...remote } = REMOTE;
-    const plan = asPlan({
+    const written = {
       basis: "rb1.git",
       hash: "a".repeat(64),
       operations: [],
@@ -390,8 +390,9 @@ plainIt(
       vault: { state: "unknown", why: "git_production", gaps: [] },
       tags: [],
       git: [{ ...READY, remote }],
-    });
-    expect(plan.git).toEqual([READY]);
+    };
+    expect(() => asPlan(written)).not.toThrow();
+    expect(asPlan(written).git).toEqual([READY]);
   },
 );
 

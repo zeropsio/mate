@@ -5,9 +5,11 @@ import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared
 import type { Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
-import { releaseOnItsWay } from "./hq/refusals.ts";
 import { remoteStop } from "./repoConnection.ts";
 import { shortCommit } from "./versionName.ts";
+
+/** Why no release can be pressed while `tag`'s is still going out, in every place that says it. */
+export const releaseOnItsWay = (tag: string) => `${tag} is on its way. Release once it ends.`;
 
 export interface GitDeliveryEnvironment extends HqEnvironmentIdentity {
   readonly tier: "stage" | "production";

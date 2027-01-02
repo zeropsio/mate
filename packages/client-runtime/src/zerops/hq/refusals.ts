@@ -27,6 +27,7 @@ import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { ARTIFACT_TITLE_MAX, ARTIFACTS_PER_APP } from "@t3tools/shared/hqArtifacts";
 import { SERVICE_ASK_WORDS } from "../mateServiceAsks.ts";
 import { fileSize } from "../gitBrowse/blob.ts";
+import { releaseOnItsWay } from "../gitDelivery.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { HqGateReason } from "@t3tools/shared/hqWork";
 import type { PushTagRefusal, ReleaseRefusal } from "@t3tools/shared/hqRelease";
@@ -1028,9 +1029,6 @@ function refusalWords(refusal: Said): string | undefined {
   const act = reason ?? refusal.code;
   return Object.hasOwn(CHANGE_ACT_WORDS, act) ? CHANGE_ACT_WORDS[act] : undefined;
 }
-
-/** Why no release can be pressed while `tag`'s is still going out, in every place that says it. */
-export const releaseOnItsWay = (tag: string) => `${tag} is on its way. Release once it ends.`;
 
 /** What HQ's refusal says to the person: its words, else what failed, never as a bare code. */
 export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0]): string {
