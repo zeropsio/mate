@@ -82,7 +82,6 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { TaskBrief } from "../TaskBrief";
 import { MateFace, PersonAvatar, ProcessSteps, type ProcessSubRow } from "../primitives";
-import { RunningClock } from "../system/RunningLine";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
 import type { PressStanding } from "../process/PathPresses";
 import { ChangeTokenView } from "../ChangeToken";
@@ -988,8 +987,11 @@ export function ChangeReviewView({
           )}
         </div>
       ) : null}
-      {!speaks || drop !== undefined || copy.previewProgress === undefined ? null : (
-        <ReviewPreviewProgress {...copy.previewProgress} />
+      {!speaks ||
+      drop !== undefined ||
+      copy.previewProgress === undefined ||
+      copy.previewProgress.length === 0 ? null : (
+        <ProcessSteps aria-label="Preview steps" steps={copy.previewProgress} />
       )}
       {stage === undefined ? null : (
         <Text render={<p />} role="status" variant={stage.kind === "failed" ? "error" : "meta"}>
@@ -1505,28 +1507,6 @@ function ReadingSteps({
 
 /** The read sheet's usual two rows: what was done, and the reader's step with its press. */
 const USUAL_ROWS: ChangeReadingShape["rows"] = ["line", "press"];
-
-function ReviewPreviewProgress({
-  count,
-  since,
-  steps,
-}: NonNullable<ChangeSheetRead["words"]["previewProgress"]>) {
-  return (
-    <div className="grid gap-2">
-      {steps.length === 0 ? null : <ProcessSteps aria-label="Preview steps" steps={steps} />}
-      <Text render={<p />} variant="meta">
-        {count === "" ? null : `${count} · `}
-        {since === undefined ? null : (
-          <>
-            <RunningClock since={since} />
-            {" · "}
-          </>
-        )}
-        you can close this, it carries on
-      </Text>
-    </div>
-  );
-}
 
 function VersionList({
   now,

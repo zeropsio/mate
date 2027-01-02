@@ -1373,6 +1373,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         const { hold } = work;
         // The check it holds did not pass: it stands at it, or HQ says it did not pass.
         const notPassed = work.at === "checking" || work.checkNotPassed === true;
+        // The check's own step above says what failed: this one says only whose turn it is.
+        const told = checkTells(work.offered, hold);
         return [
           ...head,
           notPassed && mateFixes(hold, work.changing === true)
@@ -1380,12 +1382,19 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               // run is at it): its Fix, its face at work while its run is known to be, nobody
               // asked to ask it, and its conversation for a reader who may open it.
               fixStep(work, reader, work.changing === true, hold)
-            : whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
-                title: holdTitle(hold),
-                tone: hold.failed ? "failed" : "attention",
-                remark: hold.remark,
-                offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
-              }),
+            : whoseStep(
+                "hold",
+                told ? PROCESS_STEP.fix : holdTitle(hold),
+                hold.who,
+                work.mate,
+                reader,
+                {
+                  ...(!told && { title: holdTitle(hold) }),
+                  tone: hold.failed && !told ? "failed" : "attention",
+                  remark: hold.remark,
+                  offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
+                },
+              ),
           mergeAhead(
             work,
             hold.failed === true,
@@ -2232,6 +2241,14 @@ function currentOf(steps: ReadonlyArray<ProcessStepView>): number {
   if (live >= 0) return live;
   const ahead = steps.findIndex((item) => item.kind === "step" && item.mark === "waiting");
   return ahead >= 0 ? ahead : steps.length - 1;
+}
+
+/** Whether the ended check's own step (`checkPath`) already says what holds the work. */
+function checkTells(offered: WorkProcess["offered"], hold: ProcessHold): boolean {
+  const check = offered?.check;
+  if (!check || check.active || !check.failure) return false;
+  const bare = (words: string) => words.replace(/\.$/u, "").toLowerCase();
+  return [check.says.label, check.says.line].some((said) => bare(said) === bare(hold.word));
 }
 
 function checkPath(offered: WorkProcess["offered"]) {

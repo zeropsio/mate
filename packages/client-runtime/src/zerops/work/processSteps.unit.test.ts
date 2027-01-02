@@ -364,6 +364,67 @@ it("WSA-WAITSFOR: A line waits for a colleague only where the step under way is 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | const told = checkTells(work.offered, hold); → const told = false;
+it("WSA-FAILEDSTEP: A failed check is said once in its sheet, at the one cross; the step under it says whose turn it is and holds the presses, and a hold the check says nothing of keeps its own words; breaks: Check failed, appstage didn't build, and right under it Appstage didn't build again in red beside the presses", () => {
+  const failed = (word: string): WorkProcess => ({
+    offered: {
+      reading: handOffers("send-back"),
+      order: ["send-back"],
+      accepts: [],
+      waits: false,
+      mergeAsking: undefined,
+      check: checkWords({
+        ...acceptingPreviewBuild,
+        check: {
+          reason: "build",
+          done: null,
+          total: null,
+          says: {
+            word: "failed",
+            label: "Check failed",
+            line: "appstage didn’t build.",
+            tone: "danger",
+            moving: false,
+            since: null,
+            seen: null,
+          },
+        },
+      }),
+    },
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "checked", word: "", tone: "failed", waits: true },
+    at: "checked",
+    accepted: { by: dana, at: minutesAgo(30) },
+    checkNotPassed: true,
+    merger: { kind: "person", person: dana },
+    hold: {
+      word,
+      failed: true,
+      who: { kind: "person", person: dana },
+      press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
+    },
+  });
+  const rows = (word: string, person: ProcessPerson) =>
+    processSteps(failed(word), reader(person)).steps.flatMap((item) =>
+      item.kind === "person"
+        ? [[item.title, item.tone]]
+        : item.kind === "step"
+          ? [[item.act, item.mark]]
+          : [],
+    );
+  expect(rows("appstage didn’t build", dana).slice(1, 3)).toEqual([
+    ["Check failed", "failed"],
+    ["You", "attention"],
+  ]);
+  expect(rows("appstage didn’t build", rhea).slice(1, 3)).toEqual([
+    ["Check failed", "failed"],
+    ["Fix", "waiting"],
+  ]);
+  expect(rows("conflicts with main", dana)[2]).toEqual(["Conflicts with main", "failed"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |     return [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }]; →     return [];
 it("WSA-SIGNIN: A hold whose press asks the work's Mate offers Sign in in its place where the Mate needs the reader's sign-in first, and nothing to a reader who cannot ask it; breaks: a signed-out Mate is offered Ask it to fix it, a press that cannot wake it", () => {
   const held: WorkProcess = {

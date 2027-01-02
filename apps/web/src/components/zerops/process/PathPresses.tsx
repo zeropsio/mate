@@ -125,6 +125,9 @@ export function usePathPress(
   };
 }
 
+/** A press's own look on its button; its ▾ wears the same. */
+const lookVariant = ({ look }: DrawnPress) => (look === "quiet" ? "outline" : look);
+
 /** A press that draws, hovered or focused, where it takes the card; what it does is its tooltip. */
 function PathPress({
   press,
@@ -151,7 +154,7 @@ function PathPress({
         disabled={disabled}
         {...pointer}
         size="md"
-        variant={press.look === "quiet" ? "outline" : press.look}
+        variant={lookVariant(press)}
       >
         {press.label}
       </Button>
@@ -279,8 +282,12 @@ export function CardPresses({
       </>
     );
   const howFar = CHANGE_CARD_WORDS.howFar(lead.label);
+  // What the reader is asked to press first stands first.
+  const rest = presses.filter((press) => press.toward === undefined);
+  const asksFirst = (press: DrawnPress) => press.look === "primary" && lead.look !== "primary";
   return (
     <>
+      {rest.filter(asksFirst).map(pathPress)}
       <Group className="@max-md:flex-1">
         {pathPress(lead)}
         <Menu
@@ -296,7 +303,7 @@ export function CardPresses({
                 aria-label={howFar}
                 disabled={destinations.every(waitsPress)}
                 size="icon-md"
-                variant="primary"
+                variant={lookVariant(lead)}
               />
             }
           >
@@ -312,7 +319,7 @@ export function CardPresses({
           />
         </Menu>
       </Group>
-      {presses.filter((press) => press.toward === undefined).map(pathPress)}
+      {rest.filter((press) => !asksFirst(press)).map(pathPress)}
       {note}
     </>
   );

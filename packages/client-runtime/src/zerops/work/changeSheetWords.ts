@@ -259,24 +259,21 @@ function failedParts(parts: ReadonlyArray<PreviewBuildPart>, told = ""): string 
     .join(" ");
 }
 
-function reviewPreviewProgress(
-  parts: ReadonlyArray<PreviewBuildPart>,
-  running: boolean,
-  since: string | undefined,
-) {
+/** How far a running check is, phase by phase; its clock stands on its own step. */
+function reviewPreviewProgress(parts: ReadonlyArray<PreviewBuildPart>): ReadonlyArray<PreviewStep> {
   // One part's steps are the build's own; several are each said with their part's name.
   const several = parts.length > 1;
-  const timelines = parts.flatMap(({ name, steps, result }) => {
+  return parts.flatMap(({ name, steps, result }) => {
     const remaining = previewPartPhases(steps);
     if (remaining.length === 0) return [];
-    const timeline = remaining.map((phase): PreviewStep => {
+    return remaining.map((phase): PreviewStep => {
       const phaseWord = BUILD_PHASE_WORDS[phase];
       const step = {
         id: `${name}:${phase}`,
         label: several ? `${name} · ${phaseWord}` : phaseWord,
       };
       const reported = steps.find((report) => report.phase === phase)?.state;
-      if (reported === "started" && running) {
+      if (reported === "started") {
         return { ...step, state: "running", stateLabel: buildStepWords({ state: "building" }) };
       }
       if (reported === "passed") {
@@ -291,15 +288,7 @@ function reviewPreviewProgress(
       }
       return { ...step, state: "queued", stateLabel: buildStepWords({ state: "queued" }) };
     });
-    return [{ name, steps: timeline }];
   });
-  const counts = timelines.flatMap(({ name, steps }) => {
-    const current = steps.findIndex(({ state }) => state === "running");
-    if (current === -1) return [];
-    const count = `Step ${current + 1} of ${steps.length}`;
-    return [timelines.length > 1 ? `${name} · ${count}` : count];
-  });
-  return { steps: timelines.flatMap(({ steps }) => steps), count: counts.join(" · "), since };
 }
 
 function heldWork(
@@ -551,7 +540,7 @@ export function changeSheetVerdict(
       ...(check?.active &&
         check.says.moving &&
         parts.some((part) => part.steps.length) && {
-          previewProgress: reviewPreviewProgress(parts, true, check.says.since ?? undefined),
+          previewProgress: reviewPreviewProgress(parts),
         }),
       title: display.label,
       body:
