@@ -21,3 +21,5 @@
 ["/design-project-automation.html?state=page-release-asked",".logs/look/board-release-asked-390.png","--width","390"]
 ["/design-app-bar.html?state=p163-unanswered-list",".logs/look/app-bar-unanswered-1440.png","--viewport","1440x900"]
 ["/design-app-bar.html?state=p164-390-unanswered",".logs/look/app-bar-unanswered-390.png","--width","390","--touch"]
+["/group/{checks.appId}/board",".logs/look/board-new-task-1440.png","--width","1440","--click","role=button[name=\"New task\"]","--wait","[data-zerops-surface=\"board-new-task\"]"]
+["/group/{checks.appId}/board",".logs/look/board-new-task-390.png","--width","390","--click","role=button[name=\"New task\"]","--wait","[data-zerops-surface=\"board-new-task\"]"]

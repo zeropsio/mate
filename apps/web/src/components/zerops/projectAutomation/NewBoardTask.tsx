@@ -375,10 +375,14 @@ function StatusLine({
     case "working":
       return put.checking === true ? CHANGE_PRESS_WORDS.checking : workingWords("task-put");
     case "failed":
-      return <Failure cause={put.words} role="alert" size="line" />;
+      return waits ?? <Failure cause={put.words} role="alert" size="line" />;
     case "unresolved":
       return (
-        <Failure cause="It may have gone through. Try again or cancel." role="alert" size="line" />
+        <Failure
+          cause={`It may have gone through. ${waits ?? "Try again or cancel."}`}
+          role="alert"
+          size="line"
+        />
       );
     case "idle":
     case "done":

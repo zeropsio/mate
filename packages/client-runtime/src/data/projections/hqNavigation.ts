@@ -212,7 +212,7 @@ function mateOf(
 function environmentsOfApp(
   environments: EnvironmentsWithJobs["environments"],
   navigation: ReturnType<typeof knownAppDeploys>,
-  offers: (projectId: string, tier: "stage" | "production") => HqOffers | undefined,
+  offers: (projectId: string) => HqOffers | undefined,
 ): Pick<HqStructure["apps"][number], "environments"> {
   if (environments === undefined) return {};
   // Git and an outside production have no outward project DTO.
@@ -221,9 +221,7 @@ function environmentsOfApp(
       .filter((row): row is HqNavigationEnvironment => row.target.kind === "zerops")
       .map((environment) => {
         const can =
-          environment.target.kind === "zerops"
-            ? offers(environment.target.projectId, environment.tier)
-            : undefined;
+          environment.target.kind === "zerops" ? offers(environment.target.projectId) : undefined;
         const source = navigation?.environments?.find((entry) => entry.id === environment.id);
         const { may: _may, ...row } = environment;
         return {
@@ -427,7 +425,6 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
           ? {}
           : { hiddenEnvironments: structure.hiddenEnvironments }),
         ...(structure.places === undefined ? {} : { places: structure.places }),
-        // A production's deploy reads who merges: decided once the structure is read.
         ...environmentsOfApp(
           environmentsWithJobs(read, id)?.environments,
           deploysLive ? deploys : undefined,

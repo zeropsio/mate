@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 
-import type { BoardOffers } from "@t3tools/client-runtime/data";
+import type { BoardOffers, TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { MateBarRow } from "@t3tools/client-runtime/zerops/mateBar";
 import { EnvironmentId } from "@t3tools/contracts";
 import { act, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
-const reads = vi.hoisted(() => ({ put: undefined as boolean | undefined, draft: "" }));
+const reads = vi.hoisted(() => ({
+  put: undefined as boolean | undefined,
+  draft: "",
+  sent: { kind: "idle" } as TaskWriteAction,
+}));
 vi.mock("~/zerops/useBoardTasks", async (original) => ({
   ...(await original<object>()),
   useBoardOffers: () => ({ put: reads.put, putFrom: [], tasks: {} }) as unknown as BoardOffers,
@@ -16,7 +20,7 @@ vi.mock("~/zerops/useTaskSourceSettings", async (original) => ({
   ...(await original<object>()),
   useAppTaskSource: () => ({ read: { setting: { state: "reading" } } }),
   useBoardTaskWrites: () => ({}),
-  useAppTaskPut: () => ({ kind: "idle" }),
+  useAppTaskPut: () => reads.sent,
 }));
 vi.mock("~/zerops/useTaskSession", async (original) => ({
   ...(await original<object>()),
@@ -244,6 +248,31 @@ it.each(PLACES)(
       await read(put);
       const said = [reading, refused].filter((words) => document.body.textContent?.includes(words));
       expect([said, pressOf(putWords)?.disabled]).toEqual([why, why.length > 0]);
+    }
+  },
+);
+
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | ${waits ?? "Try again or cancel."} → Try again or cancel.
+// witness: apps/web/src/components/zerops/projectAutomation/NewBoardTask.tsx | waits ?? <Failure cause={put.words} → <Failure cause={put.words}
+it.each([
+  ["a lost answer", { kind: "unresolved" }, "It may have gone through. ", "Try again or cancel."],
+  ["a refusal", { kind: "failed", words: "HQ could not put it." }, "", "HQ could not put it."],
+] as const)(
+  "PJ-PUTLOST: After a put that did not land, New task asks for another press only while the reader may put, and else says why they cannot; breaks: the dialog says to try again beside a dead press (%s)",
+  async (_, sent, kept, again) => {
+    const read = await opened(() => <BoardPlace />);
+    onTestFinished(() => void Object.assign(reads, { sent: { kind: "idle" } }));
+    await read(true);
+    await act(async () => pressOf("New task")?.click());
+    reads.sent = sent as TaskWriteAction;
+    const line = () => document.querySelector("form p")?.textContent;
+    for (const [put, words] of [
+      [true, again],
+      [undefined, "Checking your access…"],
+      [false, "Only developers here can put tasks."],
+    ] as const) {
+      await read(put);
+      expect([put, line()]).toEqual([put, kept + words]);
     }
   },
 );
