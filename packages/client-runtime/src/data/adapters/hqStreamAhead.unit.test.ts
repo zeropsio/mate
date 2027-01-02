@@ -348,7 +348,7 @@ it("AD-AHEADWIRE: The early ticket and HQ session end carry the same number as t
     );
     await ahead?.ticket.take("v5", SESSION);
     endIssuedSession({ url: ADDRESS + "/api/session", method: "DELETE", token: SESSION });
-    expect(wires).toEqual(["18", "18", "18", "18"]);
+    expect(wires).toEqual(["19", "19", "19", "19"]);
   } finally {
     globalThis.fetch = before;
   }

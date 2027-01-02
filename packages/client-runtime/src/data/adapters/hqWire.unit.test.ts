@@ -781,12 +781,12 @@ it("AD-HQWIRE: Each ordinary HQ request says this build's number once across ren
   await api.publishArtifact("app", { files: [] }).catch(() => undefined);
   expect(asks.at(-1)?.body).toBeInstanceOf(FormData);
   expect(asks.map((init) => new Headers(init.headers).get("X-HQ-Wire"))).toEqual(
-    Array(6).fill("18"),
+    Array(6).fill("19"),
   );
   expect(asks.every((init) => init.redirect === "error")).toBe(true);
   expect(
     new Headers(hqRequest({ headers: new Headers({ "x-hq-wire": "1" }) }).headers).get("X-HQ-Wire"),
-  ).toBe("18");
+  ).toBe("19");
 });
 
 const limits = {
