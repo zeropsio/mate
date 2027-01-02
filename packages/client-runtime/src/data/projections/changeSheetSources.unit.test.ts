@@ -145,3 +145,31 @@ it("PJ-SHEETCHECK: A running check is said once in its sheet, by its own step; b
   expect([sheet.heading, sheet.words.body]).toEqual([undefined, ""]);
   expect(sheet.notes).not.toContain(says!.line);
 });
+
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | !(process !== undefined && stepTold) → true
+it("PJ-SHEETONCE: What a step of the sheet says whole stands nowhere under the steps: whose Accept or Merge it is, its Mate at work on it, and the files a check clashes in; breaks: under Merge, beside its button, the sheet says Ready to merge and that Merge adds the work", () => {
+  const read = (id: string) => {
+    const { detail, sources, viewerId } = changeSheetKit(
+      CHANGE_SHEET_KIT.find((state) => state.id === id)!,
+    );
+    return changeSheetOf(detail, sources, {
+      selectedVersion: undefined,
+      viewerId,
+      now: Date.parse("2026-12-25T00:00:00Z"),
+      clock: () => "12:00",
+      watching: undefined,
+      asksMate: true,
+      asksChange: true,
+      canViewBase: false,
+      moved: false,
+      merging: false,
+      builtMs: undefined,
+    });
+  };
+  for (const id of ["B-ready", "B-draft-other", "B-ready-working", "B-mergeable"])
+    expect([id, read(id).speaks]).toEqual([id, false]);
+  expect(read("B-blocked-base").speaks).toBe(true);
+  const clash = read("B-failed-kept");
+  expect(clash.steps).toContainEqual(expect.objectContaining({ remark: "Clashes in server.js." }));
+  expect(clash.notes.join(" ")).not.toContain("server.js");
+});

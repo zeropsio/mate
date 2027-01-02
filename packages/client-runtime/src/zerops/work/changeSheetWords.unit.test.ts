@@ -107,7 +107,10 @@ it("WSA-REASONS: The sheet adds literal evidence without changing the decision."
   const revised = { ...asked, said: change.said };
   expect(reviewGithubRecovery(revised, undefined)).toBeUndefined();
   expect(sheet(revised).notes.join(" ")).not.toContain(quote);
-  expect(sheet(asked).notes).toContain("In web.");
+  // The one repository of a change is the whole of it; of several, the failed check says whose it is.
+  expect(sheet(asked).notes.join(" ")).not.toContain("web");
+  const several = { ...asked, repos: [asked.repos[0]!, { ...asked.repos[0]!, repo: "api" }] };
+  expect(sheet(several).notes).toContain("“CI” checks web.");
   // A check that passed stands ticked on its step: only what it did not do is said again below.
   const passed = (word: string) => {
     const says = { ...now, word, label: "Checked", line: "The check passed." };
@@ -142,7 +145,7 @@ it("WSA-REASONS: The sheet adds literal evidence without changing the decision."
   expect(sheet(request("")).buttons.map(({ press }) => press)).toEqual(["send-back"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts | word === "making" → word === "made"
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | const unfinished = word === "making" → const unfinished = word === "made"
 it("WSA-SHEETMAKING: A Draft its Mate has not handed over stands at its Work, still open, and a check that passed says nothing beside its tick; breaks: the sheet ticks Worked over Mate is making it, or says The check passed beside Checked", () => {
   const mate = { name: "Mate", id: "m", tint: "violet" } as const;
   const steps = (word: string, previewBuild?: HqChange["previewBuild"]) => {

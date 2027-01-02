@@ -10,6 +10,7 @@
 import type { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import { withStageServices } from "../placedServices.ts";
+import { CLASH_WORDS } from "../../../zerops/buildWords.ts";
 import { baseNote, mergeNotes } from "../../../zerops/baseNote.ts";
 import { actOnBasePress } from "../../../zerops/changeAct.ts";
 import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
@@ -152,6 +153,17 @@ export type ChangeSheetWrite = ChangeWrite;
 /** A change named beside the sheet's own: its application and its number there. */
 export type ChangeSheetLink = Pick<ChangeSheetKey, "appId" | "number">;
 
+/**
+ * The words a drawn step says whole by itself: whose press it is, or whose work it waits for. Under
+ * the steps they would stand a second time.
+ */
+const SAID_BY_ITS_STEP: ReadonlySet<string> = new Set([
+  "ready",
+  "ready-changing",
+  "mergeable",
+  "mergeable-others",
+]);
+
 /** The sheet's own reading of a change, for its tab. */
 export function changeSheetOf(
   detail: Pick<ChangeSheetDetail, "change" | "review">,
@@ -268,6 +280,15 @@ export function changeSheetOf(
       : workLine(step.state, changeReach(change));
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
   // A check's own step says its word and sentence, so nothing under the steps says them again.
+  // So does the files a check clashes in, once its step names them.
+  const clashTold = steps.flatMap((item) => {
+    const files = "remark" in item && /^Clashes in (.+?)\.?$/u.exec(item.remark ?? "")?.[1];
+    return files ? [`It ${CLASH_WORDS} in ${files}.`] : [];
+  });
+  const stepTold =
+    words.reading !== undefined &&
+    SAID_BY_ITS_STEP.has(words.reading.now.word) &&
+    !words.reading.facts.reason;
   const checkTold =
     words.body !== "" && steps.some((item) => "remark" in item && item.remark === words.body);
   // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
@@ -312,10 +333,10 @@ export function changeSheetOf(
       mateName,
     }),
     // A sheet that moved says only that: the notes are of the standing it no longer names.
-    notes: ask.moved ? [] : words.notes,
+    notes: ask.moved ? [] : words.notes.filter((note) => !clashTold.includes(note)),
     stage: ask.moved ? undefined : words.stage,
     // Its Merge's own step says that HQ still compares it with main.
-    speaks: !ask.moved && words.speaks,
+    speaks: !ask.moved && words.speaks && !(process !== undefined && stepTold),
     // A hold step says the standing's own word and whom it waits on ("No longer builds on main",
     // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
     // why.

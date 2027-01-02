@@ -503,8 +503,19 @@ export function changeSheetVerdict(
       if (facts.review !== undefined && word !== "github-changes")
         notes.push("Changes requested on GitHub.");
       if (facts.review?.trim()) notes.push(`“${facts.review}”`);
-      const repos = facts.repos?.filter((repo) => !line.includes(repo));
-      if (repos?.length) notes.push(`In ${repoListWords(repos)}.`);
+      // One repository is the whole change: naming it says nothing.
+      const repos =
+        change.repos.length > 1 ? facts.repos?.filter((repo) => !line.includes(repo)) : undefined;
+      if (repos?.length) {
+        const checks = facts.checks ?? [];
+        const named = checks.map((name) => `“${name}”`);
+        const where = repoListWords(repos);
+        notes.push(
+          checks.length > 0
+            ? `${listWords(named)} ${oneOrMany(checks.length, "checks", "check")} ${where}.`
+            : `In ${where}.`,
+        );
+      }
       if (word === "github-refused") {
         const refused = route?.githubSaid?.trim();
         if (refused && route?.publicationRefusal === "github_refused") notes.push(`“${refused}”`);
@@ -513,7 +524,7 @@ export function changeSheetVerdict(
     evidence(facts, display);
     if (display.aside) notes.push(display.aside);
     const checks = facts.checks?.filter(
-      (name) => !`${display.label} ${display.line}`.includes(name),
+      (name) => ![display.label, display.line, ...notes].some((said) => said.includes(name)),
     );
     if (checks?.length) notes.push(`On GitHub: ${listWords(checks)}.`);
     if (beside && besideFacts) evidence(besideFacts, beside);

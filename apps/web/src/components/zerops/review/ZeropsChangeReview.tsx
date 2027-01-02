@@ -974,7 +974,7 @@ export function ChangeReviewView({
           </div>
         </div>
       ) : null}
-      {speaks ? (
+      {speaks && (heading !== undefined || copy.body !== "") ? (
         <div className="grid gap-1" data-review-state={copy.reading?.now.word}>
           {heading === undefined ? null : (
             <Text render={<p />} variant={copy.tone === "failed" ? "error" : "description"}>

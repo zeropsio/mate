@@ -144,6 +144,7 @@ it("MN-SHEETCLASH: A Draft that clashes with the merged code says so in its shee
 it("MN-SHEETBOTH: A newer Draft over an accepted version that clashes says its own clash alone in its sheet, where it clashes and that its Mate has yet to pick it up, and nothing of a clash it settled; breaks: a person opens it and reads only Ready to accept, or that a Draft ready to land clashes", () => {
   const change = {
     ...changeNoticeLiterals.accepted,
+    repos: ["web", "api"].map((repo) => ({ ...changeNoticeLiterals.accepted.repos[0]!, repo })),
     said: {
       ...S.ready.said,
       beside: { ...now, word: "clash-mate" },
