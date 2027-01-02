@@ -45,6 +45,13 @@ function EveryoneFace() {
   );
 }
 
+/** The drawing's lead while it shows everyone's work. */
+export const EVERYONE_LEAD: WayLead = {
+  face: <EveryoneFace />,
+  name: MATE_BAR_WORDS.way.everyone,
+  said: MATE_BAR_WORDS.way.everyoneWorks,
+};
+
 export function BoardWay({
   way,
   mates,
@@ -81,7 +88,7 @@ export function BoardWay({
   const names = listWords(shown.map((each) => each.name));
   const lead: WayLead =
     mate === undefined
-      ? { face: <EveryoneFace />, name: words.everyone, said: words.everyoneWorks }
+      ? EVERYONE_LEAD
       : shown.length > 1
         ? { face: <EveryoneFace />, name: names, said: words.workTogether(names) }
         : {

@@ -111,8 +111,9 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
   The project's own page has no Release in the pill: the page itself offers it.
-  The Board has no pill: its line holds a close alone, which goes back to the page the Board was
-  opened from. Its Merged lane offers the release; whoever can't release asks for one there.
+  On the Board the pill stands as on the project's page, its Task Board press held in: pressed again,
+  it goes back to the page the Board was opened from. The Board's Merged lane offers the release;
+  whoever can't release asks for one there.
   In a Mate's conversation the release stands at the foot of the panel of its work instead: folded to
   how it stands, opening whole there from a press anywhere on its head. The panel is as tall as what
   it holds, up to the window. The panel's button wears a mark while a release runs or failed, and while
@@ -146,7 +147,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
 - **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens
-  its detail), one card of what is set up once (access, merging, spend, code), then the project's
+  its detail), its Board as the one drawing that heads it, which opens it, its designs with the way to
+  a new one, one card of what is set up once (access, merging, spend, code), then the project's
   quiet verbs. The work itself (what waits on the person, changes, the next release) is the Board's.
 - **Places**: Each place with its services, resources and cost. For Stage and Production: add, put
   live, set a domain, see the addresses (V: **Place**).

@@ -63,6 +63,7 @@ import { MovedPlaceRow } from "./project/ProjectPlaceRow";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 import { ProjectReadFailures, useStageFirstDeploys, useWithheldStops } from "./projectStopReads";
 import { PageBody } from "../ui/page";
+import { wayPlacesOf } from "./workWay/workWay.logic";
 
 /**
  * A project's own page: what waits on the person, its places, its Mates, its designs, then what
@@ -161,13 +162,16 @@ function ProjectPage<T>({
   const automation = useOrgRight("structure");
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
+  const { rows } = useAtomValue(placeRowsAtom(groupId, NO_ASKER));
+  const wayPlaces = useMemo(() => wayPlacesOf(rows), [rows]);
   const facts = {
     ...useProjectPageFacts(groupId, flow, recipeFailure),
+    wayPlaces,
     fixOf: usePlaceFix(groupId),
     // Its production said to be deployed outside Mate: Change, in production's slot.
     outside: useAppOutsideProduction(groupId),
-    hidden: useAtomValue(placeRowsAtom(groupId, NO_ASKER))
-      .rows.filter((row) => row.hidden)
+    hidden: rows
+      .filter((row) => row.hidden)
       .map((row) => ({
         kind: "hidden" as const,
         id: row.id,
@@ -245,7 +249,7 @@ function useProjectPageFacts(
   groupId: string,
   flow: ZeropsProjectFlow | undefined,
   recipeFailure: ReturnType<typeof useHqAppFailure>,
-): ProjectPageFacts {
+): Omit<ProjectPageFacts, "wayPlaces"> {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
   const moment = useReleaseMoment();

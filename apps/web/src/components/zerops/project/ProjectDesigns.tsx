@@ -1,25 +1,34 @@
 /**
  * The project's designs on its page (the owner, 27 Dec: "5 last active with list to show all on my
  * mate"): the five HQ says were touched last, in HQ's order, each the Design panel list's own card
- * (`DesignRow`): its name, who drew it last and when, its first page; *Show all* opens that list.
- * Both open on the person's own Mate in the project, the one they used last (`fixMateChoice`);
- * with none of their own, the press is the page's own *Add a Mate*: never a colleague's Mate.
+ * (`DesignRow`): its name, who drew it last and when, its first page; *Show all* opens that list
+ * and *New design* its start, where a name and a way to begin are picked. They open on the person's
+ * own Mate in the project, the one they used last (`fixMateChoice`); with none of their own, the
+ * press is the page's own *Add a Mate*: never a colleague's Mate.
  *
  * Everything but the pictures comes with the navigation that brings the project's Mates
  * (`projectDesigns`), so the section stands with the page while every Mate sleeps, and nothing else
- * is asked in the opening. A project with no design has no section, and none stands while HQ has
- * not said, nor once it withdraws them: never "none" before it knows, no waiting state.
+ * is asked in the opening. A project with no design says so and offers the first one
+ * (`NoDesigns`), for who can start one; no section stands while HQ has not said, nor once it
+ * withdraws them: never "none" before it knows, no waiting state.
  *
  * A card's menu copies its design to another project or downloads it, in place (`DesignOut`).
  *
  * A card's picture comes after the page has opened, and only for a card in sight
  * (`ProjectDesignPicture`). Until then the list's own waiting sheet stands.
  */
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactElement } from "react";
 
+import { PlusIcon } from "lucide-react";
+
+import { DesignIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
+import { EmptyState } from "~/components/ui/empty";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { Section } from "~/components/ui/section";
+import { Section, SectionHeader } from "~/components/ui/section";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useConnectedMate, useGroupMates } from "~/zerops/fixMates";
@@ -36,6 +45,7 @@ import { Atom } from "effect/reactivity";
 import { DesignDrawers } from "../designs/panel/DesignDrawers";
 import type { DesignAct } from "../designs/panel/DesignActs";
 import { DesignRow } from "../designs/panel/DesignRow";
+import { noDesignsShown } from "./projectPagePreferences";
 
 const UNSAID = Atom.make<ProjectDesignsRead | undefined>(undefined);
 /** The pictures' code comes once the page has a design to picture: the opening never loads it. */
@@ -55,8 +65,10 @@ export function ProjectDesigns(props: {
   readonly groupId: string;
   /** The page's own *Add a Mate*: what a press offers where the person has no Mate here. */
   readonly onAddMate: () => void;
+  /** The person only reads here and adds no Mate: with none of their own, they start no design. */
+  readonly addMateHidden: boolean;
 }) {
-  const { groupId, onAddMate } = props;
+  const { groupId, onAddMate, addMateHidden } = props;
   const orgId = useAccountOrgId();
   const designs = useProjection(
     projectDesigns,
@@ -99,28 +111,42 @@ export function ProjectDesigns(props: {
   );
   const drawersOf = useDesignDrawers(null);
   const now = useNowMs();
-  if (!knownAsDrawn || designs === undefined || designs.recent.length === 0) return null;
+  if (!knownAsDrawn || designs === undefined) return null;
+  // The list's own tab, whatever tab was last in hand (the one a design's ‹ turns into), beside
+  // every design open there, which all stay: on the list, or on a new design's start.
+  const openList = (starting: { readonly name: string } | null) =>
+    open((conversation) => {
+      const panel = useRightPanelStore.getState();
+      panel.addDesign(conversation);
+      panel.startDesign(conversation, starting);
+    });
+  const newDesign =
+    mate === null && addMateHidden ? null : (
+      <Button
+        disabled={mates === null}
+        onClick={() => openList({ name: "" })}
+        size="sm"
+        variant="secondary"
+      >
+        <PlusIcon aria-hidden="true" />
+        New design
+      </Button>
+    );
+  if (designs.recent.length === 0)
+    return newDesign === null ? null : <NoDesigns newDesign={newDesign} />;
   return (
     <Section
       action={
-        // Its words end at the column's edge, its press's room past it.
-        <span className="-me-2.5 flex">
+        <span className="flex items-center gap-1">
           <Button
             disabled={mates === null}
-            // The list itself, whatever tab was last in hand: its own tab (the one a design's ‹
-            // turns into), beside every design open there, which all stay.
-            onClick={() =>
-              open((conversation) => {
-                const panel = useRightPanelStore.getState();
-                panel.addDesign(conversation);
-                panel.startDesign(conversation, null);
-              })
-            }
+            onClick={() => openList(null)}
             size="sm"
             variant="ghost"
           >
             Show all
           </Button>
+          {newDesign}
         </span>
       }
       count={designs.count > 1 ? designs.count : undefined}
@@ -178,6 +204,42 @@ export function ProjectDesigns(props: {
         </Suspense>
       )}
     </Section>
+  );
+}
+
+/**
+ * A project with no design yet: what goes here and the press that draws the first one, on a quiet
+ * ground. Who draws nothing folds it to its heading, once for all their projects, and the press
+ * stands at the heading's end then.
+ */
+function NoDesigns({ newDesign }: { readonly newDesign: ReactElement }) {
+  const [shown, setShown] = noDesignsShown.useValue();
+  return (
+    <Collapsible
+      data-zerops-step="designs"
+      onOpenChange={setShown}
+      open={shown}
+      render={<section aria-label="Designs" className="flex min-w-0 flex-col" />}
+    >
+      <SectionHeader action={shown ? undefined : newDesign} folds title="Designs" />
+      <CollapsiblePanel>
+        <Card className="mt-3" variant="well">
+          <EmptyState
+            action={newDesign}
+            level={3}
+            mark={
+              <LogoTile size="xl">
+                <DesignIcon />
+              </LogoTile>
+            }
+            size="list"
+            title="No designs yet"
+          >
+            Draw a page with your Mate before it is built.
+          </EmptyState>
+        </Card>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 

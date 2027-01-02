@@ -89,6 +89,7 @@ function board(
     roleCode = "BASIC_USER",
     sources = null,
     picked = [],
+    backlog = [],
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
@@ -99,6 +100,8 @@ function board(
     readonly sources?: ProjectBoardProps["sources"];
     /** The Mate whose work alone the Board shows, by its project. */
     readonly picked?: ReadonlyArray<string>;
+    /** The tasks its Backlog holds, which HQ's Work lists as not started. */
+    readonly backlog?: ReadonlyArray<HqAppTask>;
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = automated ? [...mates, automation] : mates;
@@ -147,10 +150,10 @@ function board(
           ? []
           : [
               projectDetail(appId, [{ kind: "changes", value: changes.map(withWork), unread: 0 }]),
-              projectWork(appId, openWorkOf(changes)),
+              projectWork(appId, openWorkOf(changes.map(withWork), backlog)),
             ]),
         // A state that names no tasks has HQ answer none, so only what the state is about loads.
-        ...(commits.some(readsTasks) ? [] : [appTasksRead([])]),
+        ...(commits.some(readsTasks) ? [] : [appTasksRead(backlog)]),
         ...commits,
       ],
     }),
@@ -504,7 +507,7 @@ export const projectBoardFixtures = {
   "O-legend": board("dana", legend),
   "O-legend-wren": board("dana", legend, { picked: ["wren"] }),
   "O-legend-two": board("dana", legend, { picked: ["wren", "lark"] }),
-  "O-backlog": board("dana", legend, { commits: [appTasksRead(backlogTasks)] }),
+  "O-backlog": board("dana", legend, { backlog: backlogTasks }),
   "O-stage": board("dana", stageChanges, {
     commits: stageCommits,
     environments: stageEnvironments,

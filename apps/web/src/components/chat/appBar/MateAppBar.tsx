@@ -101,6 +101,7 @@ import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
 import { TaskPress, type ReleaseCardShown, type TasksPanelContent } from "./TasksPanel";
+import { useCloseBoard } from "~/components/zerops/projectAutomation/boardClose";
 import { NewBoardTaskOver } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
@@ -380,10 +381,12 @@ function MateCrewsCard({
 /**
  * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
  * the live version and the application's release, the same on every bar, and the presses to the
- * Board, the project's page (its Overview, where its places stand) and a release's sheet.
+ * Board (on the Board, back to the page it was opened from), the project's page (its Overview,
+ * where its places stand) and a release's sheet.
  */
-function useProjectParts(groupId: string | null) {
+function useProjectParts(groupId: string | null, here: BarHere) {
   const navigate = useNavigate();
+  const closeBoard = useCloseBoard(groupId);
   const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useStandingGate(groupId ?? "");
@@ -409,6 +412,7 @@ function useProjectParts(groupId: string | null) {
     release: groupId === null ? NOTHING_TO_RELEASE : mateBarRelease(gate, gateView, rollbacks),
     onBoard: () => {
       if (groupId === null) return;
+      if (here === "board") return closeBoard();
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
     },
     onPlace: (place: WayPlace) => {
@@ -510,7 +514,7 @@ export function ProjectAppBar({
   readonly projectName: string | null;
   readonly here: BarHere;
 }) {
-  const parts = useProjectParts(groupId);
+  const parts = useProjectParts(groupId, here);
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
@@ -587,7 +591,7 @@ export function MateAppBar({
   readonly crewmateHandle: string | null;
   readonly watching: boolean;
   /**
-   * Where the person stands: the Mate in its conversation (the default) or the project
+   * Where the person stands: the Mate in its conversation (the default), the project or its Board
    * elsewhere. In a crewmate's conversation the person stands on neither.
    */
   readonly here?: BarHere;
@@ -602,7 +606,7 @@ export function MateAppBar({
   const listedName = useProjectName(groupId);
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
-  const projectParts = useProjectParts(groupId);
+  const projectParts = useProjectParts(groupId, here);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const crews = useCrewsOfMate(environmentId);

@@ -5,8 +5,9 @@
  * pages; the Mate's crews follow it,
  * and in a crewmate's conversation that crewmate stands raised in their place. At its end what the
  * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) with the project's release
- * at its foot; off the Mate its place leads to the Board, then Release opens the release's card. On the Board, whose Merged lane offers
- * the release, the close stands in its place, back to where the reader came from.
+ * at its foot; off the Mate its place leads to the Board, then Release opens the release's card. On
+ * the Board, whose Merged lane offers the release, the same press stands pressed in, and lets go
+ * back to where the reader came from.
  *
  * As its column narrows the presses fold to their marks by the column's own width, never the
  * window's: first the tasks' words, then the project's name.
@@ -145,7 +146,7 @@ export interface AppBarViewProps {
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
-  /** Goes to the Board. */
+  /** Goes to the Board; on the Board, back to the page it was opened from. */
   readonly onBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
@@ -592,7 +593,9 @@ export function AppBarView({
     closeCrews();
   });
   const crews = bar.crew;
-  const onProjectPlace = here === "project";
+  // The Board is the project's: its part stands raised there too.
+  const onBoardPlace = here === "board";
+  const onProjectPlace = here === "project" || onBoardPlace;
   // Only a bar that draws the Mate's tasks takes the ask: off its conversation it waits for that bar.
   // The ask opens the panel as it comes, and is cleared once taken.
   const takesTasksAsk = tasksAsked && mate !== null && !onProjectPlace;
@@ -718,6 +721,8 @@ export function AppBarView({
   const boardPress = (
     <Button
       aria-label={MATE_BAR_WORDS.taskBoard}
+      aria-pressed={onBoardPlace}
+      data-pressed={onBoardPlace ? "" : undefined}
       onClick={onBoard}
       shape="round"
       size="bar"
@@ -738,7 +743,7 @@ export function AppBarView({
         <PlaceSwitch label={mate === null ? "Project" : "Project and Mate"} name="app-bar">
           {project === null ? null : (
             <Button
-              aria-current={onProjectPlace ? "page" : undefined}
+              aria-current={onBoardPlace ? "true" : onProjectPlace ? "page" : undefined}
               aria-label={MATE_BAR_WORDS.projectSaid(project.name, bar.version)}
               className={
                 onProjectPlace || mate === null

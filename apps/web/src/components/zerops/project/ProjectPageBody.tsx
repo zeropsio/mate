@@ -1,7 +1,7 @@
 /**
  * A project's own page, a signpost of rows: what needs the person, then Production and stage, its
- * Mates, its Designs, and after them what the page is given (`after`: Spend, Code, Who has access,
- * Project settings), each section a card of rows (`PageRows`). The work itself (what waits on the
+ * Mates, its Task Board as the drawing that heads it, its Designs, and after them what the page is
+ * given (`after`: Spend, Code, Who has access, Project settings). The work itself (what waits on the
  * person, changes, the next release) is the Board's and Production's page's. It reads the group
  * the overview's flow reads and draws through the same slots and system components its card does,
  * so a place and a Mate say the same on both; nothing on it is said twice.
@@ -59,6 +59,7 @@ import { PlaceDoors } from "../place/PlaceDoors";
 import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
 import { linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { LiveSays, StageSays, type LiveRelease } from "./PlaceSays";
+import { ProjectBoard } from "./ProjectBoard";
 import { ProjectDesigns } from "./ProjectDesigns";
 import { STAGE_BEHIND_WORDS, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
@@ -73,6 +74,7 @@ import { ProductionPageRow } from "./ProductionPageRow";
 import { flowProjectIds } from "../projects/ProjectCards";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
 import { PAGE_WORDS } from "./pageLayout";
+import type { WayPlace } from "../workWay/workWay.logic";
 import { PageBody } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import { MateFace } from "../primitives";
@@ -124,6 +126,8 @@ export interface ProjectPageFacts {
   readonly firstDeployOf?: ((projectId: string) => FirstDeploy | undefined) | undefined;
   /** Reads that failed, each with its one retry. */
   readonly readFailures?: ReactNode;
+  /** The places its Board's drawing hangs after main. */
+  readonly wayPlaces: ReadonlyArray<WayPlace>;
   /** The stages and productions Zerops hides from the reader, each with its ask for read access. */
   readonly hidden?: ReadonlyArray<{
     readonly kind: "hidden";
@@ -193,7 +197,16 @@ export function ProjectPageBody<T>({
         onAddMate={onAddMate}
         props={props}
       />
-      <ProjectDesigns groupId={entry.group.groupId} onAddMate={onAddMate} />
+      <ProjectBoard
+        groupId={entry.group.groupId}
+        merged={facts.release.carries ?? null}
+        places={facts.wayPlaces}
+      />
+      <ProjectDesigns
+        addMateHidden={addMateHidden}
+        groupId={entry.group.groupId}
+        onAddMate={onAddMate}
+      />
       {after}
     </PageBody>
   );

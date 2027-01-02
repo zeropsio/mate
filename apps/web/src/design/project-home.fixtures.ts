@@ -35,6 +35,7 @@ import {
 import { minutesAgo, NOW } from "./time.fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { designReadsIn } from "./designs-away.fixtures";
+import { projectBoardFixtures } from "./project-board.fixtures";
 import { PANEL_DESIGN_FILES } from "./designs.screens.fixtures";
 
 const appId = "kettle";
@@ -1733,6 +1734,12 @@ export const projectHomeFixtures = {
   "names-first": almanac("first"),
   "names-first-many": almanac("first-many"),
   "overview-kettle": kettle({}),
+  // The Board's own sample: its page's card counts what the Board draws (Project Board, O-backlog).
+  "overview-board": {
+    ...kettle({}),
+    props: { groupId: "postcards", search: {} },
+    evidence: projectBoardFixtures["O-backlog"].evidence,
+  } satisfies EvidenceFixture<HomeProps>,
   "overview-unpriced": unpricedTokens(kettle({})),
   "overview-unpriced-only": unpricedTokens(
     kettle({}, false, noOpenRelease, undefined, { production: 0, mate: 0 }),

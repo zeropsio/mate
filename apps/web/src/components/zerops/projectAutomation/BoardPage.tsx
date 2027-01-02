@@ -1,6 +1,7 @@
 /**
- * An application's Board on its own page, `/group/$groupId/board`: its close alone at the end of the
- * line over it (`useCloseBoard`), no pill, then the Board's head (`BoardWay`): its title, whose work
+ * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
+ * the Board over it (`ProjectPagePill`), whose Task Board press, pressed in, goes back to where the
+ * reader came from (`useCloseBoard`); then the Board's head (`BoardWay`): its title, whose work
  * it shows, all of it or some Mates', over one well holding the way that work goes and the pool where an automated Mate works it
  * (`PoolLine`). Task sources is a press at the title's end
  * (`SourcesPress`) to its page (`?sub=sources`), where the same place, Board, or Esc gives the lanes
@@ -14,10 +15,6 @@
  */
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { XIcon } from "lucide-react";
-import { AppBarSeat } from "~/components/chat/appBar/MateAppBar";
-import { Button } from "~/components/ui/button";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import {
   useEffect,
@@ -38,6 +35,7 @@ import { useProjectFlows } from "~/zerops/projectFlows";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useCloseReview, useShownReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { ProjectPagePill } from "../ProjectPagePill";
 
 import { StatusPage } from "../../ui/status-page";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
@@ -57,7 +55,6 @@ import { useBoardHistory } from "~/zerops/useBoardHistory";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
-import { useCloseBoard } from "./boardClose";
 import { boardMates, boardOfMate } from "./boardMate.logic";
 import { BoardWay, SourcesPress } from "./BoardWay";
 
@@ -89,7 +86,6 @@ export function BoardPage({
 }) {
   const toggle = sourcesToggle(sources);
   const name = useProjectName(groupId);
-  const closeBoard = useCloseBoard(groupId);
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
@@ -223,21 +219,7 @@ export function BoardPage({
   );
   const shown = boardOfMate(view, changes, picks);
   const places = useWayPlaces(groupId);
-  // Its line holds the way back to the page it was opened from, and nothing else.
-  const pill = (
-    <AppBarSeat>
-      <Button
-        aria-label={MATE_BAR_WORDS.closeBoard}
-        className="ms-auto [-webkit-app-region:no-drag]"
-        onClick={closeBoard}
-        shape="round"
-        size="icon-md"
-        variant="ghost-muted"
-      >
-        <XIcon aria-hidden="true" />
-      </Button>
-    </AppBarSeat>
-  );
+  const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.
   if (detail.failure?.kind === "denied")
     return (

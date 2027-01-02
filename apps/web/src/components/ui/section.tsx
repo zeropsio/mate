@@ -44,7 +44,9 @@ interface SectionHeaderProps extends Omit<
   readonly size?: "page" | "panel" | "group" | undefined;
   /**
    * The heading opens and shuts the `Collapsible` it stands in: its words and count are the
-   * press, led by a chevron that turns as it opens; the action stays its own press. `row`: one of a
+   * press, led by a chevron that turns as it opens; the action stays its own press. A `page`
+   * heading's chevron ends its words instead, so its title keeps the edge the page's other titles
+   * stand on. `row`: one of a
    * card's rows, each a fold: as tall as a row and as wide as the card, its chevron at its end.
    */
   readonly folds?: boolean | "row" | undefined;
@@ -150,7 +152,7 @@ function SectionHeader({
             : "h-8 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-y-1.5 pointer-coarse:after:inset-x-0",
         )}
       >
-        {row ? null : (
+        {row || !panel ? null : (
           <ChevronRightIcon
             aria-hidden="true"
             className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
@@ -158,7 +160,7 @@ function SectionHeader({
         )}
         {leading}
         <span className={cn("min-w-0 truncate", row && "flex-1", wrapTitle)}>{said}</span>
-        {!row ? null : (
+        {!row && panel ? null : (
           <ChevronDownIcon
             aria-hidden="true"
             className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"

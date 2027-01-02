@@ -71,6 +71,7 @@ import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import type { ChangeSituation } from "../../../zerops/work/changeNow.ts";
+import { openStopOf } from "../../../zerops/mateBar.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import {
   hqAppChangesScope,
@@ -1394,6 +1395,48 @@ export const unreadChanges: Projection<{ readonly orgId: string; readonly appId:
     keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
     derive: (read, key) => read.derived(hqAppDetail, key).unreadChanges,
     equals: (before, after) => before === after,
+  };
+
+/** How many works stand at each step of an application's way, or why no number is said. */
+export type WorkWayRead =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unavailable" }
+  | {
+      readonly kind: "known";
+      readonly backlog: number;
+      readonly drafts: number;
+      readonly review: number;
+    };
+
+/**
+ * How many of an application's works stand at each step of their way: not started, making and
+ * checked, as HQ files each in one of them, a change its Mate's link says moved since where its
+ * card stands (`draftMark`), as the Board's rows do. `unavailable` where HQ cannot say. Holds its
+ * Work and what its marks read.
+ */
+export const workWay: Projection<{ readonly orgId: string; readonly appId: string }, WorkWayRead> =
+  {
+    name: "workWay",
+    keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+    derive: (read, key) => {
+      const { answer, unavailable } = read.derived(appWork, key);
+      if (answer === undefined) return { kind: unavailable ? "unavailable" : "reading" };
+      const marks = read.derived(draftMarks, key);
+      const stops = (["making", "checked"] as const).flatMap((state) =>
+        answer.phases[state].map((work) => openStopOf(state, marks[work])),
+      );
+      return {
+        kind: "known",
+        backlog: answer.notStarted.length,
+        drafts: stops.filter((stop) => stop === 1).length,
+        review: stops.filter((stop) => stop === 2).length,
+      };
+    },
+    equals: sameValue,
+    demand: (read, key) => [
+      { family: "hqAppWork", ownerId: key.appId },
+      ...(draftMarks.demand?.(read, key) ?? []),
+    ],
   };
 
 /** A repository of one application, as its Preview check is timed. */

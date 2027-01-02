@@ -98,10 +98,11 @@ const controlVariants = cva(
         /**
          * A press on a ground of its own: under the pointer it keeps that ground and the item's
          * hover step (`--color-item-hover`) lies over it, an inset shade, so it lights like every
-         * pressable item and never swaps its ground for another.
+         * pressable item and never swaps its ground for another. A toggle that is on
+         * (`aria-pressed`) is outlined in the ink, as a filter's pill is.
          */
         secondary:
-          "[--control-icon-color:var(--contrast-muted-foreground)] border-input bg-popover text-foreground shadow-xs/5 [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
+          "[--control-icon-color:var(--contrast-muted-foreground)] border-input bg-popover text-foreground shadow-xs/5 [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)] aria-pressed:border-foreground",
         /**
          * `secondary` standing back: a hairline and no ground or lift of its own, for a press beside
          * lit ones that matters less (a part a change brings along unchanged); under the pointer it

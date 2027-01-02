@@ -1,5 +1,5 @@
 /**
- * The pill over a project's page off the chat (the project's own, a place's, a change's): `projectPagePill`'s answer
+ * The pill over a project's page off the chat (the project's own, its Board, a place's, a change's): `projectPagePill`'s answer
  * mounted, the current Mate's pill off its conversation (`MateAppBarOffChat`), or `ProjectAppBar` where the
  * project has no current Mate, in the seat a conversation's header gives its pill (`AppBarSeat`),
  * within the top line the page's frame draws for it (`ZeropsHostedFrame`'s `pill`).

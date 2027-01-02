@@ -132,8 +132,8 @@ export interface MateBarBuilderPiece {
   readonly draft?: { readonly number: number } | undefined;
 }
 
-/** A place of a project the person may stand on, or neither. */
-export type BarHere = "mate" | "project" | null;
+/** A place of a project the person may stand on, or none of the three. */
+export type BarHere = "mate" | "board" | "project" | null;
 
 /**
  * How the head's Release button looks: at rest, a release to make, on its way, just live, nothing
@@ -514,7 +514,7 @@ export interface MateBar {
 /** Where HQ's Work state stands a work on the pill. */
 const STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { making: 1, checked: 2 };
 /** An open change's stop: its card's where that reads it open, else HQ's state's. */
-const openStopOf = (
+export const openStopOf = (
   state: MateBarHqWork["state"],
   mark: Pick<WorkStanding, "stop"> | undefined,
 ): BarStop | undefined => {
@@ -973,8 +973,6 @@ export const MATE_BAR_WORDS = {
   openBoard: "Open Task board",
   /** Beside Production at the panel's foot: a version runs there. */
   live: "Live",
-  /** The Board's close, back to the page it was opened from. */
-  closeBoard: "Close Task board",
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
   noWork: (mateName: string) => ({
     free: {

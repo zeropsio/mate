@@ -14,6 +14,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { NavigationConversationRow } from "@t3tools/shared/hqMates";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import { navigationApps, type NavigationApp } from "./navigation-apps.fixtures";
@@ -211,18 +212,22 @@ const NO_OPEN_WORK: HqWork = {
 };
 
 /**
- * HQ's Work listing `changes`' open ones as its Board's lanes read them: a Draft in making, an
- * accepted change in checked. A change HQ's Work does not list stands in no lane.
+ * HQ's Work listing `changes`' open ones in the phase each one's own Work says, and `backlog`'s
+ * tasks as not started. A change HQ's Work does not list stands in no lane.
  */
 export function openWorkOf(
-  changes: ReadonlyArray<Pick<HqChange, "number" | "state" | "acceptedVersion">>,
+  changes: ReadonlyArray<Pick<HqChange, "number" | "state" | "work">>,
+  backlog: ReadonlyArray<Pick<HqAppTask, "id">> = [],
 ): HqWork {
-  const open = changes.filter(({ state }) => state === "open");
-  const keys = (accepted: boolean) =>
-    open
-      .filter(({ acceptedVersion }) => (acceptedVersion !== undefined) === accepted)
+  const keys = (phase: "making" | "checked") =>
+    changes
+      .filter(({ state, work }) => state === "open" && work?.state === phase)
       .map(({ number }) => changeWorkKey(number));
-  return { ...NO_OPEN_WORK, phases: { making: keys(false), checked: keys(true), live: null } };
+  return {
+    ...NO_OPEN_WORK,
+    phases: { making: keys("making"), checked: keys("checked"), live: null },
+    notStarted: backlog.map(({ id }) => `t:${id}`),
+  };
 }
 
 /** HQ's Work of `appId` (its Board's lanes read it), nothing open unless `work` says. */

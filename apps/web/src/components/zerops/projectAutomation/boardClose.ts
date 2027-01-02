@@ -1,5 +1,5 @@
 /**
- * The way off the Board: back to the page it was opened from, past every page of its own (Task
+ * The way off the Board, its press in the app bar let go: back to the page it was opened from, past every page of its own (Task
  * sources and its forms) the reader opened on it since. Each address of the Board holds how many of
  * its own pages lie under it (`boardDepth`), so a reload, Back and Forward keep the count. Opened
  * from a link, with no page of the app before it, it goes to the project's page.
