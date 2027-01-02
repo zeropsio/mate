@@ -1750,11 +1750,15 @@ function GitReleaseView(
           )}
           {outcome.kind === "released" && outcome.receipt !== undefined ? (
             <SheetLine words={outcome.receipt.line} />
-          ) : ready || releaser !== undefined || refused !== undefined || found ? null : (
+          ) : !offered ||
+            ready ||
+            releaser !== undefined ||
+            refused !== undefined ||
+            found ? null : (
             <SheetLine
               words={model.verdict.why}
               again={
-                offered && props.git.check !== undefined
+                props.git.check !== undefined
                   ? {
                       label: servicePlanUnanswered(props.servicePlanFailure)
                         ? TRY_AGAIN
@@ -1772,10 +1776,10 @@ function GitReleaseView(
           {offered ? (
             <ReleaseOthersFoot onAccess={props.project.onAccess} others={props.others} />
           ) : null}
-          {offered ? null : (
+          {offered || (model.delivery === undefined && props.git.delivery !== undefined) ? null : (
             <GitDeliveryStatus
               environment={{ tier: "production", target: props.git.attachment.target }}
-              delivery={props.git.delivery}
+              delivery={model.delivery}
               showDestination={false}
             />
           )}

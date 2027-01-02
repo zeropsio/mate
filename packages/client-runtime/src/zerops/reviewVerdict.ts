@@ -8,6 +8,7 @@ import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { changePressWords } from "./applicationLadder.ts";
 import { WORK_PRESS_WORDS } from "./phaseWords.ts";
 import type { AppDeployRollout } from "./hq/deployHandover.logic.ts";
+import { gitDeliveryOfRelease, type GitDelivery } from "./gitDelivery.ts";
 import type { MovedCommits } from "./releaseCompare.ts";
 import {
   GIT_PREFLIGHT_PENDING,
@@ -266,6 +267,8 @@ interface ReleaseReviewModel extends ReviewModel {
   readonly repositories?:
     | ReadonlyArray<GitReleaseRepository & { readonly expiry: string | undefined }>
     | undefined;
+  /** A Git release's own delivery once pressed (`gitDeliveryOfRelease`). */
+  readonly delivery?: GitDelivery | undefined;
 
   /** Beside the title: `the first release`, `replaces v0.1.0`, and how many changes. */
   readonly meta: ReadonlyArray<string>;
@@ -373,15 +376,21 @@ function gitReleaseReview(
   git: GitReleaseReviewFacts,
 ): ReleaseReviewModel {
   const offered = input.outcome.kind === "offered";
-  const roster = offered
-    ? git.repositories
-    : git.delivery?.repositories.map((repo): GitReleaseRepository => ({
-        repository: repo.repo,
-        sha: repo.sha,
-        remote: git.repositories?.find((entry) => entry.repository === repo.repo)?.remote,
-        included: repo.state !== "left-out",
-        reason: repo.reason ?? undefined,
-      }));
+  const delivery = offered
+    ? git.delivery
+    : gitDeliveryOfRelease(git.delivery, input.tag, input.outcome.kind === "releasing");
+  // A release just pressed lists what its review did, until HQ's answer lists its pushes.
+  const pressed = delivery?.standing === "pushing" && delivery.repositories.length === 0;
+  const roster =
+    offered || pressed
+      ? git.repositories
+      : delivery?.repositories.map((repo): GitReleaseRepository => ({
+          repository: repo.repo,
+          sha: repo.sha,
+          remote: git.repositories?.find((entry) => entry.repository === repo.repo)?.remote,
+          included: repo.state !== "left-out",
+          reason: repo.reason ?? undefined,
+        }));
   const repositories = roster?.map((repo) => ({
     ...repo,
     expiry: repo.remote == null ? undefined : gitRemoteExpiry(repo.remote, input.now),
@@ -398,9 +407,9 @@ function gitReleaseReview(
   ];
   const facts = { meta, repositories, ifWrong: undefined };
   if (!offered) {
-    const delivery = git.delivery;
     return {
       ...facts,
+      delivery,
       verdict: {
         state:
           delivery?.standing === "pushing"

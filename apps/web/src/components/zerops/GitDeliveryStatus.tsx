@@ -119,8 +119,7 @@ export function GitDeliveryStatus({
       {delivery?.repositories.map((repo) => (
         <Fragment key={repo.repo}>
           <Text className="mt-1.5" render={<p />} variant="description">
-            {repo.repo} · {repo.sha.slice(0, 7)} ·{" "}
-            {repo.confirmed === undefined ? (repo.reason ?? repo.state) : "Pushed"}
+            {repo.repo} · {repo.sha.slice(0, 7)} · {repo.words}
             {repo.confirmed === undefined ? null : (
               <GitCommitLink remote={repo.confirmed.remote.url} sha={repo.confirmed.after} />
             )}
@@ -130,7 +129,6 @@ export function GitDeliveryStatus({
       ))}
       {delivery?.nextAction ? (
         <Text className="mt-1.5" render={<p />} variant="description">
-          {delivery.nextActor === "hq" ? "Mate: " : ""}
           {delivery.nextAction}
         </Text>
       ) : null}

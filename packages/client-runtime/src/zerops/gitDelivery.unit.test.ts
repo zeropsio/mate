@@ -4,7 +4,7 @@ import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
-import { type GitDeliveryEnvironment, gitDeliveryOf } from "./gitDelivery.ts";
+import { type GitDeliveryEnvironment, gitDeliveryOf, gitDeliveryOfRelease } from "./gitDelivery.ts";
 import { stageLine } from "./work/stageLine.ts";
 
 const SHA = "c".repeat(40);
@@ -264,4 +264,58 @@ it("ZV-GIT-APP-STOP: A Git release a stopped GitHub app holds says the connectio
     ["replace-token", "cancel"],
     "Replace token",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/gitDelivery.ts | repo.reason === null || line.includes(repo.reason) → repo.reason === null
+it("ZV-GIT-SAID-ONCE: A refused push is told once, in words, with HQ's step beside it only where the line lacks it; breaks: a person reads the same refusal three times, or HQ's own bookkeeping", () => {
+  const read = (
+    state: HqPushNavigationJob["state"],
+    reason: string | null,
+    nextActor: "hq" | "person",
+    nextAction: string,
+  ) => {
+    const sent = pushed("api", "v2.0.0");
+    const { confirmed: _, ...evidence } = sent.evidence!;
+    const delivery = gitDeliveryOf(
+      environment([{ ...sent, state, reason, evidence: { ...evidence, nextActor, nextAction } }]),
+      { releases: [{ ...release, entries: [{ service: "api", sha: SHA }] }] },
+    )!;
+    return [delivery.line, delivery.repositories[0]?.words, delivery.nextAction];
+  };
+  const rules =
+    "GitHub refused ccccccc: its rules for main don't allow this push. Let Mate bypass them on GitHub, then release again.";
+  // witness: packages/client-runtime/src/zerops/gitDelivery.ts | nextAction: line.includes(nextAction) ? "" : nextAction, → nextAction,
+  expect(
+    read("refused", rules, "person", "Let Mate bypass them on GitHub, then release again."),
+  ).toEqual([`v2.0.0 wasn't pushed: ${rules}`, "Not pushed", ""]);
+  expect(read("refused", null, "person", "Inspect the branch on the repository host")).toEqual([
+    "v2.0.0 wasn't pushed",
+    "Not pushed",
+    "Inspect the branch on the repository host",
+  ]);
+  // witness: packages/client-runtime/src/zerops/gitDelivery.ts | actor === "hq" ? hqStep(step) : step → step
+  const pushing = (action: string) => read("submitting", null, "hq", action)[2];
+  expect(pushing("Push the fixed commit with its original tip guard")).toBe("");
+  const held = 'GitHub holds ccccccc until its required check "ci" passes; Mate pushes again then.';
+  expect(pushing(held)).toBe(held);
+  expect(
+    pushing(
+      "The answer to this push was lost; Mate reads the branch again once the box's time for that push has run out",
+    ),
+  ).toBe("The answer to this push was lost. Mate reads the branch again in a while.");
+});
+
+// witness: packages/client-runtime/src/zerops/gitDelivery.ts | delivery.version === tag) return delivery; → tag !== "") return delivery;
+it("ZV-GIT-OWN-DELIVERY: A release's sheet shows its own delivery, a push on its way until HQ tells of it, and never another release's; breaks: the sheet of a release just pressed says the one before was pushed", () => {
+  const before = gitDeliveryOf(environment([pushed("api", "v2.0.0"), pushed("web", "v2.0.0")]), {
+    releases: [release],
+  });
+  expect(gitDeliveryOfRelease(before, "v2.0.0", false)).toBe(before);
+  expect(gitDeliveryOfRelease(before, "v2.1.0", true)).toMatchObject({
+    standing: "pushing",
+    line: "Pushing v2.1.0…",
+    previousVersion: "v2.0.0",
+    repositories: [],
+  });
+  expect(gitDeliveryOfRelease(before, "v1.0.0", false)).toBeUndefined();
 });

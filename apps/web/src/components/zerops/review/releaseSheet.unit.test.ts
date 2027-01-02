@@ -8,6 +8,8 @@ import {
   releaseOutcomeOf,
   rollbackReads,
   type FlowReleaseRow,
+  type GitDelivery,
+  type ReleaseOutcome,
 } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
@@ -1141,6 +1143,7 @@ const gitSheet = (
   preflight: ReadonlyArray<HqGitReleasePreflight> | undefined,
   over: Partial<ComponentProps<typeof ReleaseReviewView>>,
   check?: string,
+  delivery?: GitDelivery,
 ) => {
   const noop = () => {};
   return renderToStaticMarkup(
@@ -1169,7 +1172,7 @@ const gitSheet = (
           createdAt: "2026-12-17T09:00:00Z",
           target: { kind: "git", branch: "production", delivery: "direct" },
         },
-        delivery: {
+        delivery: delivery ?? {
           kind: "git",
           standing: "not-released",
           line: "Not released yet",
@@ -1236,7 +1239,7 @@ it("RV-GITTAGS: A Git production's sheet names, from HQ's review, the GitHub wor
   );
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | offered && props.git.check !== undefined → offered && props.git.check === undefined
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | props.git.check !== undefined → props.git.check === undefined
 it("RV-GITAGAIN: A Git production's sheet whose review HQ refused offers the review again, and one ready says why its held press waits; breaks: a person whose branch was put right closes and opens the sheet to release", () => {
   const refused = gitSheet(
     undefined,
@@ -1249,4 +1252,46 @@ it("RV-GITAGAIN: A Git production's sheet whose review HQ refused offers the rev
   const held = gitSheet([GIT_REVIEW], { releaseSaid: "Read it again before you release." });
   expect(held).toContain("Read it again before you release.");
   expect(held).not.toContain("Review again");
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | ) : !offered || → ) : false ||
+it("RV-GITONCE: A pressed Git release's sheet says what its push did once, and shows no other release's delivery; breaks: a person reads GitHub's refusal three times, or the release before as the one they pressed", () => {
+  const line = "v1.2.0 wasn't pushed: GitHub refused 85a654c.";
+  const delivery = (version: string): GitDelivery => ({
+    kind: "git",
+    standing: "refused",
+    line,
+    version,
+    activeVersion: undefined,
+    queuedVersion: undefined,
+    previousVersion: undefined,
+    repositories: [
+      {
+        repo: "shop",
+        sha: GIT_REVIEW.sha,
+        state: "refused",
+        reason: "GitHub refused 85a654c.",
+        words: "Not pushed",
+        job: undefined,
+        confirmed: undefined,
+      },
+    ],
+    remotes: [],
+    pushed: 0,
+    total: 1,
+    lastPushed: new Map(),
+    nextActor: "person",
+    nextAction: "",
+    blocked: false,
+    release: { allowed: true, reason: undefined, actions: ["release"] },
+  });
+  const said = (version: string, outcome: ReleaseOutcome) => {
+    const page = gitSheet(undefined, { outcome }, undefined, delivery(version));
+    return [page.split("wasn&#x27;t pushed").length - 1, page.includes("Pushing v1.2.0…")];
+  };
+  expect({
+    refused: said("v1.2.0", { kind: "failed" }),
+    pressed: said("v1.1.0", { kind: "releasing" }),
+    earlier: said("v1.3.0", { kind: "failed" }),
+  }).toEqual({ refused: [1, false], pressed: [0, true], earlier: [0, false] });
 });

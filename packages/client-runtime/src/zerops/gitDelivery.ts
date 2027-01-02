@@ -37,8 +37,33 @@ export interface GitRepositoryDelivery {
   readonly sha: string;
   readonly state: HqPushNavigationJob["state"] | "unknown" | "left-out";
   readonly reason: string | null;
+  /** How it stands, in a person's words: its reason, unless the delivery's line already says it. */
+  readonly words: string;
   readonly job: HqPushNavigationJob | undefined;
   readonly confirmed: HqPushReceipt | undefined;
+}
+
+type GitRepositoryFacts = Omit<GitRepositoryDelivery, "words">;
+
+const STATE_WORDS: Record<GitRepositoryDelivery["state"], string> = {
+  queued: "Pushing",
+  submitting: "Pushing",
+  pushed: "Pushed",
+  refused: "Not pushed",
+  unresolved: "Not known",
+  superseded: "Replaced",
+  unknown: "Not known",
+  "left-out": "Left out",
+};
+
+/** HQ's own next step where a person waits on it; the rest of its steps are its bookkeeping. */
+function hqStep(action: string): string {
+  if (action.startsWith("GitHub holds ")) return action;
+  if (action.startsWith("The answer to this push was lost"))
+    return "The answer to this push was lost. Mate reads the branch again in a while.";
+  if (action.startsWith("The repository host could not be reached"))
+    return "The repository host could not be reached. Mate tries again.";
+  return "";
 }
 
 export interface GitDelivery {
@@ -176,7 +201,7 @@ export function gitDeliveryOf(
           .flatMap((repo) =>
             repo.mainHead === null ? [] : [{ service: repo.name, sha: repo.mainHead }],
           );
-  const repositories: GitRepositoryDelivery[] = (wanted ?? []).map(({ service: repo, sha }) => {
+  const repositories: GitRepositoryFacts[] = (wanted ?? []).map(({ service: repo, sha }) => {
     const omitted = environment.release?.leftOut.find(
       (entry) => entry.service === repo && entry.sha === sha && entry.job === null,
     );
@@ -264,7 +289,9 @@ export function gitDeliveryOf(
         : blocker.ref;
   const result = repositories
     .filter((repo) => repo.confirmed === undefined)
-    .map((repo) => `${repo.repo}: ${repo.reason ?? repo.state}`)
+    .map((repo) =>
+      total === 1 ? (repo.reason ?? "") : `${repo.repo}: ${repo.reason ?? STATE_WORDS[repo.state]}`,
+    )
     .join("; ");
   const line =
     standing === "checking"
@@ -281,7 +308,7 @@ export function gitDeliveryOf(
               ? `Pushed ${pushed} of ${total}: ${result}`
               : standing === "unresolved"
                 ? `It isn’t known whether ${target.branch} took ${asked}. ${blocker?.evidence?.nextAction ?? "Check the remote branch."}`
-                : `${label} wasn't pushed: ${result}`;
+                : `${label} wasn't pushed${result === "" ? "" : `: ${result}`}`;
   const refusal = facts.repos?.find(
     (repo) => remoteStop(repo) !== undefined && delivers?.has(repo.name) !== false,
   );
@@ -316,6 +343,11 @@ export function gitDeliveryOf(
           : undefined;
   const actor =
     blocker?.evidence?.nextActor ?? (replaced ? undefined : failed?.job?.evidence?.nextActor);
+  const step =
+    blocker?.evidence?.nextAction ??
+    (replaced ? undefined : failed?.job?.evidence?.nextAction) ??
+    (token ? "Replace token" : "");
+  const nextAction = actor === "hq" ? hqStep(step) : step;
   return {
     kind: "git",
     standing,
@@ -324,16 +356,21 @@ export function gitDeliveryOf(
     activeVersion: active?.ref ?? undefined,
     queuedVersion: queued?.ref ?? undefined,
     previousVersion: previous?.tag,
-    repositories,
+    repositories: repositories.map((repo) => ({
+      ...repo,
+      words:
+        repo.confirmed !== undefined
+          ? STATE_WORDS.pushed
+          : repo.reason === null || line.includes(repo.reason)
+            ? STATE_WORDS[repo.state]
+            : repo.reason,
+    })),
     remotes: environment.remotes ?? [],
     pushed,
     total,
     lastPushed,
     nextActor: actor ?? (reason !== undefined ? "person" : "none"),
-    nextAction:
-      blocker?.evidence?.nextAction ??
-      (replaced ? undefined : failed?.job?.evidence?.nextAction) ??
-      (token ? "Replace token" : ""),
+    nextAction: line.includes(nextAction) ? "" : nextAction,
     blocked: reason !== undefined,
     release: {
       allowed: reason === undefined,
@@ -345,6 +382,29 @@ export function gitDeliveryOf(
             ? ["replace-token", "cancel"]
             : ["cancel"],
     },
+  };
+}
+
+/**
+ * The delivery a pressed release's sheet shows: its own, else a push on its way while HQ's answer still
+ * tells of the release before it. Another release's is never shown as this one's.
+ */
+export function gitDeliveryOfRelease(
+  delivery: GitDelivery | undefined,
+  tag: string,
+  releasing: boolean,
+): GitDelivery | undefined {
+  if (delivery === undefined || delivery.version === tag) return delivery;
+  if (!releasing) return delivery.version === undefined ? delivery : undefined;
+  return {
+    ...delivery,
+    standing: "pushing",
+    line: `Pushing ${tag}…`,
+    version: tag,
+    previousVersion: delivery.standing === "pushed" ? delivery.version : delivery.previousVersion,
+    repositories: [],
+    nextActor: "hq",
+    nextAction: "",
   };
 }
 
