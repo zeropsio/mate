@@ -73,7 +73,7 @@ const FAILURES = [
 
 /** What stands beside the shared table: a Mate at work, a failed check's cause, each refused merge. */
 const more: readonly Omit<Example, "expected">[] = [
-  ...(["changing", "holds", "paused"] as const).flatMap((at) => [
+  ...(["changing", "paused"] as const).flatMap((at) => [
     { word: "ready", facts: draft, acts: ["accept"] as const, work: { at, seen: null } },
     {
       word: "ready",

@@ -106,14 +106,6 @@ function observed(
         "info",
         true,
       );
-    case "holds":
-      return report(
-        "ready-held",
-        `waits for ${mate}`,
-        `Waits for ${mate}. It is on other work here.`,
-        "neutral",
-        true,
-      );
     case "paused": {
       const until = work.resumes && time?.(work.resumes);
       return report(
@@ -525,17 +517,15 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
     context.crewActive || direct === "changing"
       ? { at: "changing", seen: null }
       : (input.mateWork ??
-        (direct === "waits"
-          ? { at: "holds", seen: null }
-          : direct
-            ? {
-                at: "paused",
-                seen: null,
-                ...(direct.resumesAt === null
-                  ? {}
-                  : { resumes: DateTime.formatIso(DateTime.makeUnsafe(direct.resumesAt)) }),
-              }
-            : undefined));
+        (direct
+          ? {
+              at: "paused",
+              seen: null,
+              ...(direct.resumesAt === null
+                ? {}
+                : { resumes: DateTime.formatIso(DateTime.makeUnsafe(direct.resumesAt)) }),
+            }
+          : undefined));
   const work = observation(mateWork, context);
   // An old report of its work is no word of what it does now.
   const atIt = context.offline ? false : work && work.at === "changing";

@@ -99,7 +99,6 @@ export interface ProcessCrew {
  * its turn may have ended, or the reader cannot see it).
  */
 export type ProcessMateWait =
-  | { readonly on: "work" }
   | { readonly on: "resume"; readonly at: number | null }
   | { readonly on: "finish" };
 
@@ -1333,8 +1332,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("build", "waiting", PROCESS_STEP.build, { actor: builder }),
           step("accept", "waiting", changePressWords("accept").label),
         ];
-      // Its copy's conversation goes on, or its rework waits out a usage limit: its Work stands as
-      // built, and its Accept waits with no press until it stops.
+      // Its rework waits out a usage limit: its Work stands as built, and its Accept waits with no
+      // press until it stops.
       if (work.mateWait !== undefined)
         return [
           ...crewBuilt,

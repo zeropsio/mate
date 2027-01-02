@@ -67,8 +67,7 @@ export function turnSubject(named: Iterable<LeftDraft>, appId?: string): Readonl
 
 /**
  * Whether a conversation's runs go on, as its row says: at work (`conversationAtWork`), or queued,
- * its next message on its way or waiting on a session while what the runs started goes on. What
- * its Drafts' cards wait on: any edit it makes lands in the copy it holds.
+ * its next message on its way or waiting on a session while what the runs started goes on.
  */
 export function conversationRunsOn(state: ConversationRow["state"] | undefined): boolean {
   return state?.kind === "queued" || conversationAtWork(state);
@@ -106,34 +105,29 @@ export function pausedOn(pause: ConversationRow["pause"]): ReadonlyArray<TurnDra
 }
 
 /**
- * What a conversation does to its Mate's Drafts: those its runs are known to work on
- * (`workingOn`, or a crew's run in it), and those whose copy it holds (`held`: its copy stays bound
- * to their branch, so any edit its runs make lands there). `resumesAt` where a usage limit paused
- * it: `known` is then what the runs waiting the pause out are about, and it holds no copy.
+ * The Drafts a conversation's runs are known to work on (`workingOn`), or a crew's run in one.
+ * `resumesAt` where a usage limit paused it: `known` is then what the runs waiting the pause out are
+ * about.
  */
 export interface ConversationWork {
   readonly known: ReadonlyArray<TurnDraft>;
-  readonly held: ReadonlyArray<TurnDraft>;
   readonly resumesAt?: number | null | undefined;
 }
 
 /**
  * How a Draft's Mate is at work on it: `changing`, a conversation or crew of its Mate's is known to
- * work on it (its card says its Mate is changing it); `waits`, only a conversation holding its copy
- * goes on (its card says it waits while its Mate works, claiming no change); `resumesAt`, the run
- * known to work on it is paused for a usage limit until then (`null`: no time known), and its card
- * says it waits until its Mate resumes. Each holds its Accept; `null`, none.
+ * work on it (its card says its Mate is changing it); `resumesAt`, the run known to work on it is
+ * paused for a usage limit until then (`null`: no time known), and its card says it waits until its
+ * Mate resumes. Each holds its Accept; `null`, none. A copy of the Draft a conversation holds says
+ * nothing: a Mate keeps the copies of several Drafts while it works on one.
  */
-export type DraftWork = "changing" | "waits" | { readonly resumesAt: number | null };
+export type DraftWork = "changing" | { readonly resumesAt: number | null };
 
 export function draftAtWork(
   draft: TurnDraft,
   works: ReadonlyArray<ConversationWork>,
 ): DraftWork | null {
-  const has = (drafts: ReadonlyArray<TurnDraft>) =>
-    drafts.some((held) => sameRunDraft(held, draft));
-  if (works.some((work) => work.resumesAt === undefined && has(work.known))) return "changing";
-  const paused = works.find((work) => work.resumesAt !== undefined && has(work.known));
-  if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null };
-  return works.some((work) => has(work.held)) ? "waits" : null;
+  const on = works.filter((work) => work.known.some((known) => sameRunDraft(known, draft)));
+  if (on.some((work) => work.resumesAt === undefined)) return "changing";
+  return on[0] === undefined ? null : { resumesAt: on[0].resumesAt ?? null };
 }

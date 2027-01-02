@@ -41,13 +41,11 @@ import {
   hqAppsScope,
   hqAppWaitsScope,
   hqOrgWaitsScope,
-  mateInventoryFamily,
   matePartsScope,
   placementsScope,
   type HqAppChangesValue,
   type HqAppValue,
 } from "../families/hqNavigation.ts";
-import { scopeOf } from "../families/spec.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
@@ -811,56 +809,14 @@ function wrenAsks({ detail = true } = {}) {
       },
     ]);
   };
-  /** HQ's report of Wren's copies: the main conversation's copy bound to each Draft named. */
-  const copies = (numbers: ReadonlyArray<number>, revision: number) => {
-    const scope = scopeOf(mateInventoryFamily, orgId);
-    const inventory = mateInventoryFamily.hq!.decode(
-      {
-        inventoryWork: {
-          at,
-          lines: numbers.map((change) => ({
-            repo: "api",
-            host: "apidev",
-            branch: `mate/draft-${String(change)}`,
-            head: "abc1234",
-            kind: "lease",
-            unsaved: 0,
-            unpushed: 0,
-            holder: { conversationId: main },
-            at,
-            change,
-          })),
-        },
-      },
-      `mate:${projectId}`,
-    );
-    store.dispatch({
-      kind: "delivery",
-      via: "hq-stream",
-      scopes: [{ scope, generation: store.state().streams.get(scope)?.generation ?? 0 }],
-      reset: false,
-      removals: [],
-      rows: [
-        {
-          family: "mateInventory",
-          id: projectId,
-          revision: { kind: "hq", incarnation: "seed", revision },
-          value: inventory!,
-        },
-      ],
-    });
-  };
   const waiting = () => read().items.map(({ sourceKey }) => sourceKey);
-  /** What each conversation at work works on and holds, as every Draft's card and sheet read it. */
+  /** What each conversation at work works on, as every Draft's card and sheet read it. */
   const atWork = (directOnly = false) =>
     mateTurnsAtWork(
       readsOfState(store.state()),
       { orgId, appId, mateProjectId: projectId },
       directOnly,
-    ).map(({ known, held }) => ({
-      known: known.map((draft) => draft.number),
-      held: held.map((draft) => draft.number),
-    }));
+    ).map(({ known }) => known.map((draft) => draft.number));
   /** The word each Draft's mark carries, and whether its Mate is at work on it. */
   const marks = () =>
     [3, 4].map((number) => {
@@ -880,7 +836,6 @@ function wrenAsks({ detail = true } = {}) {
     turn,
     link,
     relay,
-    copies,
     waiting,
     waits: (...numbers: ReadonlyArray<number>) => waits(store, numbers.map(row)),
     atWork,
@@ -891,13 +846,12 @@ function wrenAsks({ detail = true } = {}) {
 }
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const rows = waits.value.rows ?? []; → const rows = read.fact("mateEngineRow", encodeURIComponent('["wren-environment","main"]')).kind !== "known" ? (waits.value.rows ?? []) : [];
-it("PJ307: Needs you counts what HQ's rows name whatever this tab hears of the Mate: a Draft whose copy a running conversation holds, one a running turn or a paused one is about, and one whose turn finished all stay until HQ moves its row, with the application's detail read and without it; breaks: the tab beside a Mate at work counts another number than the tab next to it", () => {
+it("PJ307: Needs you counts what HQ's rows name whatever this tab hears of the Mate: a Draft a running turn or a paused one is about, and one whose turn finished all stay until HQ moves its row, with the application's detail read and without it; breaks: the tab beside a Mate at work counts another number than the tab next to it", () => {
   for (const detail of [true, false]) {
-    const { turn, copies, waiting, waits } = wrenAsks({ detail });
+    const { turn, waiting, waits } = wrenAsks({ detail });
     const working = { kind: "working", since: 0, waitsOnHelpers: false } as const;
-    copies([3], 1);
     turn(working, 1);
-    expect(waiting(), "its copy held").toEqual(["c:3", "c:4"]);
+    expect(waiting(), "about none").toEqual(["c:3", "c:4"]);
     turn({ ...working, about: [d(3)] }, 2);
     expect(waiting(), "running").toEqual(["c:3", "c:4"]);
     waits(4);
@@ -941,16 +895,13 @@ it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |     (row) => !live || !own.has(engineFactId(environmentId, row.conversationId)), →     (row) => !live || own.has(engineFactId(environmentId, row.conversationId)),
-it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, the project's page, another Mate's conversation), HQ's relay of their rows tells the Mate's turns as its own rows do: while it relays a turn about a Draft, or a turn going on in the conversation that holds the Draft's copy, the Draft's mark says its Mate works on it; once the Mate's own row is held it outranks the relay; breaks: the work sheet off the Mate's conversation offers Accept and merge on a Draft its card in the conversation holds while its Mate pushes to it", () => {
-  const { turn, link, relay, copies, free, atWork } = wrenAsks();
+it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, the project's page, another Mate's conversation), HQ's relay of their rows tells the Mate's turns as its own rows do: while it relays a turn about a Draft, the Draft's mark says its Mate works on it; once the Mate's own row is held it outranks the relay; breaks: the work sheet off the Mate's conversation offers Accept and merge on a Draft its card in the conversation holds while its Mate pushes to it", () => {
+  const { turn, link, relay, free, atWork } = wrenAsks();
   link("let go");
   const working = { kind: "working", since: 0, waitsOnHelpers: false } as const;
   relay({ ...working, about: [d(3)] });
-  expect(atWork()[0]?.known).toEqual([3]);
+  expect(atWork()).toEqual([[3]]);
   expect(atWork(true)).toEqual([]);
-  copies([4], 1);
-  relay(working);
-  expect(atWork()[0]?.held).toEqual([4]);
   link("live");
   turn({ kind: "idle" }, 1);
   expect(free(), "its own row says it is idle").toEqual([3, 4]);
@@ -983,37 +934,7 @@ it("PJ-ATWORKQUEUED: A Draft's Mate is at work on it while its row is queued and
   expect(free(), "queued, about none").toEqual([3, 4]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [], → held: [],
-it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's report says it holds asks the reader nothing; a conversation not at work, or whose copy is bound to another Draft, leaves it asking, and a copy moved to a new Draft mid-turn takes the hold along; breaks: feedback typed after a hand-over lets a person accept a Draft its Mate's next edit lands in, or a free turn holds a Draft its copy left", () => {
-  const { turn, copies, free, atWork } = wrenAsks();
-  const typed = { kind: "working", since: 0, waitsOnHelpers: false } as const;
-  copies([3], 1);
-  turn({ kind: "idle" }, 1);
-  expect(free(), "not at work").toEqual([3, 4]);
-  turn(typed, 2);
-  expect(atWork(), "free feedback, its copy bound to #3").toEqual([{ known: [], held: [3] }]);
-  expect(free()).toEqual([4]);
-  copies([4], 2);
-  expect(free(), "the copy moved to #4 mid-turn").toEqual([3]);
-  expect(atWork()).toEqual([{ known: [], held: [4] }]);
-});
-
-// witness: packages/client-runtime/src/zerops/changeWords.ts | case "holds": → case "unknown-hold":
-it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it waits for its Mate, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
-  const { turn, copies, marks } = wrenAsks();
-  const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
-  copies([3], 1);
-  turn(free, 1);
-  expect(marks()[0], "waits, claiming no change").toEqual({
-    number: 3,
-    word: "waits for Wren",
-    now: "ready-held",
-  });
-  turn({ ...free, about: [d(3)] }, 2);
-  expect(marks()[0]?.word, "known to be about it").toBe("Wren is changing it");
-});
-
-// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null }; →   if (false) return { resumesAt: paused.resumesAt ?? null };
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts | on[0] === undefined ? null : { resumesAt: on[0].resumesAt ?? null } → on[0] === undefined ? null : null
 it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader nothing until its Mate resumes, as the row's pause says the runs waiting it out are about, and says it waits until then; a pause about none holds nothing; breaks: a paused rework offers its Draft's Accept for the hours until it resumes", () => {
   const { turn, free, marks } = wrenAsks();
   const resetsAt = Date.parse("2026-12-06T19:00:00Z");
@@ -1056,29 +977,11 @@ it("PJ-PAUSEUNDERASK: A Draft whose rework a usage limit paused keeps waiting un
   expect(marks()[0]?.word).toBe("paused until 2026-12-06T19:00:00.000Z");
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [], → held: listed(draftsHeld(lines, conversationId, appId)),
-it("PJ-NOCOPYHOLD: A conversation a usage limit paused, or waiting on the person, holds no Draft for its copy alone, since it edits nothing meanwhile; breaks: a free message paused for hours, or a plan waiting for the person, holds the Accept of the Draft its copy is bound to", () => {
-  const { turn, copies, free, atWork } = wrenAsks();
-  copies([3], 1);
-  turn({ kind: "paused" }, 1, { about: [], resetsAt: null });
-  expect([atWork(), free()], "paused").toEqual([
-    [
-      { known: [], held: [] },
-      { known: [], held: [] },
-    ],
-    [3, 4],
-  ]);
-  turn({ kind: "waiting", on: "plan", words: null }, 2);
-  expect([atWork(), free()], "waiting").toEqual([[{ known: [], held: [] }], [3, 4]]);
-  turn({ kind: "paused" }, 3, { about: [d(4)], resetsAt: null });
-  expect(free(), "a pause about #4").toEqual([3]);
-});
-
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts | (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)), → (draft) => draft.appId === appId,
 it("PJ-ATWORKOPEN: A Draft HQ's navigation no longer lists as open (merged or dropped) is never at work, though a run at work is about it, while the open Draft beside it is; breaks: the sheet of a Draft merged mid-rework says its Mate is changing it until the turn ends", () => {
   const { turn, atWork } = wrenAsks();
   turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [d(3), d(9)] }, 1);
-  expect(atWork()).toEqual([{ known: [3], held: [] }]);
+  expect(atWork()).toEqual([[3]]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined)); →   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run === undefined));

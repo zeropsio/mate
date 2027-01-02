@@ -572,7 +572,6 @@ export default defineFlow(states, {
     "at-work-other": { process: ready },
     // Free feedback after the hand-over, in the conversation whose copy stays bound to this Draft:
     // its edits land here, so Accept waits, though nothing says Lark is changing it.
-    "at-work-copy": { process: { ...atWork, mateWait: { on: "work" } } },
     // Lark's rework on it hit a usage limit that resets at 19:00: Accept waits until it resumes.
     "at-work-paused": {
       process: { ...atWork, mateWait: { on: "resume", at: Date.parse(at("19:00")) } },

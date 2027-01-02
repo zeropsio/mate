@@ -295,7 +295,7 @@ it("ZV-READYWATCHED: A ready Draft tells a reader who may not accept it whom it 
 });
 
 // witness: packages/client-runtime/src/zerops/changeWords.ts |       if (atIt) →       if (false)
-it("ZV-MERGEWORKED: An accepted change its Mate is known to change says so beside its Merge, which takes the accepted version; one its Mate is not at, or only holds a copy of, says its check passed; breaks: a person merges the accepted version not knowing that a newer one is being made", () => {
+it("ZV-MERGEWORKED: An accepted change its Mate is known to change says so beside its Merge, which takes the accepted version; one its Mate is not at says its check passed; breaks: a person merges the accepted version not knowing that a newer one is being made", () => {
   const merge = {
     said: {
       ...said,
@@ -316,11 +316,9 @@ it("ZV-MERGEWORKED: An accepted change its Mate is known to change says so besid
     may: merge.said.may,
     seat: "merge",
   });
-  for (const at of ["idle", "holds"])
-    expect(
-      wordsOfChange({ ...merge, mateWork: { at, seen: null } }, context)?.now,
-      at,
-    ).toMatchObject({ line: "You accepted it, and its check passed.", moving: false });
+  expect(
+    wordsOfChange({ ...merge, mateWork: { at: "idle", seen: null } }, context)?.now,
+  ).toMatchObject({ line: "You accepted it, and its check passed.", moving: false });
 });
 
 // witness: packages/client-runtime/src/zerops/changeWords.ts |             moving: false, →             moving: true,

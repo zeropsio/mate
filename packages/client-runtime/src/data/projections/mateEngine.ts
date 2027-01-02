@@ -3233,8 +3233,6 @@ export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTur
 export interface EngineConversationAtWork {
   readonly conversationId: string;
   readonly about: ReadonlyArray<TurnDraft>;
-  /** Its runs go on (`conversationRunsOn`): any edit they make lands in the copy it holds. */
-  readonly runsOn: boolean;
   readonly resumesAt?: number | null;
 }
 
@@ -3250,18 +3248,16 @@ export function conversationsAtWork(
   for (const { conversationId, state, pause, stands } of rows) {
     const said = standsKind(stands);
     if (stands !== undefined && said !== null) {
-      const runsOn = stands.runsOn?.now === true;
-      if (runsOn || asksPerson(said))
-        atWork.push({ conversationId, about: turnSubject(stands.about), runsOn });
+      if (stands.runsOn?.now === true || asksPerson(said))
+        atWork.push({ conversationId, about: turnSubject(stands.about) });
     } else if (conversationRunsOn(state) || state.kind === "waiting" || state.kind === "paused")
-      atWork.push({ conversationId, about: workingOn(state), runsOn: conversationRunsOn(state) });
+      atWork.push({ conversationId, about: workingOn(state) });
     // A pause nothing waits out holds nothing; under a Stop it still stands for what comes after.
     const waitsOut = said === null || stands?.runsOn != null || stands?.says.word === "stopping";
     if (pause !== undefined && waitsOut)
       atWork.push({
         conversationId,
         about: pausedOn(pause),
-        runsOn: false,
         resumesAt: pause.resetsAt,
       });
   }

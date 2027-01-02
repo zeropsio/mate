@@ -27,10 +27,6 @@ export default {
       id: "at-work-paused",
       label: "Ready, its rework paused for a usage limit: Lark resumes at 19:00, face asleep",
     },
-    {
-      id: "at-work-copy",
-      label: "Ready, its copy's conversation at work on nothing named: Lark is working",
-    },
     { id: "at-work-ended", label: "Its Mate's run ended: Ready again" },
     {
       id: "ready-watcher",

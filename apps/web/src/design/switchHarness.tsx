@@ -34,9 +34,7 @@
  * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does; `&changing=1` has
  * Nova at work on it again in its last turn, on the person's feedback aimed at it from its card,
  * before it pushes anything, and its run's end (`?end=`, `.endRun()`) pushes to it; `&free=1` has
- * Nova at work in its last turn on a free message no Draft is named in, its Draft open beside it
- * and its copy bound to nothing; `&bound=1` with it has the conversation's copy still bound to the
- * Draft after the hand-over, so the person's free feedback leaves it waiting while Nova works.
+ * Nova at work in its last turn on a free message no Draft is named in, its Draft open beside it.
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -141,8 +139,6 @@ const AIM = WORK && params.get("aim") === "1";
 const CHANGING = WORK && params.get("changing") === "1";
 /** Nova at work in its last turn on a free message: its head names no Draft, the card keeps Accept. */
 const FREE = WORK && !CHANGING && params.get("free") === "1";
-/** With `&free=1`, Nova's copy still bound to the Draft: its card waits while Nova works. */
-const BOUND = FREE && params.get("bound") === "1";
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const BASE = Date.parse("2026-09-29T07:00:00.000Z");
 const at = (minute: number, second = 0) =>
@@ -159,9 +155,6 @@ const FEEDBACK = "The list flickers as it loads: keep the rows' height while the
 /** `&free=1`: a message about something else, aimed at nothing. */
 const FREE_ASK =
   "The empty states on the board are poorly done, put it on the Board as its own task.";
-/** `&bound=1`: feedback typed freely after the hand-over, aimed at nothing. */
-const BOUND_ASK = "The status page should also say when it was built.";
-
 const ASKS = [
   "Add a /status page that shows the API's version and how long it has been up.",
   "The build fails on the stage service since this morning. Can you look?",
@@ -743,9 +736,7 @@ function liveTurnEntries(
             : CHANGING
               ? FEEDBACK
               : FREE
-                ? BOUND
-                  ? BOUND_ASK
-                  : FREE_ASK
+                ? FREE_ASK
                 : ASKS[turn % ASKS.length]!,
         turnId: null,
         createdAt: liveAt(0),
@@ -2140,12 +2131,13 @@ function workFacts(step: number, ended: boolean): ResultFacts {
     clock: () => "09:20",
     ...(at.release === undefined ? {} : { release: at.release }),
   });
-  // Its Mate at work on it (`draftAtWork`) only while Nova's turn aimed at it runs, or waiting while
-  // a turn of the conversation holding its copy runs: a free message's turn in a conversation whose
-  // copy is bound elsewhere leaves its Accept as HQ offers it, and so does either once it ended.
-  if ((!CHANGING && !BOUND) || ended) return { changes };
-  const kind = CHANGING ? ("changing" as const) : ("waits" as const);
-  const atWork = changes.reading.changes.map((change) => ({ ...change, atWork: kind }));
+  // Its Mate at work on it (`draftAtWork`) only while Nova's turn aimed at it runs: a free message's
+  // turn leaves its Accept as HQ offers it, and so does the aimed one once it ended.
+  if (!CHANGING || ended) return { changes };
+  const atWork = changes.reading.changes.map((change) => ({
+    ...change,
+    atWork: "changing" as const,
+  }));
   return { changes: { ...changes, reading: { ...changes.reading, changes: atWork } } };
 }
 

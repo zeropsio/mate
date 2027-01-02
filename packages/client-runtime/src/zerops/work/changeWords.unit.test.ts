@@ -14,7 +14,6 @@ const seen = "2026-12-30T12:00:00Z";
 it("WSA-ACCEPTHOLD: An observed active Mate dims every Accept route with its reason.", () => {
   for (const [at, line] of [
     ["changing", "Mate is changing it. Accept it when it stops."],
-    ["holds", "Waits for Mate. It is on other work here."],
     ["paused", "Mate waits for its usage limit to end."],
     ["asking", "Mate asks you."],
   ] as const) {
@@ -64,14 +63,14 @@ it("WSA-ACCEPTHOLD: An observed active Mate dims every Accept route with its rea
   expect(wordsOfChange({ said, mateWork }, { ...context, person: () => undefined })?.now.line).toBe(
     "Mate waits for an answer.",
   );
-  const held = { at: "holds", seen };
+  const paused = { at: "paused", seen };
   expect(
     wordsOfChange(
-      { said: { ...said, may: [] }, mateWork: held },
+      { said: { ...said, may: [] }, mateWork: paused },
       { ...context, offline: true, time: () => "14:05" },
     )?.now,
   ).toMatchObject({
-    line: "Waits for Mate. It is on other work here. Last report 14:05.",
+    line: "Mate waits for its usage limit to end. Last report 14:05.",
     moving: false,
   });
   const direct = { ...subject, work: { at: "idle", seen: "2026-12-30T12:01:00Z" } };
@@ -109,11 +108,6 @@ it("WSA-ATWORK: A sentence says a Mate works on a change only while it is known 
   expect(says("making", "draft")).toEqual(unfinished);
   expect(says("making", "draft", "idle")).toEqual(unfinished);
   expect(says("making", "draft", "changing", true)).toEqual(unfinished);
-  expect(says("making", "draft", "holds")).toEqual([
-    "Waits for Mate. It is on other work here.",
-    false,
-    true,
-  ]);
   for (const [word, doing, waits] of [
     ["failed-mate", "Mate is fixing it.", "Waits for Mate to fix it."],
     ["github-ahead-mate", "Mate takes in a push.", "Waits for Mate to take in a push."],

@@ -1,28 +1,22 @@
 /**
  * Whether a Mate is at work on its Drafts, over what each of its conversations whose runs go on is
- * known to work on (`workingOn`: what its row says its runs are about), the Drafts whose copy it
- * holds, and the runs of its crews that work in a Draft (`crewsInDrafts`): what each Draft's reading (`workReading`'s `atWork`, its
+ * known to work on (`workingOn`: what its row says its runs are about), and the runs of its crews
+ * that work in a Draft (`crewsInDrafts`): what each Draft's reading (`workReading`'s `atWork`, its
  * mark and card) and its side panel (`changeSheet`) answer, whether or not the account holds the
  * conversations' records. A Draft merged or dropped is never at work.
  *
  * @module data/projections/work/atWork
  */
 import type { CrewSnapshot } from "@t3tools/contracts";
-import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import { crewsInDrafts } from "../../../zerops/crew/crewWork.ts";
 import type { ProcessCrew } from "../../../zerops/work/processSteps.ts";
-import {
-  turnSubject,
-  type ConversationWork,
-  type TurnDraft,
-} from "../../../zerops/work/turnSubject.ts";
+import type { ConversationWork, TurnDraft } from "../../../zerops/work/turnSubject.ts";
 import { knownAppChanges } from "../../families/hqNavigation.ts";
 import { engineFactId, engineRowsKey, engineRowsScope } from "../../families/mateEngine.ts";
 import { mateFeedId } from "../../families/mateFeeds.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { hqMateOverview } from "../hqMates.ts";
-import { hqAppMateWork } from "../hqNavigation.ts";
 import { conversationsAtWork, engineConversationsAtWork } from "../mateEngine.ts";
 
 /**
@@ -77,32 +71,8 @@ export function mateCrewsAtWork(
 }
 
 /**
- * The Drafts of the application whose copy a conversation holds, as HQ's report of the Mate's work
- * there says it: its copy stays bound to their branch, one its project setup opened too. A
- * helper's copy is the crew's, never its chat's.
- */
-function draftsHeld(
-  lines: HqMateWork["lines"],
-  conversationId: string,
-  appId: string,
-): ReadonlyArray<TurnDraft> {
-  return turnSubject(
-    lines.flatMap((line) =>
-      line.change === undefined ||
-      line.kind === "helper" ||
-      line.holder?.conversationId !== conversationId
-        ? []
-        : [{ appId, number: line.change }],
-    ),
-  );
-}
-
-/**
  * What each of a Mate's conversations whose runs go on, wait on the person or are paused does to
- * its Drafts (`ConversationWork`): what its row says its runs are about, and, while its runs go on,
- * the Drafts whose copy HQ's report says it holds, as it says now, so a copy moved to another Draft
- * mid-turn takes its hold along; one waiting on the person or paused edits nothing meanwhile. Each
- * conversation's row is the one its Mate's own live link holds, else HQ's relay of it, so a page that
+ * its Drafts (`ConversationWork`): what its row says its runs are about. Each conversation's row is the one its Mate's own live link holds, else HQ's relay of it, so a page that
  * holds none of the Mate's conversations (the Board, the project's page, another Mate's
  * conversation) reads its turns as its conversation's page does. Each Draft a crew's run
  * works in (`mateCrewsAtWork`, from its feed or HQ's digest) is known: its next landing pushes to
@@ -135,12 +105,10 @@ export function mateTurnsAtWork(
     drafts.filter(
       (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)),
     );
-  const lines = read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [];
   const crews = directOnly
     ? []
     : [...mateCrewsAtWork(read, { orgId, mateProjectId }).keys()].map((number) => ({
         known: listed([{ appId, number }]),
-        held: [],
       }));
   return [
     ...[
@@ -148,14 +116,10 @@ export function mateTurnsAtWork(
         ? read.derived(engineConversationsAtWork, environmentId)
         : []),
       ...conversationsAtWork(relayed),
-    ].map(({ conversationId, about, runsOn, resumesAt }) =>
-      resumesAt !== undefined
-        ? { known: listed(about), held: [], resumesAt }
-        : {
-            known: listed(about),
-            held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [],
-          },
-    ),
+    ].map(({ about, resumesAt }) => ({
+      known: listed(about),
+      ...(resumesAt === undefined ? {} : { resumesAt }),
+    })),
     ...crews,
   ];
 }

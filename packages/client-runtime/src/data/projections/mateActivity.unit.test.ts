@@ -773,8 +773,8 @@ it("PJ-STANDS-BESIDE: a Mate whose own conversation is idle, one beside it runni
   // Its own run over, attention still counting it: nothing beside it works.
   expect(read([idle, older])).toEqual([threadId, "idle", undefined, false]);
   expect(conversationsAtWork(rows)).toEqual([
-    { conversationId: "beside", about: [], runsOn: true },
-    { conversationId: "older", about: [{ ...draft, number: 8 }], runsOn: false, resumesAt: null },
+    { conversationId: "beside", about: [] },
+    { conversationId: "older", about: [{ ...draft, number: 8 }], resumesAt: null },
   ]);
 });
 

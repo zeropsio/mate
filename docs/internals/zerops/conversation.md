@@ -208,10 +208,9 @@ where a test sentence names that row, and updates the row in the same commit.
   usage wake will resume (`usageWakeResumes`: never in an archived conversation or a crewmate's
   chat, nor once a person message sent since runs instead) and each message queued meanwhile. Such a
   Draft holds the same way, its card saying it waits until its Mate resumes, and when while that
-  time is ahead. It also holds while a conversation whose copy HQ's report says stays bound to it
-  has runs that go on (a working or queued row; one waiting on the person or paused edits nothing),
-  as any edit they make lands there: its card then says it waits while its Mate works, claiming no
-  change, and keeps HQ's ask presses. None holds once HQ no longer lists it open. A run's Draft is
+  time is ahead. A copy of the Draft a conversation holds says nothing: a Mate keeps the copies of
+  several Drafts while it works on one, so its agent takes a Draft's copy again before it goes on
+  with it. None holds once HQ no longer lists it open. A run's Draft is
   named with its application: a run about one application's Draft never holds another's that a Mate
   moved between them holds under the same number; a crew's run names its Draft by number alone, read
   in the application being read. Nothing else names a Draft, and a turn's head never names a Draft
@@ -220,12 +219,12 @@ where a test sentence names that row, and updates the row in the same commit.
   handed over or were refused on; a Draft merged meanwhile stays on it. A press that goes on with a
   run that broke off joins it, or is refused when a run already went on with it or newer work came
   after. _Why:_ A Draft stood Ready to accept while its Mate was already retrying it; a free message
-  about something else named an open Draft on its head and held that Draft's Accept; feedback typed
-  after a hand-over edits the bound copy before anything is pushed; a command Finn left running in
+  about something else named an open Draft on its head and held that Draft's Accept; a Draft nobody
+  worked on waited for its Mate whenever the Mate worked, for the copy it kept; a command Finn left running in
   the background held Draft #1's Accept and read as Finn working after he said it was ready; a rework that outlived its
   Mate's move to another application held that application's Draft of the same number. _Held by:_
-  PJ307, PJ-ATWORKROW, PJ-ATWORKOPEN, PJ-ATWORKQUEUED, PJ-ATWORKCOPY, PJ-COPYWAITS, PJ-ATWORKPAUSED,
-  PJ-ATWORKWAITING, PJ-NOCOPYHOLD, WSA-WAITSRESUME, WSA-RESUMEPAST, WSA-WAITSASK, WSA-PAUSEDASK,
+  PJ307, PJ-ATWORKROW, PJ-ATWORKOPEN, PJ-ATWORKQUEUED, PJ-ATWORKPAUSED,
+  PJ-ATWORKWAITING, WSA-WAITSRESUME, WSA-RESUMEPAST, WSA-WAITSASK, WSA-PAUSEDASK,
   RS-ROWPAUSED, RS-PAUSEDNEWER, RS-PAUSEQUEUED, RS-PAUSEBUILD, RS-PAUSEBOOT, RS-PAUSEUNDERASK,
   RS-ROWWAITING, RS-ABOUT, ED-ABOUTAPP, ES-ABOUT-BARE, RS-ABOUTATWORK, RS-ABOUTDUE, RS-ABOUTWAKE,
   RS-ROWQUEUED, ED-FILEDINTO, RS-RESULTLATE, ED-RUNABOUT, ED-ABOUTJOINS, ED-OWNFILED,

@@ -297,11 +297,9 @@ export function exampleProcess(process: ExampleWork, end?: "stopped" | "not_chec
   const at =
     wait?.on === "resume"
       ? "paused"
-      : wait?.on === "work"
-        ? "holds"
-        : wait?.on !== "finish" && "changing" in process && process.changing
-          ? "changing"
-          : undefined;
+      : wait?.on !== "finish" && "changing" in process && process.changing
+        ? "changing"
+        : undefined;
   const own =
     standing in HQ_WORDS
       ? HQ_WORDS[standing as keyof typeof HQ_WORDS]
