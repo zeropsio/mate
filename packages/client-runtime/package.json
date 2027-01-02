@@ -701,6 +701,10 @@
       "types": "./src/zerops/crew/crewPulse.ts",
       "default": "./src/zerops/crew/crewPulse.ts"
     },
+    "./zerops/crew/crewLanding": {
+      "types": "./src/zerops/crew/crewLanding.ts",
+      "default": "./src/zerops/crew/crewLanding.ts"
+    },
     "./zerops/crew/crewLineUp": {
       "types": "./src/zerops/crew/crewLineUp.ts",
       "default": "./src/zerops/crew/crewLineUp.ts"

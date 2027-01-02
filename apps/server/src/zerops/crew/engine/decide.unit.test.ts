@@ -185,7 +185,10 @@ const run = (w: CrewWorld, landing: "person" | "lead" | "check") => {
 const LEAD_LANDS = { ...OPTIONS, landing: "lead" } as const;
 
 const asks = (w: CrewWorld, handle: string, question: string) =>
-  w.tool(handle, { tool: "report", input: { status: "blocked", summary: "?", question } });
+  w.tool(handle, {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question, needs: "person" },
+  });
 
 const EVA = "claudeAgent_eva";
 const EVAS = "Only Eva runs her login.";
@@ -1657,6 +1660,29 @@ it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, g
   w.end("lead");
   const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
   expect([toMateCards(w), snapshot.attention.map((row) => row.kind)]).toEqual([["question"], []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (input.needs === undefined && wake?.kind !== "question") return replyError(b, SAY_WHO_FOR); → void 0;
+it("CD-LEADSAYSWHO: A question of the lead's own that names nobody it is for is asked of nobody, and the lead is told to say who gives it; breaks: a lead asks its Mate by name for the crew's Draft, and the question stands on the person's card", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "The plan waits for the Draft.",
+      question: "Yuki, please confirm the crew's one new Draft.",
+    },
+  });
+  w.end("lead");
+  const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([toMateCards(w), snapshot.attention.filter((row) => row.kind === "question")]).toEqual([
+    [],
+    [],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const { run } = b.state; → const run = runOn(b.state) ?? null;
@@ -8351,6 +8377,7 @@ it("CD160: A crewmate's question, and the lead's own, offers the person the answ
       status: "blocked",
       summary: "?",
       question: "One flat fee or per item?",
+      needs: "person",
       choices: ["Flat", "Per item"],
     },
   });

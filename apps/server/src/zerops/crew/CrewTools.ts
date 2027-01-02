@@ -143,7 +143,7 @@ const reportFields = {
   needs: Schema.optionalKey(
     Schema.Literals(["person", "mate"]).annotate({
       description:
-        'With "blocked", who can give what you need. "mate": a file or a tool closed to you, or what your copy, or as the lead the whole crew, lacks of the platform (a variable, a service, a lease, a deploy, a dev server\'s setup); name exactly what to read or do. The Mate answers you, and the person is never asked. "person" (the default): a decision only the person can make.',
+        'With "blocked", who can give what you need. "mate": a file or a tool closed to you, or what your copy, or as the lead the whole crew, lacks of the platform (a variable, a service, a lease, a deploy, a dev server\'s setup); name exactly what to read or do. The Mate answers you, and the person is never asked. "person": a decision only the person can make, and where a crewmate says nothing. As the lead say it with every question of your own.',
     }),
   ),
   tellLead: Schema.optionalKey(

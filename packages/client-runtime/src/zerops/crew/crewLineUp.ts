@@ -5,9 +5,10 @@
  *
  * Pure: every fact arrives from the crew's seats and the reader.
  */
-import type { CrewMemberKind, ThreadId } from "@t3tools/contracts";
+import type { CrewLandingMode, CrewMemberKind, ThreadId } from "@t3tools/contracts";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
+import { crewReviewer } from "./crewLanding.ts";
 import { CREW_WORDS, crewSeatTip, crewSetUpFailed } from "./phrases.ts";
 
 /** What a crewmate is at, as its face says it; `rests` at nothing while its crew is at a task. */
@@ -61,8 +62,13 @@ export interface CrewLineUpYou extends CrewLineUpReader {
 export interface CrewLineUpInput {
   /** Who sits, each in its seat; within a seat, in the crew's order. */
   readonly seats: ReadonlyArray<CrewLineUpSeat>;
-  /** Who reviews while no crewmate does; `null` where they are not drawn. */
+  /** The Mate's person, where they review (`crewReviewer`); `null` where they do not. */
   readonly you: CrewLineUpReader | null;
+  /**
+   * Who lets its pieces in, where `you` is the Mate's person whether they review or not: its run's
+   * own, `null` without a run. Absent, `you` is decided already.
+   */
+  readonly landing?: CrewLandingMode | null | undefined;
   /** The crew is being edited: every seat group ends in a ghost seat, every face can be removed. */
   readonly editing: boolean;
   /** 44 where the line-up is the card's body, 36 where a list of its pieces stands under it. */
@@ -111,7 +117,10 @@ export interface CrewLineUpGroup {
 export interface CrewLineUpModel {
   readonly size: CrewLineUpSize;
   readonly editing: boolean;
-  /** Leads, Builds, Reviews: always all three, in the order the work flows. */
+  /**
+   * Leads, Builds, Reviews: always all three, in the order the work flows. One with nobody and
+   * nothing in it is not drawn: a crew whose lead reviews has no Reviews.
+   */
   readonly groups: readonly [CrewLineUpGroup, CrewLineUpGroup, CrewLineUpGroup];
 }
 
@@ -147,21 +156,26 @@ const CORNER: Record<CrewFaceState, CrewFaceCorner | null> = {
 
 /**
  * A crew's line-up. A seat with nobody in it is a ghost seat: Leads while nobody leads, Builds
- * while nobody builds, Reviews while nobody reviews and the reader is not drawn there. Editing,
+ * while nobody builds, Reviews while nobody reviews at all, not the lead either. Editing,
  * Builds and Reviews always end in one, Leads still only while nobody leads (a crew has one lead).
  * At 44 it draws at 36 where its faces would not fit (`ROOM_AT_44`, `SEATS_AT_44`).
  */
 export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
+  const reviewer =
+    input.landing === undefined
+      ? input.you
+      : crewReviewer(input.you, input.seats, input.landing ?? undefined);
   const groups = KINDS.map((kind): CrewLineUpGroup => {
     const seated = input.seats.filter((seat) => seat.kind === kind);
-    const person = kind === "reader" && seated.length === 0 ? input.you : null;
+    const person = kind === "reader" && seated.length === 0 ? reviewer : null;
     const you: CrewLineUpYou | null =
       person === null
         ? null
         : person.colleague === true
           ? { ...person, label: person.name }
           : { ...person, label: CREW_WORDS.you };
-    const empty = seated.length === 0 && you === null;
+    const leadReviews = kind === "reader" && input.seats.some((seat) => seat.kind === "lead");
+    const empty = seated.length === 0 && you === null && !leadReviews;
     const ghost = empty || (input.editing && kind !== "lead") ? CREW_WORDS.addSeat[kind] : null;
     return {
       kind,

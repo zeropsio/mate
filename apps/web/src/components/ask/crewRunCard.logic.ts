@@ -28,6 +28,7 @@ import {
 import type {
   CrewAttention,
   CrewCommand,
+  CrewLandingMode,
   CrewProgress,
   CrewRun,
   CrewRunEndReceipt,
@@ -381,6 +382,8 @@ export interface CrewRunCard {
   readonly wraps: boolean;
   /** When its run began; `null` before one. */
   readonly startedAt: string | null;
+  /** Who its run lets finished pieces in by (`crewReviewer`); `null` before a run. */
+  readonly landing: CrewLandingMode | null;
   /** How the run ended, as its report says it; `null` before the report. */
   readonly end: CrewReportEnd | null;
   /** Why this reader may not act, and who may; `null` for one who may. */
@@ -676,6 +679,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     standing: null,
     wraps: standing.wraps,
     startedAt: ownRun?.startedAt ?? null,
+    landing: ownRun?.options.landing ?? null,
     end: null,
     watch,
     // The Draft its run works in, or once its report came, the one its work went into.

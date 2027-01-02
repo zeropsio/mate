@@ -80,6 +80,10 @@ import { continueTask, sendTurn } from "./decide.turns.ts";
 /** A question asked of the Mate (`askMate`). */
 const MATE_HAS_IT = "Your Mate has the question. Stop here; its answer arrives as a message.";
 
+/** A lead's own question that says nobody: the person is not who it goes to by default. */
+const SAY_WHO_FOR =
+  'Nobody was asked. Say who it is for and report it again: needs "mate" for anything your Mate gives or confirms (a Draft, an address, a deploy, a service), needs "person" only for what they want that their goal leaves open. What you can decide yourself needs no question.';
+
 const replyText = (b: Builder, text: string): void => {
   b.reply = { text, isError: false };
 };
@@ -434,6 +438,7 @@ const report = (
         `Your Mate has @${asker.handle}'s question; its answer goes to @${asker.handle}. Stop here.`,
       );
     }
+    if (input.needs === undefined && wake?.kind !== "question") return replyError(b, SAY_WHO_FOR);
     if (
       input.needs === "mate" &&
       wake?.kind !== "question" &&

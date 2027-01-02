@@ -3698,11 +3698,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "how a crew run starts",
     owner: [
       `${RUNTIME}/crew/crewRunStanding.ts`,
+      `${RUNTIME}/crew/crewLanding.ts`,
       `${WEB}/components/zerops/crew/useCrewRunFrom.ts`,
     ],
-    answer: ["crewStartOptions", "crewDefaultLanding", "crewUsageStop", "useCrewRunFrom"],
+    answer: [
+      "crewStartOptions",
+      "crewDefaultLanding",
+      "crewReviewer",
+      "crewUsageStop",
+      "useCrewRunFrom",
+    ],
     derive: [],
-    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter (`crewUsageStop`) and who lands its pieces by whether the crew has a lead (`crewDefaultLanding`), which the run dialog opens on; `useCrewRunFrom`: whom a run started away from a card reports to",
+    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter (`crewUsageStop`) and who lands its pieces by whether the crew has a lead (`crewDefaultLanding`, from `crew/crewLanding`), which the run dialog opens on and by which the Mate's person sits in Reviews or not (`crewReviewer`); `useCrewRunFrom`: whom a run started away from a card reports to",
   },
   {
     concept: "who a crew's run waits on",

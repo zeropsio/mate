@@ -830,7 +830,13 @@ export function CrewSectionHost({
         error={lastError}
         ghostMenu={locked ? undefined : seatMenu}
         line={line}
-        lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
+        lineUp={crewLineUp({
+          seats,
+          you: reader,
+          landing: atWork ? (snapshot?.run?.options.landing ?? null) : null,
+          editing,
+          size: 44,
+        })}
         atTask={atTask.read}
         planned={
           planned.length === 0

@@ -5,11 +5,9 @@
  * whether its lead asks first is the crew's own setting. Every later run starts from the last one's
  * choices.
  */
+import { crewDefaultLanding } from "@t3tools/client-runtime/zerops/crew/crewLanding";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import {
-  crewDefaultLanding,
-  crewUsageStop,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewUsageStop } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import type {

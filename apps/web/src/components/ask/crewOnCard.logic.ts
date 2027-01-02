@@ -39,6 +39,7 @@ import {
   crewNeedAct,
   crewShipAskPress,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewReviewer } from "@t3tools/client-runtime/zerops/crew/crewLanding";
 import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { PROCESS_PRESS_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
@@ -816,9 +817,12 @@ function rowWord(run: CrewRunCard, notice: CrewRunSay | null): string | null {
 export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
   const card = crewStands(input);
   if (card === null) return card;
-  // The reader's seat: Reviews, while no crewmate sits there.
-  const reviewed = card.seats.some((seat) => seat.kind === "reader");
-  const you = reviewed ? null : (input.you ?? input.proposal?.you ?? null);
+  // Who reviews, in Reviews while no crewmate sits there: only where the pieces wait for them.
+  const you = crewReviewer(
+    input.you ?? input.proposal?.you ?? null,
+    card.seats,
+    input.run?.landing ?? undefined,
+  );
   const seat = you === null ? null : marked(you, card);
   const seated = card.gone
     ? card
@@ -826,7 +830,7 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
         ...card,
         you: seat,
         // Its line-up seats the same reader; a crew only offered leaves them unmarked.
-        lineUp: card.lineUp === null || card.offered ? card.lineUp : { ...card.lineUp, you: seat },
+        lineUp: card.lineUp === null ? null : { ...card.lineUp, you: card.offered ? you : seat },
       };
   const { task } = input;
   if (task === undefined || input.takenAgain === true) return seated;

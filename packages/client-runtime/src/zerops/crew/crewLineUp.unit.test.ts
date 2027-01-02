@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { crewReviewer } from "./crewLanding.ts";
 import { crewLights, crewLineUp, mateCrews, type CrewLineUpSeat } from "./crewLineUp.ts";
 
 const seat = (
@@ -122,6 +123,27 @@ it("CA68: Being edited, a line-up at 44 draws at 36 where its faces, the reader 
     crewLineUp({ seats: six, you: YOU, editing: false, size: 44 }).size,
     crewLineUp({ seats: six, you: YOU, editing: true, size: 32 }).size,
   ]).toEqual([36, 44, 44, 32]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewLanding.ts |   (landing ?? crewDefaultLanding(seats.some((seat) => seat.kind === "lead"))) !== "person" →   landing === "lead"
+it("CA-REVIEWER: The Mate's person sits in Reviews only where each finished piece waits for them: in a crew without a lead, or in a run they chose to add the pieces of themselves; where the lead lets the pieces in, nobody sits there and no seat is missing; breaks: a crew whose lead reviews shows the person as its reviewer, who then waits to be asked", () => {
+  const led = [seat("otto", "lead"), seat("theo", "writer")];
+  const alone = [seat("theo", "writer")];
+  const shown = (seats: ReadonlyArray<CrewLineUpSeat>, landing?: "person" | "lead") =>
+    drawn(crewLineUp({ seats, you: YOU, landing: landing ?? null, editing: false, size: 44 }))[2];
+  expect({
+    proposed: shown(led),
+    leadLands: shown(led, "lead"),
+    personLands: shown(led, "person"),
+    noLead: shown(alone),
+    reader: crewReviewer(YOU, [...alone, seat("vera", "reader")]),
+  }).toEqual({
+    proposed: ["Reviews"],
+    leadLands: ["Reviews"],
+    personLands: ["Reviews", "you"],
+    noLead: ["Reviews", "you"],
+    reader: null,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |         : person.colleague === true →         : person.colleague === false

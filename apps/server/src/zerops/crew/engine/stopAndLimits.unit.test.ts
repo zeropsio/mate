@@ -294,7 +294,7 @@ it("CD-WAKEREFUSED: The lead's turn on a crewmate's question that the plan refus
   w.end("lead");
   w.tool("backend", {
     tool: "report",
-    input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+    input: { status: "blocked", summary: "?", question: "CZK or EUR?", needs: "person" },
   });
   w.end("backend");
   w.checkpoint("backend");
@@ -634,7 +634,7 @@ it("CD-NEWGOALLEAD: A new goal after a Stop leaves the question the stopped run'
     w.run("lead");
     w.tool("lead", {
       tool: "report",
-      input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+      input: { status: "blocked", summary: "?", question: "CZK or EUR?", needs: "person" },
     });
     w.end("lead");
     stop(w);
@@ -921,7 +921,7 @@ it("CD-ASKSTILL: A piece that asked something in the turn the plan then refused 
     const w = atWork();
     w.tool("backend", {
       tool: "report",
-      input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+      input: { status: "blocked", summary: "?", question: "CZK or EUR?", needs: "person" },
     });
     w.end("backend", { ...USED_UP, resetsAt: goesOn === "resume" ? null : RENEWS });
     w.checkpoint("backend");
@@ -956,7 +956,7 @@ it("CD-WAKEHELD: A wake of the lead's a restart cut before it was read, while it
   w.end("lead");
   w.tool("backend", {
     tool: "report",
-    input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+    input: { status: "blocked", summary: "?", question: "CZK or EUR?", needs: "person" },
   });
   w.end("backend");
   w.checkpoint("backend");

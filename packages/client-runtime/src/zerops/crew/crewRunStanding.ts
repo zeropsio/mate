@@ -3,7 +3,6 @@ import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   crewNeedKind,
   type CrewAttention,
-  type CrewLandingMode,
   type CrewPieceStands,
   type CrewProgress,
   type CrewRun,
@@ -20,6 +19,7 @@ import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
 import { crewPieceReview, type CrewReviewSnapshot } from "./crewReview.ts";
+import { crewDefaultLanding } from "./crewLanding.ts";
 import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
@@ -300,13 +300,6 @@ export function crewPieceStory(
 /** Where a run the person starts stops: with 5% of a plan left, where a plan limits the crew. */
 export const crewUsageStop = (meter: CrewMeter): number | null =>
   crewShowsPlan(meter) ? 95 : null;
-
-/**
- * Who adds a finished piece to the Mate's code when the person picks nobody: the lead, after its
- * review, in a crew with a lead; the person, in a crew without one.
- */
-export const crewDefaultLanding = (hasLead: boolean): CrewLandingMode =>
-  hasLead ? "lead" : "person";
 
 /**
  * How a run the person starts works, whatever starts it (a task's card, Give it a task, the Board's

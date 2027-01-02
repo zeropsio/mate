@@ -225,6 +225,8 @@ function Group({
   const { drawn, arrived, faded } = useComings(itemsOf(group));
   // Builds alone gives up width: its faces wrap under its caption rather than the line overflow.
   const shrinks = group.kind === "writer";
+  // Nobody sits there and nobody is missed: a crew whose lead reviews has no Reviews.
+  if (drawn.length === 0) return null;
   return (
     <div
       className={cn("grid justify-items-start", look.under, shrinks ? "min-w-0" : "shrink-0")}
