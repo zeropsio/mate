@@ -14,7 +14,8 @@
  *
  * - `GET /api/apps/:appId/releases` → {@link ReleaseListResponse}: newest first by version
  *   ({@link compareReleaseTags}), at most {@link RELEASES_SHOWN};
- * - `POST /api/apps/:appId/releases` {@link CreateReleaseRequest} → the {@link Release};
+ * - `POST /api/apps/:appId/releases/review` {@link CreateReleaseRequest} → {@link ReleaseServicePlan};
+ * - `POST /api/web/apps/:appId/releases` with a request id and the review's `basis` → the new release's tag;
  * - `GET /api/apps/:appId/releases/:tag/rollback` → {@link RollbackPlan};
  * - `POST /api/web/apps/:appId/releases/:tag/rollback` with a request id and the plan's `basis` →
  *   the tag of a new release named {@link nextPatch} over every release, listing `:tag`'s entries;
@@ -558,15 +559,10 @@ export type ProductionServiceChoices = typeof ProductionServiceChoices.Type;
  * head then. HQ tags that head only while it is still `main`.
  */
 export const CreateReleaseRequest = Schema.Struct({
-  /** The press's own id: the same person's press sent again under it is answered the release it made. */
-  requestId: Schema.optionalKey(Schema.String),
   candidateKey: Schema.optionalKey(Schema.String),
   tag: ReleaseTag,
   groupHead: Sha,
   entries: Entries,
-  planHash: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))),
-  /** The ids of the vault gaps on screen at the press: HQ refuses a gap the person was not shown. */
-  shownGaps: Schema.optionalKey(Schema.Array(Schema.String)),
   productionShape: Schema.optionalKey(ProductionShape),
   /**
    * The carried changes a release of part of `main` takes, as Work keys; absent, the whole

@@ -118,7 +118,6 @@ import {
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
 import { HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
-  Release,
   PushTagAgainAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
@@ -1799,14 +1798,13 @@ export interface HqApi {
    * (`hqLiveWorkFamily`), as HQ answered it: the family reads it.
    */
   readonly liveWorkPage: (path: string, signal?: AbortSignal) => Promise<unknown>;
-  /** A release made in HQ as the person, of what its offer showed; HQ tags and deploys it. */
+  /** What a release of what the offer showed would do, and the `basis` its press names. */
   readonly reviewRelease: (
     appId: string,
     request: CreateReleaseRequest,
     signal?: AbortSignal,
     prepared?: boolean,
   ) => Promise<ReleaseServicePlan>;
-  readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
   /** The release its review's `basis` names, answered the same under its id. */
   readonly releaseSeen: (appId: string, press: SeenPress) => Promise<ReleasePressed>;
   /** Production back to `tag` as its plan's `basis` showed it, answered the same under its id. */
@@ -2371,7 +2369,6 @@ const readMergeAsks = decodeChangeWrite(MergeAsksReceipt, "a merge ask receipt")
 
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
-const readRelease = decodedAsked(Release, "a release");
 const readReleasePressed = decodeChangeWrite(ReleasePressed, "a release's receipt");
 const readDeploys = decoded(WithDeploys, "deploys");
 
@@ -4573,16 +4570,6 @@ export function makeHqApi(input: {
           method: "POST",
           body: JSON.stringify(request),
         }),
-      ),
-    // A colleague's release can hold the same tag and commits: a lost answer stays uncertain, and
-    // the press sends it again under its request id, which HQ replays.
-    release: async (appId, request) =>
-      readRelease(
-        await authorized(
-          releasesPath(appId),
-          { method: "POST", body: JSON.stringify(request) },
-          true,
-        ),
       ),
     releaseSeen: (appId, press) => keptPress(webReleasesPath(appId), press, readReleasePressed),
     rollbackSeen: (appId, tag, press) =>

@@ -553,14 +553,14 @@ it.effect(
           new ReadableStream({ start: (body) => body.error(new TypeError("network error")) }),
           { status: 409 },
         );
-      for (const answer of ['{"tag":"v0.1', cutRefusal]) {
+      for (const answer of ['{"did":{"tag":"v0.1', cutRefusal]) {
         const sent: string[] = [];
         const api = hqSending(200, answer, (url, init) => {
           if (init?.method === "POST") sent.push(url);
         });
         const error = yield* Effect.promise(() =>
           api
-            .release("app", { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] })
+            .releaseSeen("app", { requestId: "r1", basis: "r1.x" })
             .catch((cause: unknown) => cause),
         );
         expect(error).toMatchObject({ kind: "uncertain" });

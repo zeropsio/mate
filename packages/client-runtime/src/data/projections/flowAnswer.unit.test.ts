@@ -10,8 +10,7 @@ const RELEASE = {
   orgId: "org",
   appId: "shop",
   tag: "v1.0.1",
-  groupHead: "b".repeat(40),
-  entries: [],
+  basis: "r1.x",
 } as const;
 const RELEASED = { appId: "shop", cause: "release", ref: "v1.0.1" } as const;
 

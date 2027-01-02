@@ -887,14 +887,7 @@ export function useReleaseSheetData({
         failed: planFailure,
       }),
   };
-  const reviewedRequest = releaseRequestOf(
-    checkedRelease,
-    chosen.tag,
-    reviewedPlan,
-    undefined,
-    candidate,
-    plan.request,
-  );
+  const reviewedRequest = releaseRequestOf(checkedRelease, reviewedPlan, candidate, plan.request);
   const releaseGate = !offered
     ? {
         allowed: false as const,
@@ -1088,7 +1081,6 @@ export function useReleaseSheetData({
     setChanged(undefined);
     const answer = await verbs.release(
       { ...flow, release: checkedRelease },
-      tag,
       reviewedPlan,
       candidate,
       plan.request,

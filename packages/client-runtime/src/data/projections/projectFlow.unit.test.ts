@@ -266,8 +266,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
     orgId: "org",
     appId: "shop",
     tag: "v1.2.4",
-    groupHead: "a".repeat(40),
-    entries: [],
+    basis: "r1.x",
   };
   const f = fixture();
   const atom = f.store.data.project(projectFlow, key);

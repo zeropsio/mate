@@ -87,6 +87,7 @@ function submitThroughHq(store: AccountStore, writes: Partial<HqWrites>) {
     executors: {
       hq: makeHqExecutor({
         apiOf: () => writes as HqWrites,
+        store,
       }),
     },
   });
@@ -110,16 +111,16 @@ it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", ()
       effects: [],
       tags: [],
     };
+    declareProtocol(store, 2);
     const operations = submitThroughHq(store, {
-      release: async () => ({ made, deploys: undefined }),
+      releaseSeen: async () => ({ did: { tag: made.tag }, committed: [] }),
     });
     yield* operations.submit({
       kind: "release",
       orgId: ORG,
       appId: "shop",
-      tag: "v1.0.1",
-      groupHead: HEAD,
-      entries: [{ service: "api", sha: SHA }],
+      tag: made.tag,
+      basis: "r1.x",
     });
     detail(store, { releases: { kind: "releases", value: [made] } });
     expect(progress(store)).toEqual({
@@ -131,83 +132,6 @@ it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", ()
   }),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | { planHash: intent.planHash } → { planHash: intent.groupHead }
-it.effect(
-  "OP74: The approved creation of production services travels with the reviewed plan hash in the release to HQ",
-  () =>
-    Effect.gen(function* () {
-      const planHash = "c".repeat(64);
-      const candidateKey = "d".repeat(64);
-      const entries = [{ service: "api", sha: SHA }];
-      const made: Release = {
-        tag: "v1.0.1",
-        sha: SHA,
-        entries,
-        by: "ada",
-        at: "2026-10-06T00:00:00Z",
-        state: "approved",
-        reason: null,
-        rollbackOf: null,
-        effects: [],
-        tags: [],
-      };
-      const writes: unknown[] = [];
-      const store = makeAccountStore(AtomRegistry.make());
-      const operations = submitThroughHq(store, {
-        release: async (appId, request) => {
-          writes.push([appId, request]);
-          return { made, deploys: undefined };
-        },
-      });
-      const request = releaseRequestOf(
-        {
-          git: undefined,
-          gate: { allowed: true },
-          groupHead: HEAD,
-          suggestion: made.tag,
-          entries: [{ service: "api", commit: SHA }],
-        },
-        made.tag,
-        {
-          hash: planHash,
-          candidateKey,
-          vault: {
-            state: "known",
-            gaps: [
-              {
-                id: "shared:MAIL_KEY",
-                key: "MAIL_KEY",
-                scope: "shared",
-                holder: null,
-                readers: ["api"],
-              },
-            ],
-          },
-          operations: [{ kind: "create", service: "api", settings: {}, cost: "" }],
-          tags: [],
-        },
-        "available",
-        candidateKey,
-      );
-      if ("refused" in request) throw new Error(request.refused);
-      const requestId = yield* operations.submit({ ...request, orgId: ORG, appId: "shop" });
-      expect(writes).toEqual([
-        [
-          "shop",
-          {
-            requestId,
-            candidateKey,
-            tag: made.tag,
-            groupHead: HEAD,
-            entries,
-            planHash,
-            shownGaps: ["shared:MAIL_KEY"],
-            productionShape: "available",
-          },
-        ],
-      ]);
-    }),
-);
 const AT = "2026-10-13T10:00:00Z";
 const API = "a".repeat(40);
 const GROUP = "9".repeat(40);
@@ -342,13 +266,14 @@ function gitProduction(reviews: ReadonlyArray<HqGitReleasePreflight> | undefined
       const flow = gitProduction(reviews, failed);
       expect(flow.release.git.preflight).toBeUndefined();
       expect(flow.release.gate.allowed).toBe(true);
-      expect(releaseRequestOf(flow.release, "v0.1.0")).toEqual({ refused, says: false });
+      expect(releaseRequestOf(flow.release)).toEqual({ refused, says: false });
     }
   });
 
-  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | reviewed === undefined || plan.basis === undefined → reviewed === undefined || offer.git !== undefined
-  it("OP-GIT-BASIS: A Git production's release is pressed by the basis of the review shown; breaks: HQ takes a press for another release than the person read", () => {
-    const flow = gitProduction([READY]);
+  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | reviewed === undefined || plan?.basis === undefined → plan === undefined
+  it("OP-GIT-BASIS: A release, to Zerops or to a Git branch, is pressed by the basis of the review shown, and without one nothing is sent; breaks: HQ is asked for another release than the person read", () => {
+    const git = gitProduction([READY]).release;
+    const zerops = { git: undefined, gate: git.gate, groupHead: GROUP };
     const plan = {
       basis: "rb1.git",
       candidateKey: "c1",
@@ -358,15 +283,24 @@ function gitProduction(reviews: ReadonlyArray<HqGitReleasePreflight> | undefined
       tags: [],
       git: [READY],
     } satisfies ReleaseServicePlan;
-    const named = releaseRequestOf(flow.release, "v0.1.0", plan, undefined, "c1", {
+    const { basis: _, ...unnamed } = plan;
+    const asked = {
       tag: "v0.1.0",
       groupHead: GROUP,
       entries: [{ service: "api", sha: API }],
       target: "git",
       releaseTarget: ATTACHMENT,
-    });
-    if ("refused" in named) throw new Error("The reviewed release must be sent");
-    expect(named.basis).toBe("rb1.git");
+    } as const;
+    const unreviewed = { refused: UNREVIEWED_CANDIDATE, says: false };
+    for (const offer of [git, zerops]) {
+      expect(releaseRequestOf(offer, plan, "c1", asked)).toEqual({
+        kind: "release",
+        tag: "v0.1.0",
+        basis: "rb1.git",
+      });
+      expect(releaseRequestOf(offer)).toEqual(unreviewed);
+      expect(releaseRequestOf(offer, unnamed, "c1", asked)).toEqual(unreviewed);
+    }
   });
 }
 
@@ -581,74 +515,6 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | release: async (appId, request) => → release: async (appId, { requestId: _, ...request }) =>
-it.effect(
-  "OP-RELEASE-OWN: A Release ends as HQ answers its own request, and a colleague's release of the same version, commit and services is never told as it; breaks: a person whose Release HQ refused reads that it went through",
-  () =>
-    Effect.gen(function* () {
-      const colleagues: Release = {
-        tag: "v1.0.6",
-        sha: HEAD,
-        entries: [{ service: "api", sha: SHA }],
-        by: "ben",
-        at: "2026-11-28T10:00:00Z",
-        state: "approved",
-        reason: null,
-        rollbackOf: null,
-        effects: [],
-        tags: [],
-      };
-      const taken = () =>
-        Response.json(
-          { code: "conflict", reason: "tag_taken", message: "The name is taken." },
-          { status: 409 },
-        );
-      const ANSWERS = {
-        "refuses it": [taken],
-        "answer lost, then refuses it": [null, taken],
-        "answer lost, then made it": [
-          null,
-          () =>
-            Response.json(
-              { ...colleagues, by: "ada", deploys: { jobs: [], note: null } },
-              { status: 201 },
-            ),
-        ],
-      };
-      const table: string[] = [];
-      for (const [name, answers] of Object.entries(ANSWERS)) {
-        const store = makeAccountStore(AtomRegistry.make());
-        const presses: unknown[] = [];
-        const operations = changeOperations(store, ({ method, body }) => {
-          if (method !== "POST") return Response.json({ releases: [colleagues], more: false });
-          const answer = answers[presses.push(body) - 1];
-          if (answer === undefined || answer === null) throw new TypeError("Failed to fetch");
-          return answer();
-        });
-        yield* afterResends(
-          operations.submit({
-            kind: "release",
-            orgId: ORG,
-            appId: "app-1",
-            tag: "v1.0.6",
-            groupHead: HEAD,
-            entries: [{ service: "api", sha: SHA }],
-          }),
-        );
-        const receipt = store.state().operations.get("press-1")?.receipt;
-        const ids = presses.map((body) => (body as { requestId?: string }).requestId).join(" ");
-        table.push(`HQ ${name} | ${ids} | ${receipt?.acceptance.kind ?? "none"}`);
-      }
-      expect(table.join("\n")).toBe(
-        [
-          "HQ refuses it | press-1 | refused",
-          "HQ answer lost, then refuses it | press-1 press-1 | refused",
-          "HQ answer lost, then made it | press-1 press-1 | accepted",
-        ].join("\n"),
-      );
-    }),
-);
-
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | ? sendAgain(requestId, intent) → ? reconcile(requestId, intent, false, false)
 it.effect(
   "OP-COLLEAGUES-RELEASE: A release whose answer was lost ends as HQ answers its own request, whatever a colleague released meanwhile; breaks: a person reads a colleague's release as their own, and theirs is never made",
@@ -659,8 +525,7 @@ it.effect(
         orgId: ORG,
         appId: "shop",
         tag: "v1.0.6",
-        groupHead: HEAD,
-        entries: [{ service: "api", sha: SHA }],
+        basis: "r1.x",
       } as const;
       const colleagues: Release = {
         tag: "v1.0.6",
@@ -688,10 +553,7 @@ it.effect(
               throw new TypeError("Failed to fetch");
             }
             return taken
-              ? Response.json(
-                  { ...colleagues, tag: "v1.0.7", by: "ada", deploys: { jobs: [], note: null } },
-                  { status: 201 },
-                )
+              ? Response.json({ did: { tag: "v1.0.7" }, committed: [] })
               : Response.json({ code: "conflict", reason: "Main moved." }, { status: 409 });
           });
           yield* afterResends(operations.submit(RELEASE));
@@ -755,8 +617,7 @@ it.effect(
             orgId: ORG,
             appId: "app-1",
             tag: "v1.0.1",
-            groupHead: HEAD,
-            entries: [{ service: "api", sha: SHA }],
+            basis: "r1.x",
           }),
         );
         const progress = operationProgress.derive(readsOfState(store.state()), requestId);
@@ -1995,16 +1856,6 @@ it.effect("OP-KEPTACTS: Only the converted route variants can close an unanswere
         },
       },
     });
-    yield* afterResends(
-      operations.submit({
-        kind: "release",
-        orgId: ORG,
-        appId: "app",
-        tag: "v1",
-        groupHead: HEAD,
-        entries: [],
-      }),
-    );
     yield* afterResends(
       operations.submit({
         kind: "start-mate-handover",

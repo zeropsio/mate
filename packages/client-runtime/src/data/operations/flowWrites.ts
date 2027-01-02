@@ -27,11 +27,9 @@ import type {
   ChangeStop,
   StopBuildReceipt,
 } from "@t3tools/shared/hqChanges";
-import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
+import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import {
   PushTagAgainAnswer,
-  type HqReleaseTarget,
-  type ProductionShape,
   type Release,
   type ReleaseServicePlan,
 } from "@t3tools/shared/hqRelease";
@@ -68,22 +66,8 @@ declare module "../model.ts" {
       readonly appId: string;
       /** The name the person chose: the next patch by default. */
       readonly tag: string;
-      /** The recipe's `main` read with the offer: HQ refuses one that moved since. */
-      readonly groupHead: string;
-      /** What the offer listed, each production service at its commit. */
-      readonly entries: ReadonlyArray<{ readonly service: string; readonly sha: string }>;
-      /** HQ's name of the whole review the person saw: sent, it stands for every part below. */
-      readonly basis?: string;
-      /** Exact server-stored production plan shown before approval. */
-      readonly planHash?: string;
-      /** The vault gaps that plan showed, by id. */
-      readonly shownGaps?: ReadonlyArray<string>;
-      readonly candidateKey?: string;
-      /** The carried changes a release of part of `main` takes (Work keys); absent, all of it. */
-      readonly selection?: ReadonlyArray<string>;
-      /** Who production is for, as its review named it: the approval names it too (HQ, production shape). */
-      readonly productionShape?: ProductionShape;
-      readonly releaseTarget?: HqReleaseTarget;
+      /** HQ's name of the whole review the person saw: it stands for everything the release makes. */
+      readonly basis: string;
     };
     readonly "roll-back": {
       readonly orgId: string;
@@ -164,8 +148,6 @@ declare module "../model.ts" {
 }
 
 interface FlowAnswer {
-  /** Additive Git hand-over evidence; the existing deploy answer stays Zerops-only. */
-  readonly delivery?: HqDeliveryAnswer;
   readonly tag: string;
   readonly deploys: HqDeployAnswer | undefined;
 }
@@ -198,26 +180,20 @@ const jobsOf = (read: ProjectionReads, appId: string, projectId: ProjectId) => {
 /** What a release says while the recipe has nothing on `main` to tag: HQ's own words for it. */
 const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main" });
 
-/**
- * What a release of the offer asks HQ — its entries, named `tag` (the offer's suggestion by
- * default), tagging the `groupHead` read with the offer, the reviewed `plan`'s hash and production
- * shape for a release of a reviewed candidate (`candidateKey`) — or why nothing is sent: what the
- * offer's gate says, what the review found on a branch production's remote, or that the recipe has nothing
- * on `main`, which the verbs say where they are. Without a reviewed plan HQ itself refuses a release
- * that would create a service (`release_creation_review_required`) or change a running one's
- * settings (`release_settings_review_required`, `release_settings_unknown` where it cannot tell).
- */
 /** A press with no review of its candidate; while that review is on its way, the sheet reads it. */
 export const UNREVIEWED_CANDIDATE = "Review this release candidate before releasing.";
 
+/**
+ * What a release sends HQ: the basis of the review the person read, which stands for everything the release makes, and
+ * the version it names. Or why nothing is sent: what the offer's gate says, what the review found on a branch
+ * production's remote, that no review was read, or that the recipe has nothing on `main`, which the verbs say where
+ * they are.
+ */
 export function releaseRequestOf(
-  offer: Pick<ZeropsReleaseOffer, "git" | "gate" | "groupHead" | "suggestion" | "entries"> &
-    Partial<Pick<ZeropsReleaseOffer, "releaseTarget">>,
-  tag?: string,
+  offer: Pick<ZeropsReleaseOffer, "git" | "gate" | "groupHead">,
   plan?: ReleaseServicePlan,
-  /** Who production is for, as the plan's review named it; sent with the plan's hash. */
-  shape?: ProductionShape,
   candidateKey?: string,
+  /** What `plan` was asked of: its basis names this version, and no other. */
   reviewed?: import("@t3tools/shared/hqRelease").CreateReleaseRequest,
 ):
   | Omit<IntentOf<"release">, "orgId" | "appId">
@@ -234,34 +210,11 @@ export function releaseRequestOf(
     return { refused: offer.git.check ?? UNREVIEWED_CANDIDATE, says: false };
   if (candidateKey !== undefined && plan?.candidateKey !== candidateKey)
     return { refused: UNREVIEWED_CANDIDATE, says: false };
-  const groupHead = reviewed?.groupHead ?? offer.groupHead;
-  const productionShape = reviewed?.productionShape ?? shape;
-  const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
-  if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
-  const named = reviewed?.tag ?? tag ?? offer.suggestion;
-  const selection = reviewed?.selection;
-  return {
-    kind: "release",
-    ...(candidateKey === undefined ? {} : { candidateKey }),
-    ...(selection === undefined ? {} : { selection }),
-    tag: named,
-    groupHead,
-    entries:
-      reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
-    // A plan reviewed before production existed binds nothing (`hash` `""`): it approves nothing.
-    ...(candidateKey !== undefined && plan !== undefined && plan.hash !== ""
-      ? {
-          planHash: plan.hash,
-          // The basis names its own tag: only the request it was reviewed under is sent by it.
-          ...(reviewed === undefined || plan.basis === undefined ? {} : { basis: plan.basis }),
-          ...(plan.vault.state === "known"
-            ? { shownGaps: plan.vault.gaps.map(({ id }) => id) }
-            : {}),
-          ...(productionShape === undefined ? {} : { productionShape }),
-          ...(releaseTarget === undefined ? {} : { releaseTarget }),
-        }
-      : {}),
-  };
+  if ((reviewed ?? offer).groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
+  // A review made before production existed names no basis: it approves nothing.
+  if (candidateKey === undefined || reviewed === undefined || plan?.basis === undefined)
+    return { refused: UNREVIEWED_CANDIDATE, says: false };
+  return { kind: "release", tag: reviewed.tag, basis: plan.basis };
 }
 
 const appDetail = (appId: string): DetailDemand => ({ family: "hqAppDetail", ownerId: appId });
@@ -283,30 +236,23 @@ function releaseListed(
     : { kind: "failed", reason: listed.reason ?? "This release was refused." };
 }
 
-/** The release and rollback presses HQ keeps: those of a basis. */
-export type SeenReleaseIntent = (IntentOf<"release"> | IntentOf<"roll-back">) & {
-  readonly basis: string;
-};
+/** The release and rollback presses, which HQ keeps by their basis. */
+export type SeenReleaseIntent = IntentOf<"release"> | IntentOf<"roll-back">;
 export const isSeenRelease = (intent: { readonly kind: string }): intent is SeenReleaseIntent =>
-  (intent.kind === "release" || intent.kind === "roll-back") &&
-  "basis" in intent &&
-  intent.basis !== undefined;
+  intent.kind === "release" || intent.kind === "roll-back";
 
 const releasePress = (
   intent: IntentOf<"release"> | IntentOf<"roll-back">,
   requestId: string,
   sentAt: number,
-): SavedPress | undefined =>
-  isSeenRelease(intent)
-    ? {
-        requestId,
-        orgId: intent.orgId,
-        kind: intent.kind,
-        appId: intent.appId,
-        tag: intent.tag,
-        sentAt,
-      }
-    : undefined;
+): SavedPress => ({
+  requestId,
+  orgId: intent.orgId,
+  kind: intent.kind,
+  appId: intent.appId,
+  tag: intent.tag,
+  sentAt,
+});
 
 const releaseWrite: OperationKind<"release"> = {
   kind: "release",

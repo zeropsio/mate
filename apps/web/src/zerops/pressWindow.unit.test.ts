@@ -259,8 +259,6 @@ it("CDS-RETURN-RELEASE: A reopened page asks how its release ended before anothe
     kind: "release",
     orgId: "org",
     appId: "app",
-    groupHead: "m",
-    entries: [],
   } as const;
   const stageOf = async (tag: string) =>
     (await page.ops.press({ ...again, tag, basis: "r1.x" })).progress.stage;
@@ -369,7 +367,7 @@ it("CDS-RELEASE-TWOTABS: A release pressed while another window sends the same o
     }),
   );
   await turn();
-  void page.ops.press({ ...release, groupHead: "m", entries: [] });
+  void page.ops.press(release);
   await turn();
   expect(sent).toEqual([]);
   accountLocalStorage.removeItem(key("one"));

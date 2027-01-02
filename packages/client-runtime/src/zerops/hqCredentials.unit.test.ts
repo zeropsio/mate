@@ -31,18 +31,12 @@ const HOUR = 3_600_000;
 
 const SHA = "a".repeat(40);
 const LINK = { appId: "app-1", repo: "app", number: 3 } as const;
-const RELEASE = {
-  tag: "v0.1.1",
-  groupHead: SHA,
-  entries: [{ service: "app", sha: "b".repeat(40) }],
-};
 
 /** HQ calls besides the door and the calls whose Zerops writes HQ makes on the person's token. */
 const SESSION_ONLY: ReadonlyArray<(api: HqApi) => Promise<unknown> | undefined> = [
   (api) => api.mateTicket("p1"),
   (api) => api.updateMate("p1", { face: "sky" }),
   (api) => api.acknowledgeBirthDeletion("op-1"),
-  (api) => api.release("app-1", RELEASE),
   (api) => api.releaseSeen("app-1", { requestId: "r1", basis: "r1.x" }),
   (api) => api.rollbackSeen("app-1", "v0.1.0", { requestId: "r2", basis: "rb1.x" }),
   (api) => api.mergeReviewedChange(LINK, "code", { basis: "merge", requestId: "merge-1" }),

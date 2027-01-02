@@ -60,13 +60,9 @@ export interface FlowVerbs {
   readonly pending: ReadonlySet<string>;
   /** What the last verb's refusal said, until the next verb. */
   readonly trouble: string | null;
-  /**
-   * A release of what the flow's offer shows: its `entries`, named its chosen tag (the next patch
-   * by default), tagging the `groupHead` it was read with.
-   */
+  /** The release whose review, `plan` of `reviewed`, the person read. */
   readonly release: (
     flow: ZeropsProjectFlow,
-    tag?: string,
     plan?: ReleaseServicePlan,
     candidateKey?: string,
     reviewed?: CreateReleaseRequest,
@@ -243,13 +239,11 @@ export function useFlowVerbs(): FlowVerbs {
   const release = useCallback(
     (
       flow: ZeropsProjectFlow,
-      tag?: string,
       plan?: ReleaseServicePlan,
       candidateKey?: string,
       reviewed?: CreateReleaseRequest,
     ): Promise<FlowVerbOutcome> => {
-      // HQ keeps the shape its review named on production: a release naming none follows it.
-      const request = releaseRequestOf(flow.release, tag, plan, undefined, candidateKey, reviewed);
+      const request = releaseRequestOf(flow.release, plan, candidateKey, reviewed);
       if ("refused" in request)
         return Promise.resolve(request.says ? refuse(request.refused) : refused(request.refused));
       return run(

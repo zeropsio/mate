@@ -1,5 +1,4 @@
 import type { HqServiceDeletion } from "@t3tools/contracts";
-import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { hqNavigation, hqEnvironmentOffers } from "../../projections/hqNavigation.ts";
 import { hqAwayAnswer, hqLineOf } from "../../projections/hqLink.ts";
@@ -79,11 +78,7 @@ type FlowWrites = Pick<
   | "sendBack"
   | "closeReviewedChange"
   | "wakePreviews"
-> & {
-  readonly release: (
-    ...input: Parameters<HqApi["release"]>
-  ) => Promise<Awaited<ReturnType<HqApi["release"]>> & { readonly delivery?: HqDeliveryAnswer }>;
-};
+>;
 
 /** The writes HQ executes, as its client sends them. */
 export type HqWrites = Pick<
@@ -270,40 +265,9 @@ const write = <A>(call: () => Promise<A>) =>
 function flowWrite(
   requestId: string,
   api: FlowWrites,
-  intent: FlowWriteIntent,
+  intent: Exclude<FlowWriteIntent, SeenReleaseIntent>,
 ): Effect.Effect<OperationReceipt, StreamFault | UncertainAcceptance> {
   switch (intent.kind) {
-    case "release":
-      return Effect.map(
-        write(() =>
-          api.release(intent.appId, {
-            requestId,
-            tag: intent.tag,
-            ...(intent.candidateKey === undefined ? {} : { candidateKey: intent.candidateKey }),
-            ...(intent.selection === undefined ? {} : { selection: intent.selection }),
-            groupHead: intent.groupHead,
-            entries: intent.entries,
-            ...(intent.planHash === undefined ? {} : { planHash: intent.planHash }),
-            ...(intent.shownGaps === undefined ? {} : { shownGaps: intent.shownGaps }),
-            ...(intent.productionShape === undefined
-              ? {}
-              : { productionShape: intent.productionShape }),
-            ...(intent.releaseTarget === undefined
-              ? {}
-              : { target: "zerops", releaseTarget: intent.releaseTarget }),
-          }),
-        ),
-        ({ made, deploys, delivery, committed }) =>
-          receipt(
-            requestId,
-            made.tag,
-            { tag: made.tag, deploys, ...(delivery === undefined ? {} : { delivery }) },
-            PENDING,
-            committed,
-          ),
-      );
-    case "roll-back":
-      return seenRelease(requestId, api, intent);
     case "redeploy":
       return Effect.map(
         write(() =>
@@ -1147,7 +1111,7 @@ export function makeHqExecutor(ports: {
             : seenRelease(requestId, api, intent);
         }
         if (FLOW_KINDS.has(intent.kind)) {
-          const flow = intent as FlowWriteIntent;
+          const flow = intent as Exclude<FlowWriteIntent, SeenReleaseIntent>;
           const api = ports.apiOf(flow.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
