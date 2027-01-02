@@ -293,3 +293,41 @@ it("ZV-READYWATCHED: A ready Draft tells a reader who may not accept it whom it 
   expect.soft(reading(["Jana"], [{ act: "review" }])).toBe("Jana looks at it.");
   expect.soft(reading(["a"], may)).toBe(hq.line);
 });
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts |       if (atIt) →       if (false)
+it("ZV-MERGEWORKED: An accepted change its Mate is known to change says so beside its Merge, which takes the accepted version; one its Mate is not at, or only holds a copy of, says its check passed; breaks: a person merges the accepted version not knowing that a newer one is being made", () => {
+  const merge = {
+    said: {
+      ...said,
+      now: { ...now, word: "mergeable", moving: false },
+      facts: { side: "change", by: "a" },
+      may: [{ act: "merge", basis: "target" }],
+      seat: "merge",
+    },
+    next: { move: "merge", who: ["a"] },
+  } as const;
+  const worked = wordsOfChange({ ...merge, mateWork: { at: "changing", seen: null } }, context);
+  expect(worked).toMatchObject({
+    now: {
+      label: "Mate is changing it",
+      line: "Mate is changing it. Merge takes the accepted version.",
+      moving: true,
+    },
+    may: merge.said.may,
+    seat: "merge",
+  });
+  for (const at of ["idle", "holds"])
+    expect(
+      wordsOfChange({ ...merge, mateWork: { at, seen: null } }, context)?.now,
+      at,
+    ).toMatchObject({ line: "You accepted it, and its check passed.", moving: false });
+});
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts |             moving: false, →             moving: true,
+it("ZV-NEWERRESTS: Newer work a Mate has not handed over moves only while the Mate is known to be at it, and rests otherwise; breaks: a spinner says an idle Mate works on a Draft", () => {
+  const newer = { ...said, now: { ...now, word: "newer-not-ready" } };
+  const reading = (at: string) =>
+    wordsOfChange({ said: newer, next: null, mateWork: { at, seen: null } }, context)?.now;
+  expect(reading("idle")).toMatchObject({ label: "newer version not ready", moving: false });
+  expect(reading("changing")).toMatchObject({ label: "Mate is changing it", moving: true });
+});

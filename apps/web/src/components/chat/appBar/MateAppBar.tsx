@@ -109,6 +109,7 @@ import {
   CrewmateSheetRows,
   CrewRunSaid,
   WorkRowBusy,
+  WorkRowMoving,
   WorkRowWords,
   type MatePopoverRow,
   WorkLead,
@@ -194,6 +195,15 @@ function DraftWords({ appId, number }: { readonly appId: string; readonly number
   const words = mark?.word ?? null;
   if (mark?.rung === "busy" && words !== null && words !== "") return <WorkRowBusy words={words} />;
   return <WorkRowWords words={words} />;
+}
+
+/** Beside a Draft's row's press: the work that goes on with it meanwhile, in its card's word. */
+function DraftMoving({ appId, number }: { readonly appId: string; readonly number: number }) {
+  const orgId = useAccountOrgId();
+  const mark = useProjection(draftMark, orgId === null ? null : { orgId, appId, number }, NO_MARK);
+  return mark?.word === undefined || mark.named?.status.display?.moving !== true ? null : (
+    <WorkRowMoving words={mark.word} />
+  );
 }
 
 /**
@@ -861,7 +871,15 @@ export function MateAppBar({
               rowOf: listRow,
               press: (row) =>
                 groupId === null || row.act === undefined || row.number === undefined ? null : (
-                  <DraftRowPress act={row.act} appId={groupId} key={row.key} number={row.number} />
+                  <>
+                    <DraftMoving appId={groupId} number={row.number} />
+                    <DraftRowPress
+                      act={row.act}
+                      appId={groupId}
+                      key={row.key}
+                      number={row.number}
+                    />
+                  </>
                 ),
               assign: (row) => {
                 const mateId = mate.projectId;

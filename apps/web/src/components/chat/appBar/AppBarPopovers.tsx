@@ -50,6 +50,15 @@ export function WorkRowBusy({ words }: { readonly words: string }) {
   );
 }
 
+/** Beside a row's press: the work that goes on with it meanwhile, the title giving way first. */
+export function WorkRowMoving({ words }: { readonly words: string }) {
+  return (
+    <span className="flex max-w-36 min-w-0">
+      <WorkRowBusy words={words} />
+    </span>
+  );
+}
+
 /**
  * A crew's run at its task's row's end, as its card's folded row says it in the chat: its pieces
  * done of planned, the card's own meter, and before a plan its step in a word (Planning).

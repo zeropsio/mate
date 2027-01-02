@@ -93,6 +93,8 @@ export default {
       label: "A preview didn't answer: Lark tries again at a time, its mark still, no clock",
     },
     { id: "checked", label: "Checked: Merge, and Ask to change beside it" },
+    { id: "checked-changing", label: "Checked, its Mate at work on it again: Merge stays" },
+    { id: "minimised-checked-changing", label: "Minimised, checked, its Mate at work on it again" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
     { id: "asked", label: "Ask pressed: the composer under the card aimed at #2" },
     { id: "try-draft-reading", label: "Ready, its tiles still read: their row keeps its room" },

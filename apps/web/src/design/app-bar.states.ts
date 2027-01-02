@@ -180,6 +180,7 @@ export default {
     { id: "p149-working-no-draft", label: "The tasks panel of a Mate at work with no Draft yet" },
     { id: "p72-mate", label: "The tasks panel" },
     { id: "p78-mate", label: "The tasks panel, a busy day" },
+    { id: "merge-worked", label: "Its Mate at work on a change to merge: its word beside Merge" },
     {
       id: "p143-crew-draft",
       label: "A crew's task once its Draft is open: the Draft's row says how far the run is",

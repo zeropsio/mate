@@ -45,8 +45,12 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
         status: line.status,
         words: line.words,
       },
-      // Where its step is the reader's the mark says so itself: a word stands only for what went wrong.
-      ...((!line.waits || display.tone === "danger" || display.tone === "warning") && {
+      // Where its step is the reader's the mark says so itself: a word stands only for what went
+      // wrong, and for work that goes on beside the reader's press.
+      ...((!line.waits ||
+        display.moving ||
+        display.tone === "danger" ||
+        display.tone === "warning") && {
         word: display.label,
       }),
       stop: state === "making" ? 1 : 2,

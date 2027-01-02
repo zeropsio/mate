@@ -37,6 +37,7 @@ import {
   CrewmateSheetRows,
   CrewRunSaid,
   WorkRowBusy,
+  WorkRowMoving,
   WorkRowWords,
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
@@ -1303,6 +1304,18 @@ const DEMO_TASKS: TasksPanelContent = {
   ),
 };
 
+/** Lark works on #16 and again on #15, which Dana may merge meanwhile. */
+const WORKED_TASKS: TasksPanelContent = {
+  ...tasksOf({ [DATE_ROW.key]: <WorkRowBusy words="Lark is changing it" /> }),
+  press: (row) =>
+    row.act === undefined ? null : (
+      <>
+        <WorkRowMoving words="Lark is changing it" />
+        {tasksOf().press(row)}
+      </>
+    ),
+};
+
 const HELD_BAR: MateBar = {
   ...DEMO_BAR,
   backlog: [backlogRow("task-frost", "Warn before the first frost", false)],
@@ -1427,6 +1440,7 @@ const WIDE_FIXTURES = {
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
+  "merge-worked": stage(WIDE, DRAFTS_LATER, { open: "tasks", tasks: WORKED_TASKS }),
   "p78-mate": stage(WIDE, BAR, { open: "tasks" }),
   "p143-crew-draft": stage(WIDE, CREW_DRAFT_BAR, { open: "tasks" }),
   "p81-panel-menu": stage(WIDE, BAR, { open: "mate" }),

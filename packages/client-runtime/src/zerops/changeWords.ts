@@ -298,7 +298,13 @@ function sideWords(
           )
         : says;
     case "newer-not-ready":
-      return say(`Waits for ${mate}. Its newer version isn’t ready yet.`, `waits for ${mate}`);
+      // HQ says this word until the Mate hands the newer work over, whether or not it is at it.
+      return atIt
+        ? { ...so(`${mate} is changing it`), tone: "info", moving: true }
+        : {
+            ...say(`${mate} hasn’t finished its newer version yet.`, "newer version not ready"),
+            moving: false,
+          };
     case "mate-old":
     case "ready-mate-old":
     case "main-moved-mate-old":
@@ -355,6 +361,13 @@ function sideWords(
     case "rule-stopped limit":
       return so(reason === "limit" ? "3 checks failed" : says.label);
     case "mergeable":
+      if (atIt)
+        return {
+          ...so(`${mate} is changing it`, "Merge takes the accepted version."),
+          word: "mergeable-changing",
+          tone: "info",
+          moving: true,
+        };
       return actor
         ? say(`${actor === "you" ? "You" : actor} accepted it, and its check passed.`)
         : says;

@@ -731,6 +731,8 @@ export default defineFlow(states, {
       facts: facts({ checkUsualMs: 300_000, links: buildingParts("app") }),
     },
     checked: { process: checked },
+    "checked-changing": { process: { ...checked, changing: true } },
+    "minimised-checked-changing": { process: { ...checked, changing: true }, minimised: true },
     "try-draft": signedIn({
       process: ready,
       facts: facts({

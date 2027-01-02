@@ -260,7 +260,10 @@ export function statusOfWork(
       ...(reader.mate?.stopped && { host: { stopped: true, canStart: true } }),
     });
     const build = check?.progress;
-    const mergeable = now.word === "mergeable" || now.word === "mergeable-others";
+    const mergeable =
+      now.word === "mergeable" ||
+      now.word === "mergeable-changing" ||
+      now.word === "mergeable-others";
     const place = build
       ? "preview"
       : facts.side === "draft"

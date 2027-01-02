@@ -493,7 +493,11 @@ function offeredCard(
   const asked = now.word === "asked-by-you" ? mergeAsking?.asked[0] : undefined;
   // What the Mate itself moves, never a check or a merge: its face works on the stop.
   const mateMoves =
-    now.moving && !running && (reading.next?.who === "mate" || now.word.startsWith("ready-"));
+    now.moving &&
+    !running &&
+    (reading.next?.who === "mate" ||
+      now.word.startsWith("ready-") ||
+      now.word === "mergeable-changing");
   const status: CardStatus = {
     ...(wrong && { wrong }),
     ...(told && { says: told }),

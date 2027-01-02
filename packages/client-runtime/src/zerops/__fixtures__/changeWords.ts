@@ -50,7 +50,7 @@ export const examples: readonly Example[] = [
   {
     word: "newer-not-ready",
     facts: draft,
-    expected: "Waits for Mate. Its newer version isn’t ready yet.",
+    expected: "Mate hasn’t finished its newer version yet.",
   },
   {
     word: "mergeable",
@@ -555,7 +555,7 @@ export const examples: readonly Example[] = [
   {
     word: "newer-not-ready",
     facts: change,
-    expected: "Waits for Mate. Its newer version isn’t ready yet.",
+    expected: "Mate hasn’t finished its newer version yet.",
   },
   { word: "review", facts: change, expected: "A new condition applies." },
   { word: "merged", facts: { ...change, by: "b" }, since, expected: "Merged by b 2 minutes ago." },
