@@ -1382,9 +1382,11 @@ const offeredWork = (
   said: NonNullable<ChangeWorkRecord["said"]>,
   previewBuild?: ChangeWorkRecord["previewBuild"],
   next: ChangeWorkRecord["next"] = null,
+  mateWork?: ChangeWorkRecord["mateWork"],
 ) => {
   const change = {
     ...handDraft,
+    ...(mateWork && { mateWork }),
     said,
     next,
     asks: false,
@@ -1423,6 +1425,26 @@ const offeredCard = (...of: Parameters<typeof offeredWork>) => {
   const { process, viewer } = offeredWork(...of);
   return cardSeen(process, viewer);
 };
+
+// witness: packages/client-runtime/src/zerops/changeWords.ts | who: "mate" as const → who: next.who
+it("WSA-ASKEDSEAT: A failure its reader asked the Mate to fix has the Mate at work on its seat, with no press of its own, until the Mate stops; breaks: asked to fix it, the change stands with a grey Merge that says nothing of who works", () => {
+  const failed = (at: "changing" | "idle") => {
+    const card = offeredCard(
+      {
+        ...handOffers("send-back", "drop", "review"),
+        seat: "send-back",
+        now: { ...now, word: "failed-people", tone: "danger", moving: false },
+        facts: { side: "draft" },
+      },
+      undefined,
+      { who: ["a"], move: "review", why: "checks_failed" },
+      { at, seen: now.seen },
+    );
+    return [card.working, card.short?.says, card.presses.map(({ act }) => act)];
+  };
+  expect(failed("changing")).toEqual([true, "Mate is fixing it", []]);
+  expect(failed("idle")).toEqual([false, undefined, ["ask-to-fix"]]);
+});
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | [whatChanged.act, ...seated] → [whatChanged.act]
 it("WSA-ONCEINSHEET: On a change's sheet every press of its card stands once: Check again of a change its Mate repairs is on the seat and in no step, and where the seat says its Mate's work, Accept waits in the sheet's ··· as in the card's; breaks: Check again stands twice, or a reader who opened the change's page has no Accept the card still offers", () => {

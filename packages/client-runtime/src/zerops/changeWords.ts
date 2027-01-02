@@ -555,13 +555,16 @@ export function wordsOfChange(input: ChangeAdditions, context: ChangeContext) {
         : undefined;
     return word === undefined ? says : { ...says, word, tone: "info", moving: true };
   };
+  const mended = repaired(now);
+  // The next move is the Mate's as well: its seat says so in place of a press nobody can make.
+  const moves = next && mended !== now ? { ...next, who: "mate" as const } : next;
   // What keeps the Mate from a Draft it has not handed over leaves the Draft's own word and rests.
   const spoken: Spoken = report
     ? { ...report, ...(making && { word: now.word, moving: false }) }
-    : sideWords(repaired(now), facts, input, told, may, true);
+    : sideWords(mended, facts, input, told, may, true);
   return {
     ...said,
-    ...("next" in input && { next }),
+    ...("next" in input && { next: moves }),
     may,
     now: spoken,
     ...(beside &&

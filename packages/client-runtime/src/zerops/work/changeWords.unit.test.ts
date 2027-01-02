@@ -140,7 +140,7 @@ it("WSA-ASKEDFIX: A failure handed to people reads as its Mate's repair while th
       },
       { ...context, offline, time: () => "14:05" },
     );
-    return [reading?.now.word, reading?.now.tone, reading?.now.moving];
+    return [reading?.now.word, reading?.now.tone, reading?.now.moving, reading?.next?.who];
   };
   for (const [people, mate, side] of [
     ["failed-people", "failed-mate", "draft"],
@@ -149,8 +149,8 @@ it("WSA-ASKEDFIX: A failure handed to people reads as its Mate's repair while th
     ["clash-handed", "clash-mate", "change"],
     ["github-checks-people", "github-checks-mate", "change"],
   ] as const) {
-    expect.soft(says(people, side, "changing")).toEqual([mate, "info", true]);
-    expect.soft(says(people, side, "idle")).toEqual([people, "danger", false]);
-    expect.soft(says(people, side, "changing", true)).toEqual([people, "danger", false]);
+    expect.soft(says(people, side, "changing")).toEqual([mate, "info", true, "mate"]);
+    expect.soft(says(people, side, "idle")).toEqual([people, "danger", false, ["a"]]);
+    expect.soft(says(people, side, "changing", true)).toEqual([people, "danger", false, ["a"]]);
   }
 });
