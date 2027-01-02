@@ -1208,8 +1208,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const editor = form?.querySelector<HTMLElement>('[data-testid="composer-editor"]');
     const overlay = form?.closest<HTMLElement>('[data-chat-composer-overlay="true"]');
     const column = overlay?.parentElement;
-    const stack = overlay?.firstElementChild;
-    if (!form || !editor || !overlay || !column || !(stack instanceof HTMLElement)) return;
+    const stack = form?.closest<HTMLElement>("[data-footer-parts]");
+    if (!form || !editor || !overlay || !column || !stack) return;
     const fit = () => {
       const height = fullComposerHeight({
         column: column.getBoundingClientRect(),
