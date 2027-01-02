@@ -6,13 +6,13 @@
 import { handCheck } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
   CHANGE_SHEET_KIT,
+  HQ_SAYS,
   changeSheetKit,
+  changeSheetKitRead,
   type ChangeSheetKit,
   type ChangeSheetKitState,
 } from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
-import { changeSheetOf } from "@t3tools/client-runtime/data/changeSheet";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
-import { HQ_SAYS } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { ProcessReader, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { ReactElement } from "react";
@@ -147,19 +147,10 @@ function step({
     } as HqChange,
   };
   const sheet = { ...read, detail, confirmsDrop: undefined };
-  const verdict = changeSheetOf(detail, read.sources, {
-    selectedVersion: undefined,
-    viewerId: read.viewerId,
-    now: NOW,
-    clock: readerAt("16:40").clock,
-    watching: false,
-    asksMate: true,
-    asksChange: true,
-    canViewBase: true,
-    moved: false,
-    merging: false,
-    builtMs: undefined,
-  });
+  const verdict = changeSheetKitRead(
+    { ...read, detail },
+    { now: NOW, clock: readerAt("16:40").clock },
+  );
   return {
     process: verdict.process!,
     reader: verdict.reader,

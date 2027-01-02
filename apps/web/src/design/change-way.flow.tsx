@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 import { ChangePageFrame } from "~/components/zerops/ZeropsGroupDetail";
@@ -20,9 +20,8 @@ const Surface = ({ at, children }: { readonly at: string; readonly children: Rea
 
 /** One step of the way on every surface that draws it, over the same record. */
 function ChangeWayStage({ process, reader, links, number, request, sheet }: ChangeWayProps) {
-  const facts = useMemo(() => ({ app: "Sprig", links }), [links]);
   const card = {
-    facts,
+    facts: { app: "Sprig", links },
     nowMs: NOW,
     number,
     onCopyLink: noop,

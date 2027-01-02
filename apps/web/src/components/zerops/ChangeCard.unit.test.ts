@@ -389,6 +389,7 @@ it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own p
   });
 });
 
+// witness: apps/web/src/components/zerops/process/ChangeSeat.tsx | run === undefined ? lead?.does : undefined → undefined
 it("MN-MERGETELLS: A page's Merge tells what it does in HQ's words, Stage's build with them", async () => {
   device.prefersReducedMotion = "reduce";
   const container = document.body.appendChild(document.createElement("div"));

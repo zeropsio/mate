@@ -31,14 +31,12 @@ import { RowHeightStepsCtx, useRowHeightSteps } from "~/components/chat/useRowHe
 import { PROCESS_PRESS_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   CHANGE_CARD_WORDS,
-  cardRun,
   changeCard,
   LINE_HOLDS,
   type CardFacts,
   type CardPress,
   type CardStatus,
   type ChangeCardModel,
-  type ChangeCardRun,
   type PathStop,
   type PhaseTip,
   phaseTips,

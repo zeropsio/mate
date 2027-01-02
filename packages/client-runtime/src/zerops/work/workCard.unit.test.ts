@@ -778,7 +778,7 @@ it("WSA-MERGEDWAY: A merged change keeps its Accept and pull request. Only a pas
   expect(keys("skipped")).toEqual(["accepted", "pull-request", "in-main"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |           step("merge", "running", PROCESS_STEP.merging, { →           step("merge", "running", merge.label, {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |           step("merge", "running", PROCESS_STEP.merging, { →           step("merge", "running", PROCESS_STEP.merge, {
 it("WSA-MERGING: A pressed Merge under way says its working word in its step from the press on; breaks: the step keeps saying Merge beside a spinner, which reads as the press not yet taken", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
@@ -897,7 +897,7 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ({ act }) => act === "ask-to-fix") === true → () => false) === true
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | changeCard(process, reader).reply !== "free" → true
 it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft and on an accepted change that clashes with main, Ask its Mate to change it on the card's step and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; where HQ offers no Send back neither stands; breaks: the sheet offers that ask and Send back side by side, leaves its reader with no way back, or takes the Accept back where HQ does not let it", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
@@ -1551,7 +1551,7 @@ it("WSA-DRAFTTURN: A failed check its Mate no longer repairs offers Ask Lark to 
   expect.soft(moved.presses.map(({ act, label }) => `${act}: ${label}`)).toEqual(again);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | (order.includes("send-back") && !pressing ? "free" : "held") → (order.includes("send-back") && !pressing ? "free" : undefined)
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | : "held" → : undefined
 it("WSA-ASKSTAYS: Ask to change keeps its place on a change's card from its Draft to its merge, held where HQ takes nothing back and gone once merged; breaks: it leaves and comes back along the way, and Open slides under the pointer", () => {
   const ask = (word: string, side: "draft" | "change", ...ways: Parameters<typeof handOffers>) =>
     offeredCard({ ...handOffers(...ways), now: { ...now, word }, facts: { side } }).ask;
@@ -1629,7 +1629,7 @@ it("WSA-WAYON: Where the only way on is the repository's own press or Drop, the 
     .toEqual([["update-preview"], ["reconnect-github"]]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const quiet = → const quiet = false &&
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | (now.word === "ready" || now.word === "mergeable") && → false &&
 it("WSA-QUIETREADY: A card whose live press says it all adds no words, only the Drafts it includes, and where its Mate works on it the Mate's face works on its stop; breaks: every ready card repeats beside Accept that it can be accepted, or nobody is seen at work on a change its Mate is changing", () => {
   const plain = { ...handOffers("accept", "send-back"), seat: "accept" } as const;
   const ready = offeredCard(plain);

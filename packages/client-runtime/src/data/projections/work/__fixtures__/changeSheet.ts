@@ -33,7 +33,9 @@ import {
   standingLiterals,
 } from "../../../../zerops/standingLiterals.ts";
 import type { ProcessCrew, ProcessMate } from "../../../../zerops/work/processSteps.ts";
-import type { ChangeSheetSources } from "../changeSheet.ts";
+import { changeSheetOf, type ChangeSheetSources } from "../changeSheet.ts";
+
+export { HQ_SAYS } from "../../../../zerops/standingLiterals.ts";
 
 /** Parts in a copy, as a card reads them: those it changed, then those it brings along. */
 const linksAt = (
@@ -1038,6 +1040,24 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     asksMate: answer.title !== undefined,
   };
 }
+
+/** What the sheet makes of a kit state's record, for a design page that draws its card beside it. */
+export const changeSheetKitRead = (
+  { detail, sources, viewerId }: Pick<ChangeSheetKit, "detail" | "sources" | "viewerId">,
+  clock: Pick<Parameters<typeof changeSheetOf>[2], "clock" | "now">,
+) =>
+  changeSheetOf(detail, sources, {
+    ...clock,
+    selectedVersion: undefined,
+    viewerId,
+    watching: false,
+    asksMate: true,
+    asksChange: true,
+    canViewBase: true,
+    moved: false,
+    merging: false,
+    builtMs: undefined,
+  });
 
 /** One kit state as `changeSheetKit` reads it. */
 export type ChangeSheetKit = ReturnType<typeof changeSheetKit>;

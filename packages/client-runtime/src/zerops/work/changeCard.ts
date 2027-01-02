@@ -38,7 +38,6 @@ import {
   type ProcessMate,
   type ProcessNamedDraft,
   type ProcessPerson,
-  processSteps,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
@@ -835,13 +834,7 @@ export function pathStopOf(stop: WorkStop): PathStop {
  */
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
-  const { reply, press } = changeCard(process, reader);
-  const asks =
-    reply === "free" ||
-    (press !== undefined &&
-      "offers" in press &&
-      press.offers?.some(({ act }) => act === "ask-to-fix") === true);
-  return !asks;
+  return changeCard(process, reader).reply !== "free";
 }
 
 const stopOf = (work: WorkProcess): PathStop =>
