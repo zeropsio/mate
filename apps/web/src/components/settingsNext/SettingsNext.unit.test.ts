@@ -62,7 +62,7 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
 });
 
 // witness: apps/web/src/components/settingsNext/PageTop.tsx | <PageHeader actions={press} back={back} tag={by} title={name} /> → <PageHeader actions={press} tag={by} title={name} />
-it("SNP5: The project page is a signpost with no title row: no title, no Board press, no trail, no tab row and no way back; a page opened from it carries one press back to the project, on its own line.", async () => {
+it("SNP5: The project page is a signpost with no title row: no title, one way to its Board, no trail, no tab row and no way back; a page opened from it carries one press back to the project, on its own line.", async () => {
   const head = (container: HTMLElement) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
@@ -78,7 +78,7 @@ it("SNP5: The project page is a signpost with no title row: no title, no Board p
   expect(await drawn("overview-kettle", head)).toEqual({
     titles: [],
     trails: 0,
-    boardLinks: 0,
+    boardLinks: 1,
     tabRows: 0,
     back: [],
   });
