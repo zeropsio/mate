@@ -283,6 +283,9 @@ function change<const T extends HqAcceptedChangeStanding>(
 }
 
 const acceptAndDrop = ["accept", "drop"] as const;
+const acceptOrAsk = ["accept", "send-back", "drop"] as const;
+/** A failed check leads with the Mate's repair, as HQ's own answer does. */
+const askOrAccept = ["send-back", "accept", "drop"] as const;
 const stopAndDrop = ["stop", "drop"] as const;
 const review = ["review"] as const;
 const reviewAndDrop = ["review", "drop"] as const;
@@ -358,7 +361,7 @@ export const standingLiterals = {
     stopAndDrop,
     false,
   ),
-  failed: draft("failed-people", { kind: "failed" }, acceptAndDrop, true),
+  failed: draft("failed-people", { kind: "failed" }, askOrAccept, true),
   ruleStopped: draft("rule-stopped", { kind: "rule-stopped" }, acceptAndDrop, true),
   ruleStoppedWithResume: draft(
     "rule-stopped",
@@ -384,19 +387,14 @@ export const standingLiterals = {
     ["drop"],
     true,
   ),
-  ready: draft("ready", { kind: "ready" }, acceptAndDrop, true),
+  ready: draft("ready", { kind: "ready" }, acceptOrAsk, true),
   readyAcceptFirst: draft("ready", { kind: "ready" }, ["accept", "accept-merge", "drop"], true),
   readyMergeFirst: draft("ready", { kind: "ready" }, ["accept-merge", "accept", "drop"], true),
-  readyFirstVersion: draft("ready", firstVersion, acceptAndDrop, true),
+  readyFirstVersion: draft("ready", firstVersion, acceptOrAsk, true),
   readyNeedsMateUpdate: draft("ready-mate-old", needsMateUpdate, ["drop"], false),
-  readyAfterFailure: draft("ready", { kind: "ready", note: "after failure" }, acceptAndDrop, true),
-  readyStopped: draft("ready-stopped", { kind: "ready", note: "stopped" }, acceptAndDrop, true),
-  readyCouldNotBuild: draft(
-    "ready",
-    { kind: "ready", note: "could not build" },
-    acceptAndDrop,
-    true,
-  ),
+  readyAfterFailure: draft("ready", { kind: "ready", note: "after failure" }, acceptOrAsk, true),
+  readyStopped: draft("ready-stopped", { kind: "ready", note: "stopped" }, acceptOrAsk, true),
+  readyCouldNotBuild: draft("ready", { kind: "ready", note: "could not build" }, acceptOrAsk, true),
 
   mergedInMate: change("merged", { kind: "merged", reason: "in Mate" }, review, false),
   mergedByRule: change(
@@ -577,9 +575,9 @@ export const standingLiterals = {
     true,
   ),
   newerWorkAuthor: {
-    said: answer("draft", "ready", acceptAndDrop),
+    said: answer("draft", "ready", acceptOrAsk),
     standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
-    may: acceptAndDrop,
+    may: acceptOrAsk,
     asks: true,
     open: null,
   },
@@ -678,14 +676,14 @@ export const standingLiterals = {
 export const failedDraftTold = draft(
   "failed-mate",
   { kind: "failed", notice: "taken" },
-  acceptAndDrop,
+  askOrAccept,
   true,
 );
 
 export const failedDraftWaiting = draft(
   "failed-people",
   { kind: "failed", notice: "waiting" },
-  acceptAndDrop,
+  askOrAccept,
   true,
 );
 
@@ -1606,11 +1604,11 @@ export const taskStandingLiterals = {
   },
   firstVersion: {
     ...automatedMate,
-    ...draft("ready", { kind: "ready", note: "first version" }, acceptAndDrop, true),
+    ...draft("ready", { kind: "ready", note: "first version" }, acceptOrAsk, true),
   },
   automaticOff: {
     ...automatedMate,
-    ...draft("ready", { kind: "ready" }, acceptAndDrop, true),
+    ...draft("ready", { kind: "ready" }, acceptOrAsk, true),
   },
   withoutTask: { ...colours, ...standingLiterals.mergeableWithRule },
   taken: { ...colours, task: issueTask },

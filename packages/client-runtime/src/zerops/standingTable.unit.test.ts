@@ -66,8 +66,9 @@ it("ZV231: The row keeps the exact presses in the order HQ offers them so Drop s
     expect(changeRow(answer)?.presses, name).toEqual("may" in answer ? answer.may : []);
   }
   expect(
-    changeRow({ ...standingLiterals.ready, may: ["accept", "drop", "end-task"] })?.presses,
-  ).toEqual(["accept", "drop"]);
+    changeRow({ ...standingLiterals.ready, may: ["accept", "send-back", "drop", "end-task"] })
+      ?.presses,
+  ).toEqual(["accept", "send-back", "drop"]);
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | asks ? "asks" : "quiet" → asks ? "quiet" : "asks"
@@ -215,11 +216,11 @@ it("ZV338: A rule-stopped automated draft keeps HQ's Try again before Accept and
 it("ZV339: An automated Mate's first draft or one with automation Off waits with HQ's Accept and Drop; breaks: a merger cannot accept the draft when the rule cannot.", () => {
   expect(changeRow(T.firstVersion)).toMatchObject({
     tone: "asks",
-    presses: ["accept", "drop"],
+    presses: ["accept", "send-back", "drop"],
   });
   expect(changeRow(T.automaticOff)).toMatchObject({
     tone: "asks",
-    presses: ["accept", "drop"],
+    presses: ["accept", "send-back", "drop"],
   });
 });
 

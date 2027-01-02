@@ -17,10 +17,6 @@ import {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  CHANGE_CARD_WORDS,
-  type ChangeCardRun,
-} from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon, ChevronRightIcon, GlobeIcon, SquareIcon, XIcon } from "lucide-react";
 import { createContext, use, useId, useMemo, type ReactNode } from "react";
 
@@ -30,7 +26,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { CopyLine } from "~/components/ui/copy-line";
-import { Progress } from "~/components/ui/progress";
 import { StepNumber } from "~/components/ui/step-number";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -149,15 +144,12 @@ function useProcessView(process: ProcessInput, reader: ProcessReader) {
 export interface ProcessLineProps {
   readonly process: ProcessInput;
   readonly reader: ProcessReader;
-  /** The check under way as the work's card shows it (`changeCard`'s run): its step's words. */
-  readonly run?: ChangeCardRun | undefined;
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
   /**
-   * The reader's presses, the card's own (`ChangeCardExpanded`): they stand on the reader's step
-   * in place of the step's, or under the merge they may ask for (`asks`), so the sheet offers what
-   * the card does; `null`, none.
+   * The reader's presses, where no card's seat holds them (`ChangeCardExpanded`): they stand on the
+   * reader's step in place of the step's, or under the merge they may ask for (`asks`).
    */
-  readonly yours: ReactNode | null;
+  readonly yours?: ReactNode | null;
   /** A write of the surface's is on its way: its acts wait, drawn disabled. */
   readonly writing?: boolean | undefined;
   /** A write of the surface's is held: its acts are drawn held and, pressed, say why. */
@@ -322,7 +314,6 @@ function LineStep({
   current,
   waitsFor,
   reader,
-  run,
   onPress,
   yours,
   needs,
@@ -335,9 +326,8 @@ function LineStep({
   /** The colleague the line waits on at this step, the one under way. */
   readonly waitsFor: ProcessPerson | undefined;
   readonly reader: ProcessReader;
-  readonly run: ChangeCardRun | undefined;
   readonly onPress: ProcessLineProps["onPress"];
-  readonly yours: ReactNode | null;
+  readonly yours: ReactNode;
   readonly needs: ReactNode;
   /** The step stands alone on a card (`folded`): the reader's step is a row, not a block. */
   readonly flat: boolean;
@@ -542,8 +532,6 @@ function LineStep({
         </span>
       </li>
     );
-  // The check under way says itself once, in the card's own words, clock and bar.
-  const running = item.mark === "running" && run !== undefined && item.key === "check";
   const { tagPress } = item;
   return (
     <li
@@ -561,110 +549,87 @@ function LineStep({
           waitsFor={waitsFor}
         />
       </span>
-      {running ? (
-        <span className="col-span-2 col-start-2 row-start-1 grid min-w-0 gap-2">
-          <span className="flex min-w-0 items-start gap-2">
-            <Progress
-              at={run.at}
-              className="min-w-0 flex-1"
-              estimateMs={run.usualMs ?? null}
-              glyph={false}
-              identity={run.label}
-              label={run.label}
-              startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
-              steps={run.steps}
-            />
-            {quiet}
-          </span>
-          <Text variant="note">{CHANGE_CARD_WORDS.leaveRuns}</Text>
+      <span className={LINE_WORDS}>
+        <span
+          className={cn(
+            "text-body",
+            // What is behind it is quiet; the step it stands at, and its end, are read first.
+            item.mark === "done" && item.key !== "live" ? "text-muted-foreground" : "font-medium",
+            item.mark === "failed" && "text-status-failed-text",
+          )}
+        >
+          {item.act}
         </span>
-      ) : (
-        <>
-          <span className={LINE_WORDS}>
-            <span
-              className={cn(
-                "text-body",
-                // What is behind it is quiet; the step it stands at, and its end, are read first.
-                item.mark === "done" && item.key !== "live"
-                  ? "text-muted-foreground"
-                  : "font-medium",
-                item.mark === "failed" && "text-status-failed-text",
-              )}
-            >
-              {item.act}
-            </span>
-            {item.tag === undefined ? null : tagPress !== undefined ? (
-              // A pointer in Mate: the sheet of what it names, the release a live change went out in.
-              <InlineButton onClick={() => onPress?.(tagPress)}>{item.tag}</InlineButton>
-            ) : item.tagUrl === undefined ? (
-              <Chip form="change">{item.tag}</Chip>
-            ) : (
-              // Its page on GitHub, a link out: a new tab, marked as leaving Mate.
-              <InlineButton render={<a href={item.tagUrl} rel="noreferrer" target="_blank" />}>
-                {item.tag}
-                <ArrowUpRightIcon aria-hidden="true" />
-              </InlineButton>
-            )}
-            {item.actor === undefined ? null : (
-              <LineWho actor={item.actor} marked={item.mark === "running"} />
-            )}
-            {item.cause === undefined ? null : (
-              <Text render={<span />} variant={item.mark === "failed" ? "error" : "remark"}>
-                {item.cause}
-              </Text>
-            )}
-            <StepRemark remark={item.remark} />
-            {beside}
-            {/* The parts a step makes wrap with its words, never beside them: the end column
+        {item.tag === undefined ? null : tagPress !== undefined ? (
+          // A pointer in Mate: the sheet of what it names, the release a live change went out in.
+          <InlineButton onClick={() => onPress?.(tagPress)}>{item.tag}</InlineButton>
+        ) : item.tagUrl === undefined ? (
+          <Chip form="change">{item.tag}</Chip>
+        ) : (
+          // Its page on GitHub, a link out: a new tab, marked as leaving Mate.
+          <InlineButton render={<a href={item.tagUrl} rel="noreferrer" target="_blank" />}>
+            {item.tag}
+            <ArrowUpRightIcon aria-hidden="true" />
+          </InlineButton>
+        )}
+        {item.actor === undefined ? null : (
+          <LineWho actor={item.actor} marked={item.mark === "running"} />
+        )}
+        {item.cause === undefined ? null : (
+          <Text render={<span />} variant={item.mark === "failed" ? "error" : "remark"}>
+            {item.cause}
+          </Text>
+        )}
+        <StepRemark remark={item.remark} />
+        {beside}
+        {/* The parts a step makes wrap with its words, never beside them: the end column
                 never wraps, so a long list there squeezed the words under it and widened the
                 sheet past its edge. */}
-            {item.parts === undefined ? null : (
-              <span className="flex flex-wrap items-center gap-1">
-                {item.parts.map((part) => (
-                  <Badge key={part}>{part}</Badge>
-                ))}
-              </span>
-            )}
+        {item.parts === undefined ? null : (
+          <span className="flex flex-wrap items-center gap-1">
+            {item.parts.map((part) => (
+              <Badge key={part}>{part}</Badge>
+            ))}
           </span>
-          {count === undefined &&
-          item.figure === undefined &&
-          item.since === undefined &&
-          quiet === undefined &&
-          item.time === undefined ? null : (
-            <span className={LINE_END}>
-              {count === undefined ? null : <span>{count}</span>}
-              {item.figure === undefined ? null : <Text variant="code">{item.figure}</Text>}
-              {item.since === undefined ? null : <StepClock since={item.since} />}
-              {/* In the row's middle however tall a finger's press is, its words at the row's end. */}
-              {quiet === undefined ? null : (
-                <span className={cn("flex h-6 items-center", item.time === undefined && "-me-3")}>
-                  {quiet}
-                </span>
-              )}
-              {item.time === undefined ? null : <span>{item.time}</span>}
+        )}
+      </span>
+      {count === undefined &&
+      item.figure === undefined &&
+      item.since === undefined &&
+      quiet === undefined &&
+      item.time === undefined ? null : (
+        <span className={LINE_END}>
+          {count === undefined ? null : <span>{count}</span>}
+          {item.figure === undefined ? null : <Text variant="code">{item.figure}</Text>}
+          {item.since === undefined ? null : <StepClock since={item.since} />}
+          {/* In the row's middle however tall a finger's press is, its words at the row's end. */}
+          {quiet === undefined ? null : (
+            <span className={cn("flex h-6 items-center", item.time === undefined && "-me-3")}>
+              {quiet}
             </span>
           )}
-          {item.note === undefined ? null : (
-            <Text
-              className="col-span-2 col-start-2 row-start-2 mt-0.5 min-w-0"
-              render={<span />}
-              variant="remark"
-            >
-              <WordsOf words={item.note} />
-            </Text>
-          )}
-          {acts === undefined ? null : (
-            <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
-          )}
-          {item.asks !== true || yours === null ? null : dock !== null ? (
-            <WorkSheetDocked dock={dock}>{yours}</WorkSheetDocked>
-          ) : (
-            <div className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{yours}</div>
-          )}
-          {under === undefined || acts !== undefined ? null : (
-            <span className={LINE_UNDER}>{under}</span>
-          )}
-        </>
+          {item.time === undefined ? null : <span>{item.time}</span>}
+        </span>
+      )}
+      {item.note === undefined ? null : (
+        <Text
+          className="col-span-2 col-start-2 row-start-2 mt-0.5 min-w-0"
+          render={<span />}
+          variant="remark"
+        >
+          <WordsOf words={item.note} />
+        </Text>
+      )}
+      {acts === undefined ? null : (
+        <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
+      )}
+      {item.asks !== true || yours === undefined ? null : dock !== null ? (
+        <WorkSheetDocked dock={dock}>{yours}</WorkSheetDocked>
+      ) : (
+        <div className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{yours}</div>
+      )}
+      {under === undefined || acts !== undefined ? null : (
+        <span className={LINE_UNDER}>{under}</span>
       )}
     </li>
   );
@@ -687,7 +652,6 @@ function StepClock({ since }: { readonly since: number }) {
 export function ProcessLine({
   process,
   reader,
-  run,
   onPress,
   yours,
   writing = false,
@@ -715,7 +679,6 @@ export function ProcessLine({
               needs={needs}
               onPress={onPress}
               reader={reader}
-              run={run}
               yours={yours}
             />
           ),

@@ -286,9 +286,7 @@ export function ChangeSeat({
     (press !== undefined && "runs" in press ? press.runs : undefined) ??
     lead?.label ??
     (press !== undefined && "held" in press ? press.held : undefined);
-  const works = docked ? undefined : seatSaysWork(model, presses);
-  // A sheet's foot with nothing to open has the room for the ask's word at every width.
-  const worded = docked && !opened;
+  const works = seatSaysWork(model, presses);
   const [said, setSaid] = useState(says ?? "");
   if (says !== undefined && says !== said) setSaid(says);
   // Counted steps are the line's own parts: figures beside them would say them twice.
@@ -351,30 +349,22 @@ export function ChangeSeat({
                   "h-lh flex-1 flex-wrap content-start overflow-hidden text-start text-line text-foreground tabular-nums",
                 // Three presses share a phone's line, each 44 px high: a long label takes two short
                 // lines there, and a check's clock the line under its words.
-                !docked && "@max-md:pointer-coarse:max-h-8 @max-md:pointer-coarse:leading-4",
-                !docked && run !== undefined && "@max-md:pointer-coarse:h-auto gap-y-0",
+                "@max-md:pointer-coarse:max-h-8 @max-md:pointer-coarse:leading-4",
+                run !== undefined && "@max-md:pointer-coarse:h-auto gap-y-0",
                 // What a Mate does starts where a check's words do.
-                works !== undefined && "@2xl:flex-1 @2xl:text-line",
+                works !== undefined && "flex-1 text-start text-line",
               )}
             >
               {/* A count that moves on is the same words still: only its figure changes. */}
               <Swap className="flex min-w-0" value={works ?? said.replace(/\d+ of/u, "of")}>
                 {works === undefined ? (
-                  <span className={cn("block truncate", !docked && TWO_LINES)} data-whole="">
+                  <span className={cn("block truncate", TWO_LINES)} data-whole="">
                     {said}
                   </span>
                 ) : (
-                  <>
-                    <span className="hidden truncate text-foreground @2xl:block" data-whole="">
-                      {works}
-                    </span>
-                    {/* A narrow card says it beside its stop: here the press it waits for, held. */}
-                    <span
-                      className={cn("block truncate text-muted-foreground @2xl:hidden", TWO_LINES)}
-                    >
-                      {said}
-                    </span>
-                  </>
+                  <span className={cn("block truncate text-foreground", TWO_LINES)} data-whole="">
+                    {works}
+                  </span>
                 )}
               </Swap>
               {total === undefined ? null : (
@@ -428,21 +418,13 @@ export function ChangeSeat({
       </span>
       <SeatEnd
         open={open && model.reply !== undefined}
-        width={
-          worded
-            ? "w-28 pointer-coarse:w-32 phone:w-34"
-            : "w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-12"
-        }
+        width="w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-12"
       >
         <PressTip does={ask?.does}>
           <Button
             aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
             aria-label={PROCESS_PRESS_WORDS.askToChangeDraft(mate).label}
-            className={
-              worded
-                ? "w-26 shrink-0 pointer-coarse:w-30 phone:w-32"
-                : "w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-10"
-            }
+            className="w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-10"
             disabled={!asks || (ask !== undefined && waitsPress(ask))}
             onClick={() => {
               if (ask !== undefined) onPress(ask);
@@ -450,24 +432,18 @@ export function ChangeSeat({
             size="seat"
             variant="secondary"
           >
-            {worded ? (
-              CHANGE_CARD_WORDS.askToChange
-            ) : (
-              <>
-                <span className="@max-md:hidden">{CHANGE_CARD_WORDS.askToChange}</span>
-                {/* On a phone's card the three stand on one line: the ask by its icon. */}
-                <MessageCircleIcon aria-hidden="true" className="hidden @max-md:block" />
-              </>
-            )}
+            <span className="@max-md:hidden">{CHANGE_CARD_WORDS.askToChange}</span>
+            {/* On a phone the three stand on one line: the ask by its icon. */}
+            <MessageCircleIcon aria-hidden="true" className="hidden @max-md:block" />
           </Button>
         </PressTip>
       </SeatEnd>
       <span className={cn("flex", !open && "-ms-2")}>
-        {/* On a narrow card the lead press takes what room is left: with Open's kept from the first
+        {/* Narrow, the lead press takes what room is left: with Open's kept from the first
             request on, it is one width whether anything runs yet or not. */}
         <SeatEnd
           open={opened}
-          rests={docked || !open ? "w-0" : "w-30 pointer-coarse:w-33 @2xl:w-0"}
+          rests={!open ? "w-0" : "w-30 pointer-coarse:w-33 @2xl:w-0"}
           width="w-30 pointer-coarse:w-33"
         >
           {opens}
@@ -544,8 +520,7 @@ export function CardWords({
   const { who, drafts } = status ?? {};
   // Why it failed stands whole under the path, and is said there alone.
   const wrong = status?.reason === undefined ? status?.wrong : undefined;
-  const says = loneSentence(seated ?? status?.says);
-  if (seated === "" && wrong === undefined) return null;
+  const says = loneSentence(seated ?? status?.says) || undefined;
   if (wrong === undefined && says === undefined) {
     if (beside) return null;
     const words = restWords(model);

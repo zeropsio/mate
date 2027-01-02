@@ -208,7 +208,12 @@ export function changeWorkProcess(
   const unfinished = word === "making" && reading?.now.moving !== true;
   const changing =
     word === "making" ||
-    (reading?.may.some((item) => "not" in item && item.not === "mate-works") ?? false);
+    (reading?.may.some(
+      (item) =>
+        "not" in item &&
+        (item.not === "mate-works" || (item.not === "mate-repairs" && reading.now.moving)),
+    ) ??
+      false);
   const includes = baseNote({ holds: change.holds }).find(({ kind }) => kind === "includes");
   const waitsOn = word?.startsWith("waits-base") ? reading?.facts.related : undefined;
   const named = (number: number): ProcessNamedDraft => {

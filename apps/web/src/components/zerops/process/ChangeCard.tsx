@@ -111,16 +111,14 @@ import {
 } from "../../ask/CrewWorker";
 import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
-import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "../review/workSheetDock";
-import { CardWords, ChangeSeat, type PressSaid, RunSeat, seatLeaves, StopName } from "./ChangeSeat";
 import {
-  CardPresses,
-  type DrawnPress,
-  HeldNote,
-  heldWhy,
-  type PressStanding,
-  PressTip,
-} from "./PathPresses";
+  useWorkSheetDock,
+  WorkSheetDocked,
+  WorkSheetDockProvider,
+  WorkSheetNow,
+} from "../review/workSheetDock";
+import { CardWords, ChangeSeat, type PressSaid, RunSeat, seatLeaves, StopName } from "./ChangeSeat";
+import { type DrawnPress, HeldNote, heldWhy, type PressStanding, PressTip } from "./PathPresses";
 import { QuotedRequest, type QuotedRequestPictures } from "./QuotedRequest";
 import { StopAtWork, type StopWorker } from "./StopAtWork";
 import { namesGo, PathDots, type TrackSize, WorkTrack } from "./WorkTrack";
@@ -257,7 +255,9 @@ const rowAskOf = (model: ChangeCardModel): DrawnPress | undefined =>
   model.mergeAsking.asked.length > 0 ||
   rowPressOf(model) !== undefined
     ? undefined
-    : mergeAskPresses(model.mergeAsking, false).find(({ act }) => act === "ask-merge");
+    : mergeAskPresses(model.mergeAsking, false)
+        .filter(({ act }) => act === "ask-merge")
+        .map((press) => ({ ...press, look: "primary" as const }))[0];
 
 /** The list of whom to ask for its merge: opened by its press, or with its sheet (`opened`). */
 interface MergeAskList {
@@ -1265,7 +1265,7 @@ function OpenCard({
       model={model}
       onRelated={onRelated}
       said={longAnswer ? undefined : pressSaid}
-      seated={beside ? seatLeaves(model, movePresses) : undefined}
+      seated={seatLeaves(model, movePresses)}
     />
   );
   return (
@@ -1623,11 +1623,10 @@ export function WorkPath({
 
 /**
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
- * scale, `note` under it, then its line grown
- * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
- * reader's step offers what the card does. Where it runs is opened as on the card, by the button at
- * the end of the presses at the sheet's foot; a sheet whose foot holds no press of the change's (its
- * crew leads, or it has none) has it under the path.
+ * scale, `note` under it, then its line grown into `steps`. Its presses are the card's own seat, in
+ * one place whatever step it stands at: at the sheet's foot, and on a change's own page, which has
+ * none, under the path. Where it runs is opened at their end; with no press of the change's (its
+ * crew leads, or it has none) it is opened under the path.
  */
 export function ChangeCardExpanded({
   process,
@@ -1657,7 +1656,7 @@ export function ChangeCardExpanded({
   /** Its crew leads, as it does while its run is on: the crew's own presses stand in the sheet, never the change's. */
   readonly leads?: boolean | undefined;
   readonly onPress: (press: CardPress) => void;
-  readonly steps: (run: ChangeCardRun | undefined, presses: ReactNode | null) => ReactNode;
+  readonly steps: ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
   const tips = usePhaseTips(process, model, model.stop, facts, number);
@@ -1668,35 +1667,15 @@ export function ChangeCardExpanded({
   const listed = list.order !== null;
   const mate = (process.part?.builder ?? process.mate).name;
   const offered = seatPresses(model, mate, number, listed);
-  const dock = useWorkSheetDock();
+  // A change's own page has no foot: its row under the path is the one its seat and its steps use.
+  const foot = useWorkSheetDock();
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const dock = foot ?? row;
   const crewLeads = leads || process.crew?.run !== undefined;
   // A setup change that is not the reader's to merge has no press but the ask.
   const footed =
-    dock !== null &&
     !crewLeads &&
     (model.press !== undefined || mergeAskPresses(model.mergeAsking, false).length > 0);
-  const presses =
-    dock !== null || (offered.length === 0 && !listed) ? null : (
-      <>
-        {offered.length === 0 ? null : (
-          <CardPresses
-            at={model.stop}
-            disabled={pressing}
-            number={number}
-            onHover={setHovered}
-            onPress={list.press}
-            standingOf={standingOf}
-            presses={offered}
-          />
-        )}
-        <MergeAskPeople
-          ask={model.mergeAsking}
-          list={list}
-          pressing={pressing}
-          standingOf={standingOf}
-        />
-      </>
-    );
   return (
     <>
       <div className="min-w-0">
@@ -1720,12 +1699,15 @@ export function ChangeCardExpanded({
                 <ChangeOpens links={links} said={saysWrong(model)} />
               </span>
             )}
+            {foot !== null ? null : (
+              <div className="@container grid gap-2.5 empty:hidden" ref={setRow} />
+            )}
           </div>
         </AnimatedHeight>
       </div>
       {note}
       {/* Before its steps, which add to the foot what their step says of its press. */}
-      {!footed ? null : (
+      {!footed || dock === null ? null : (
         <WorkSheetDocked dock={dock}>
           <SheetSeat
             links={links}
@@ -1740,15 +1722,17 @@ export function ChangeCardExpanded({
           />
         </WorkSheetDocked>
       )}
-      {/* A check that runs says how far it is on the press it holds, at the foot: its step is a row
-          like any other, so nothing under the steps moves as it starts and ends. */}
-      <WorkSheetNow>{steps(dock === null ? cardRun(model) : undefined, presses)}</WorkSheetNow>
+      {/* A check that runs says how far it is on the press it holds: its step is a row like any
+          other, so nothing under the steps moves as it starts and ends. */}
+      <WorkSheetDockProvider value={dock}>
+        <WorkSheetNow>{steps}</WorkSheetNow>
+      </WorkSheetDockProvider>
     </>
   );
 }
 
 /**
- * The card's one seat (`ChangeSeat`) at its sheet's foot, from the first request until the work is
+ * The card's one seat (`ChangeSeat`) at its sheet's foot or under its page's path, from the first request until the work is
  * live: what was just pressed runs on it and the next step's press takes its place, so the foot
  * never goes and comes back; it goes once, for a reader whose release it is not. Under it, why its
  * presses are held, and whom to ask for the merge.

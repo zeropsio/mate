@@ -34,7 +34,6 @@ import {
 } from "./mergedGate.ts";
 import {
   holdPresses,
-  holdsCardPresses,
   type ProcessAct,
   type ProcessMate,
   type ProcessNamedDraft,
@@ -85,8 +84,6 @@ export const CHANGE_CARD_WORDS = {
   drop: "Drop it…",
   /** What the number's seat says to a screen reader while no Draft numbers the work. */
   noDraft: "No Draft yet",
-  /** Under the panel's running check; the chat card's compact check says none. */
-  leaveRuns: "It goes on if you leave.",
   /** The ▾ beside a split press, and the head of its list: Accept options, Check again options. */
   howFar: (lead: string) => `${lead} options`,
   /** The ask to change it at Pull request: it also takes the change's Accept back. */
@@ -363,7 +360,9 @@ function offeredCard(
   const names = more === undefined ? reading.now.names : undefined;
   const waitsFix = seat === "send-back" && !held && !now.moving && ASKS_A_FIX.has(now.word);
   const again = checksAgain(reading, check);
-  for (const press of order) {
+  // Its Mate at work on what HQ dims the seat's press for: the seat says the Mate's work, not the press.
+  const mends = held !== undefined && "not" in held && held.not === "mate-repairs";
+  for (const press of mends ? [] : order) {
     switch (press) {
       case "accept":
       case "accept-merge":
@@ -441,12 +440,13 @@ function offeredCard(
         : undefined;
   const running = check?.active && check.says.moving;
   const review = reading.facts.review || reading.besideFacts?.review || reading.now.aside;
-  // Its live press says it all: nothing repeats it.
+  // Its press says it all, live or as it runs: nothing repeats it.
   const quiet =
-    offers.length > 0 &&
-    !held &&
-    (now.word === "ready" || now.word === "mergeable") &&
-    !reading.facts.reason;
+    (pressing === "Merging…" && now.word === "merging") ||
+    (offers.length > 0 &&
+      !held &&
+      (now.word === "ready" || now.word === "mergeable") &&
+      !reading.facts.reason);
   const includes = work.at === "draft" ? work.includes : undefined;
   const says = [
     !quiet && !names && line,
@@ -520,12 +520,13 @@ function offeredCard(
       mergeAsking && !pressing
         ? { ...mergeAsking, choices: mergeAskOrder(mergeAsking.choices, facts.lastMerger) }
         : undefined,
-    // The ask to fix it is the ask to change it: one of the two stands.
+    // It keeps its place from the first request to the merge: held while a press runs, or while HQ
+    // takes nothing back, so what stands after it never slides.
     reply:
-      asks && order.includes("send-back") && fixes.length === 0
-        ? pressing
-          ? "held"
-          : "free"
+      asks && work.at !== "merged" && work.at !== "setup"
+        ? order.includes("send-back") && !pressing
+          ? "free"
+          : "held"
         : undefined,
     mayStop: order.includes("stop"),
     links: facts.links?.kind === "none" ? undefined : facts.links,
@@ -830,16 +831,9 @@ export function pathStopOf(stop: WorkStop): PathStop {
 /**
  * Whether its sheet stands HQ's Send back under its steps for the reader: only where the work offers
  * it, no crew's run works in it (its owner tells the crew), and the sheet does not draw its card's
- * ask to change it, which sends it back with their words. The sheet draws the card's presses only
- * on a step that holds them (`holdsCardPresses`): while a check runs, or while somebody the reader
- * may not ask is to merge, Send back is its one way back; with its foot (`footed`), the ask stands
- * there in every step.
+ * ask to change it, which sends it back with their words.
  */
-export function sheetSendsBack(
-  process: WorkProcess,
-  reader: ProcessReader,
-  footed = false,
-): boolean {
+export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
   const { reply, press } = changeCard(process, reader);
   const asks =
@@ -847,10 +841,7 @@ export function sheetSendsBack(
     (press !== undefined &&
       "offers" in press &&
       press.offers?.some(({ act }) => act === "ask-to-fix") === true);
-  return !(
-    asks &&
-    (footed || processSteps(process, reader, { sheet: true }).steps.some(holdsCardPresses))
-  );
+  return !asks;
 }
 
 const stopOf = (work: WorkProcess): PathStop =>

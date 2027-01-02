@@ -201,7 +201,13 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
       ask: ask("accept"),
       detail: { ...ready, ...standingLiterals.newerWorkAuthor },
     },
-    { cell: "change", composer: "row", waits: true, primary: "accept", menu: ["drop"] },
+    {
+      cell: "change",
+      composer: "row",
+      waits: true,
+      primary: "accept",
+      menu: ["send-back", "drop"],
+    },
   );
 });
 

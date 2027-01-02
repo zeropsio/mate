@@ -256,7 +256,10 @@ One word for each thing:
   path only where the dock holds none of its own (its crew leads, or it is done): no box, hostname or row per part. Who asked stands in its title row, in the face its steps draw, only where it
   is somebody other than the reader.
   What the reader may press (Accept, Merge) stands once, in the dock at the sheet's foot (`WorkSheetDock`),
-  without their face, in sight however far the sheet is scrolled; only the change's own page keeps it on its step.
+  without their face, in sight however far the sheet is scrolled; the change's own page keeps the same row under its path.
+  The row's first place is the next step of the change, in the same words on its card, its sheet, its page and its row:
+  a black press where the reader makes it, a quiet field where the Mate or a check works, a grey press where it waits
+  for what stands beside it. Ask to change and Open keep their places after it from the Draft to the merge.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.

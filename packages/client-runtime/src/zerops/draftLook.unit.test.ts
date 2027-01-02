@@ -294,7 +294,10 @@ it("ZV238: HQ's missing-change answer clears the previously shown change; breaks
     ],
   });
   const read = () => hqChangeMetadata.derive(readsOfState(store.state()), context);
-  expect(read()).toMatchObject({ kind: "read", detail: { change: { may: ["accept", "drop"] } } });
+  expect(read()).toMatchObject({
+    kind: "read",
+    detail: { change: { may: ["accept", "send-back", "drop"] } },
+  });
   store.dispatch({
     kind: "stream",
     key: scope,

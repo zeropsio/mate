@@ -4,7 +4,6 @@ import { handOffers } from "@t3tools/shared/__fixtures__/changeOffers";
 import { expect, it } from "vite-plus/test";
 
 import {
-  holdsCardPresses,
   processSteps,
   type CrewSetupProcess,
   type ProcessMate,
@@ -309,7 +308,7 @@ it("WSA-MERGEASK: The Merge somebody else makes holds the card's presses in its 
   });
   const sheet = (work: WorkProcess) => {
     const merge = processSteps(work, reader(dana), { sheet: true }).steps.at(-1)!;
-    return [holdsCardPresses(merge), sheetSendsBack(work, reader(dana))];
+    return [merge.kind === "step" && merge.asks === true, sheetSendsBack(work, reader(dana))];
   };
   const says = (work: WorkProcess) => {
     const merge = processSteps(work, reader(dana), { sheet: true }).steps.at(-1)!;
@@ -320,7 +319,7 @@ it("WSA-MERGEASK: The Merge somebody else makes holds the card's presses in its 
   expect(sheet(checked(one, { choices: [choice], asked: [] }))).toEqual([true, false]);
   expect(sheet(checked(role, { choices: [choice], asked: [] }))).toEqual([true, false]);
   expect(sheet(checked(one, { choices: [], asked: [jana], mine: true }))).toEqual([true, false]);
-  expect(sheet(checked(one))).toEqual([false, true]);
+  expect(sheet(checked(one))).toEqual([false, false]);
   expect(says(checked(one, { choices: [choice], asked: [] }))).toBeUndefined();
   expect(says(checked(one, { choices: [], asked: [jana], mine: true }))).toBe("asked by you");
   expect(says(checked(role, { choices: [], asked: [jana, rhea] }))).toBe(

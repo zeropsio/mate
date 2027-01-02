@@ -2,7 +2,6 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
-import { holdsCardPresses } from "../../zerops/work/processSteps.ts";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { readsOfState } from "../store.ts";
@@ -108,7 +107,7 @@ it("PJ-SHEETASK: A change's sheet offers whom HQ lets the reader ask for its mer
     return {
       choices: ask?.choices.map(({ id }) => id),
       asked: ask?.asked.map(({ id }) => id),
-      holds: steps.filter(holdsCardPresses).length,
+      holds: steps.filter((item) => item.kind === "step" && item.asks === true).length,
     };
   };
   expect(asks("B-mergeable-other")).toEqual({ choices: ["u-ada", "u-sam"], asked: [], holds: 1 });

@@ -17,7 +17,15 @@ import { seatLeaves, seatSaysWork } from "~/components/zerops/process/ChangeSeat
 import { WorkSheetDockProvider } from "~/components/zerops/review/workSheetDock";
 import appBarFlow from "~/design/app-bar.flow";
 import changeCardFlow from "~/design/change-card.flow";
+import changeWayFlow from "~/design/change-way.flow";
+import changeWayStates from "~/design/change-way.states";
 import { stateElement } from "~/design/mount";
+import reviewFlow from "~/design/review.flow";
+
+// Nothing turns: happy-dom rejects a cancelled animation's `finished`, which nobody here awaits.
+const { device } = (
+  window as unknown as { happyDOM: { settings: { device: { prefersReducedMotion: string } } } }
+).happyDOM.settings;
 
 const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 beforeAll(() => {
@@ -156,10 +164,6 @@ it("MN-WRONGONCE: A card whose check failed for a reason longer than a line says
 
 // witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} /> → null
 it("MN-ROWSAID: A row of the tasks list whose held press is pressed says why on a line of the row, and a row nobody pressed says nothing; breaks: a finger's press on a held Merge does nothing it can see, its reason only in a tooltip", async () => {
-  // Nothing turns: happy-dom rejects a cancelled animation's `finished`, which nobody here awaits.
-  const { device } = (
-    window as unknown as { happyDOM: { settings: { device: { prefersReducedMotion: string } } } }
-  ).happyDOM.settings;
   device.prefersReducedMotion = "reduce";
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -245,7 +249,7 @@ it("MN-SETUPASK: The open sheet of a setup change whose reader may not merge it 
             reader: { person: ada, now: 0, clock: () => "15:19" },
             number: 2,
             onPress: () => undefined,
-            steps: () => null,
+            steps: null,
           }),
         ),
       ),
@@ -319,4 +323,88 @@ it("MN-SAIDONCE: No card says beside its seat or its cross what the seat or the 
     return label !== undefined && left.startsWith(label.toLowerCase()) ? [[label, left]] : [];
   });
   expect(twice).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx | const dock = foot ?? row; → const dock = foot;
+it("MN-ONEWAY: At every step of a change's way its card, its sheet and its own page lead with the same words in the same seat, Ask to change and Open after it, and its row presses the same; breaks: a failed check leads with Ask Lark to fix it on the card and Check again in the sheet, or a press leaves its place and the next one slides into it", async () => {
+  device.prefersReducedMotion = "reduce";
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const presses = (surface: Element) =>
+    [...surface.querySelectorAll("button")]
+      .filter((press) => press.closest("[inert]") === null)
+      .map((press) => press.getAttribute("aria-label") ?? press.textContent.trim());
+  const way: Record<string, ReadonlyArray<string>> = {};
+  try {
+    for (const { id } of changeWayStates.states) {
+      // Each step drawn anew: a press that turns into the next one is the seat's own case.
+      await act(() =>
+        root.render(createElement("div", { key: id }, stateElement(changeWayFlow, id))),
+      );
+      const at = (name: string) => container.querySelector(`[data-way="${name}"]`);
+      const seat = (name: string) =>
+        [...(at(name)?.querySelectorAll("[data-change-seat]") ?? [])].map((one) =>
+          presses(one).filter(
+            (press) => press !== "Places it runs" && !press.startsWith("How far"),
+          ),
+        );
+      const [card = []] = seat("card");
+      way[id] = card;
+      // Merged, nothing is left to press but where it runs: a sheet opens that under its path.
+      if (id === "merged") continue;
+      expect.soft(seat("sheet"), id).toEqual([card]);
+      if (at("page") !== null) expect.soft(seat("page"), id).toEqual(seat("sheet"));
+      const row = at("row");
+      const pressed = row === null ? [] : presses(row);
+      if (
+        /^(?:Accept|Merge|Ask .*)$/u.test(card[0] ?? "") &&
+        id !== "waits-base" &&
+        id !== "asked-merger"
+      )
+        expect.soft(pressed, id).toContain(card[0]);
+    }
+  } finally {
+    device.prefersReducedMotion = "no-preference";
+    await act(() => root.unmount());
+    container.remove();
+  }
+  const ask = ["Ask Lark to change it", "Every app and address"];
+  const mend = ["Ask Lark to fix it", "Ask Lark to fix it options", ...ask];
+  expect(way).toEqual({
+    making: ["Lark is making it", "Ask Lark to change it"],
+    checking: ["Checking", ...ask],
+    failed: mend,
+    fixing: ["Lark is fixing it", ...ask],
+    "checking-again": ["Checking", ...ask],
+    ready: ["Accept", ...ask],
+    "ready-again": ["Accept", ...ask],
+    clash: mend,
+    "clash-fixing": ["Lark is fixing a clash", ...ask],
+    "waits-base": ["Merge", ...ask],
+    "waits-merger": ["Ask for a merge…", ...ask],
+    "asked-merger": ["Merge", ...ask],
+    mergeable: ["Merge", ...ask],
+    merging: ["Merging…", ...ask],
+    merged: ["Every app and address"],
+  });
+});
+
+it("MN-MERGETELLS: A page's Merge tells what it does in HQ's words, Stage's build with them", async () => {
+  device.prefersReducedMotion = "reduce";
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(stateElement(reviewFlow, "B-mergeable")));
+    const press = [...document.querySelectorAll("button")].find(
+      ({ textContent }) => textContent.trim() === "Merge",
+    );
+    const told = document.getElementById(press?.getAttribute("aria-describedby") ?? "");
+    expect(told?.textContent).toBe(
+      "Adds this change to the merged code; Stage then builds it by itself.",
+    );
+  } finally {
+    device.prefersReducedMotion = "no-preference";
+    await act(() => root.unmount());
+    container.remove();
+  }
 });

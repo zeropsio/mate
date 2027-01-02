@@ -75,9 +75,7 @@ export function DraftlessWorkSheet({
             onPress={NO_PRESS}
             process={process}
             reader={reader}
-            steps={(run, yours) => (
-              <ProcessLine process={process} reader={reader} run={run} yours={yours} />
-            )}
+            steps={<ProcessLine process={process} reader={reader} />}
           />
         )
       }

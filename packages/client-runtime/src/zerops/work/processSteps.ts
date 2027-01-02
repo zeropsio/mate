@@ -921,10 +921,6 @@ export const whoIsReader = (who: ProcessWho, reader: ProcessReader): boolean =>
 const place = (name: string): ProcessActor => ({ kind: "place", name });
 const GITHUB: ProcessActor = { kind: "github", name: PROCESS_STEP.github };
 
-/** The step a sheet stands the card's presses at: the reader's own, or the merge they may ask for. */
-export const holdsCardPresses = (item: ProcessStepView): boolean =>
-  item.kind === "person" || (item.kind === "step" && item.asks === true);
-
 type StepOf<Kind extends ProcessStepView["kind"]> = Extract<ProcessStepView, { kind: Kind }>;
 
 function step(

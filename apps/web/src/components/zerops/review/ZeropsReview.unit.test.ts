@@ -745,12 +745,6 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
   const sentence = "Adds this change to the merged code; Stage then builds it by itself.";
   expect(merge([{ id: "stage" }])).toBe(sentence);
   expect(merge([])).toBe("Adds this change to the merged code.");
-  const markup = renderChangeState("B-mergeable");
-  const descriptionId = markup.match(
-    /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Merge<\/button>/u,
-  )?.[1];
-  expect(descriptionId).toBeDefined();
-  expect(markup).toContain(`<span hidden="" id="${descriptionId}">${sentence}</span>`);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | active && order.includes("stop") → false

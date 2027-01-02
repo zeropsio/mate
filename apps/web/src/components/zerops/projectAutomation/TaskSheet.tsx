@@ -378,15 +378,7 @@ export function TaskSheet({
         onPress={work.onPress ?? NO_PRESS}
         process={process}
         reader={work.reader}
-        steps={(run, yours) => (
-          <ProcessLine
-            onPress={work.onPress}
-            process={process}
-            reader={work.reader}
-            run={run}
-            yours={yours}
-          />
-        )}
+        steps={<ProcessLine onPress={work.onPress} process={process} reader={work.reader} />}
       />
     ) : (
       // No steps known: the card's path, lit once a Mate has it, then what waits and its presses.

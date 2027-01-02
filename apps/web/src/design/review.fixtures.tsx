@@ -28,7 +28,7 @@ const noop = () => {};
 const NO_DIFF: ReviewDiffState = { kind: "read", file: undefined, cut: false };
 
 export type KitChangeSheetProps = ChangeSheetKit &
-  Pick<ChangeReviewViewProps, "builtMs" | "queue"> & {
+  Pick<ChangeReviewViewProps, "builtMs" | "frame" | "queue"> & {
     /** Each file's diff as unfolding it reads it, where the sheet draws its own work. */
     readonly diffs?: ReadonlyMap<string, ReviewDiffState> | undefined;
     /** The Close of what holds it; none, no Close. */
@@ -51,6 +51,7 @@ export function KitChangeSheet({
   diffs,
   onClose,
   builtMs,
+  frame,
   queue,
 }: KitChangeSheetProps) {
   return (
@@ -60,8 +61,10 @@ export function KitChangeSheet({
       commits={{ kind: "read", value: commits }}
       confirmsDrop={confirmsDrop}
       detail={detail}
+      frame={frame}
       diffs={diffs === undefined ? undefined : { diffOf: (path) => diffs.get(path) ?? NO_DIFF }}
       now={NOW}
+      onAskChange={watching ? undefined : noop}
       onAskMate={asksMate ? () => undefined : undefined}
       onClose={onClose}
       onPress={noop}

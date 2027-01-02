@@ -4,19 +4,13 @@
  * stop on, the nearest leads and ▾ lists every destination.
  */
 import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  CHANGE_CARD_WORDS,
-  type CardPress,
-  type PathStop,
-} from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { CardPress, PathStop } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessAct } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { ChevronDownIcon, CircleDashedIcon } from "lucide-react";
+import { CircleDashedIcon } from "lucide-react";
 import { Fragment, useId, useRef, type PointerEvent, type ReactElement } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
-import { Group } from "~/components/ui/group";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { MenuItem, MenuPopup } from "~/components/ui/menu";
 import { StopGlyph, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -125,43 +119,6 @@ export function usePathPress(
   };
 }
 
-/** A press's own look on its button; its ▾ wears the same. */
-const lookVariant = ({ look }: DrawnPress) => (look === "quiet" ? "outline" : look);
-
-/** A press that draws, hovered or focused, where it takes the card; what it does is its tooltip. */
-function PathPress({
-  press,
-  disabled,
-  standsHeld,
-  onHover,
-  onPress,
-}: {
-  readonly press: DrawnPress;
-  readonly disabled: boolean;
-  /** Drawn held: it cannot be sent, and its press says why. */
-  readonly standsHeld: boolean;
-  readonly onHover: (press: CardPress | undefined) => void;
-  readonly onPress: (press: CardPress) => void;
-}) {
-  const pointer = usePathPress(press, onHover, onPress);
-  return (
-    <PressTip does={press.does}>
-      <Button
-        aria-disabled={standsHeld || undefined}
-        // On a narrow card the stop's press fills the row its quiet ask shares; an ask that wraps
-        // under a wide press stands centred under it. One with no press before it starts the row.
-        className={press.look === "quiet" ? "@max-md:not-first:mx-auto" : "@max-md:flex-1"}
-        disabled={disabled}
-        {...pointer}
-        size="md"
-        variant={lookVariant(press)}
-      >
-        {press.label}
-      </Button>
-    </PressTip>
-  );
-}
-
 /** A destination's own small path: the stops it moves through lit, those behind a dot. */
 function MiniPath({ at, toward }: { readonly at: PathStop; readonly toward: PathStop }) {
   return (
@@ -232,96 +189,6 @@ export function Destinations({
         </MenuItem>
       ))}
     </MenuPopup>
-  );
-}
-
-/**
- * A card's presses in one row. Where it can go more than one stop on, the nearest leads and ▾
- * lists every destination, each with its own small path and what it does; the rest follow.
- */
-export function CardPresses({
-  presses,
-  at,
-  number,
-  disabled,
-  standingOf,
-  onHover,
-  onPress,
-}: {
-  readonly presses: ReadonlyArray<DrawnPress>;
-  readonly at: PathStop;
-  readonly number: number | undefined;
-  readonly disabled: boolean;
-  readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
-  readonly onHover: (press: CardPress | undefined) => void;
-  readonly onPress: (press: CardPress) => void;
-}) {
-  // Waiting on another press, it stands disabled; held, it is drawn held and takes the press, its
-  // why beside the presses with its mark turning.
-  const waitsPress = (press: CardPress) => disabled || standingOf?.(press.act) === "waits";
-  const heldPress = (press: CardPress) => typeof standingOf?.(press.act) === "object";
-  const why = heldWhy(presses, standingOf);
-  const note = why === undefined ? null : <HeldNote why={why} />;
-  const destinations = presses.filter((press) => press.toward !== undefined);
-  const [lead] = destinations;
-  const pathPress = (press: DrawnPress) => (
-    <PathPress
-      disabled={waitsPress(press)}
-      key={press.act}
-      standsHeld={heldPress(press)}
-      onHover={onHover}
-      onPress={onPress}
-      press={press}
-    />
-  );
-  if (lead === undefined || destinations.length < 2 || number === undefined)
-    return (
-      <>
-        {presses.map(pathPress)}
-        {note}
-      </>
-    );
-  const howFar = CHANGE_CARD_WORDS.howFar(lead.label);
-  // What the reader is asked to press first stands first.
-  const rest = presses.filter((press) => press.toward === undefined);
-  const asksFirst = (press: DrawnPress) => press.look === "primary" && lead.look !== "primary";
-  return (
-    <>
-      {rest.filter(asksFirst).map(pathPress)}
-      <Group className="@max-md:flex-1">
-        {pathPress(lead)}
-        <Menu
-          modal={false}
-          onOpenChange={(open) => {
-            if (!open) onHover(undefined);
-          }}
-        >
-          <MenuTrigger
-            render={
-              <Button
-                aria-disabled={heldPress(lead) || undefined}
-                aria-label={howFar}
-                disabled={destinations.every(waitsPress)}
-                size="icon-md"
-                variant={lookVariant(lead)}
-              />
-            }
-          >
-            <ChevronDownIcon />
-          </MenuTrigger>
-          <Destinations
-            at={at}
-            heldPress={heldPress}
-            onHover={onHover}
-            onPress={onPress}
-            presses={destinations}
-            waitsPress={waitsPress}
-          />
-        </Menu>
-      </Group>
-      {rest.filter((press) => !asksFirst(press)).map(pathPress)}
-      {note}
-    </>
   );
 }
 

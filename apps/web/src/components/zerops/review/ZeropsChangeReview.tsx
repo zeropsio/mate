@@ -695,8 +695,12 @@ export function ChangeReviewView({
               worker={undefined}
               waits={false}
             />
-            {/* At its foot it has the presses' own room (`ReadingSteps`). */}
-            {props.known.shape?.opens === true && (frame === "page" || !props.known.shape.foot) ? (
+            {/* Its presses stand here on its own page, else at the sheet's foot (`ReadingSteps`). */}
+            {props.known.shape?.foot === true ? (
+              frame === "page" ? (
+                <Skeleton className="h-8 w-52 pointer-coarse:h-11" surface="card" />
+              ) : null
+            ) : props.known.shape?.opens === true ? (
               <div className="h-8 pointer-coarse:h-11" />
             ) : null}
             <WorkSheetNow>
@@ -815,7 +819,6 @@ export function ChangeReviewView({
     canViewBase: props.onViewBase !== undefined,
     moved: props.operation?.moved === true,
     merging: props.operation?.pressing === "merge",
-    footed: frame !== "page",
     builtMs: props.builtMs,
   });
   const { look, words: copy, githubCheck, githubRecovery, mateName, nameOf, hold } = verdict;
@@ -1415,18 +1418,16 @@ export function ChangeReviewView({
         standingOf={standingOf}
         process={process}
         reader={reader}
-        steps={(run, yours) => (
+        steps={
           <ProcessLine
             onPress={onProcessPress}
             process={process}
             reader={reader}
-            run={run}
             under={crewBuilt}
             writing={writeDisabled}
             held={writeHeld}
-            yours={yours}
           />
-        )}
+        }
       />
     );
   return (
@@ -1485,19 +1486,11 @@ function ReadingSteps({
       <div className="grid">
         {rows.map((row, index) => (
           <div
-            className={cn(
-              "flex items-center gap-3",
-              row === "press" && dock === null && "h-8",
-              index < rows.length - 1 && "pb-4",
-            )}
+            className={cn("flex items-center gap-3", index < rows.length - 1 && "pb-4")}
             key={index}
           >
             <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
-            {row === "press" && dock === null ? (
-              <Skeleton className="h-8 w-22" surface="card" />
-            ) : (
-              <Skeleton className="h-3 w-36" shape="pill" surface="card" />
-            )}
+            <Skeleton className="h-3 w-36" shape="pill" surface="card" />
           </div>
         ))}
       </div>

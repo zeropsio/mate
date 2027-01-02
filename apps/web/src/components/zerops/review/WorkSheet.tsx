@@ -375,8 +375,8 @@ const SHEET_FOLDS = `${SHEET_CARD} *:px-4 *:not-first:border-t *:border-rule emp
  * cards — where the work stands, its line grown into this version's steps with what a press was
  * answered; then the folds, one card's rows. The whole sheet scrolls as one, so what changed and the
  * brief are never squeezed out by its steps; the reader's presses stand under it, in the dock at the
- * sheet's foot (`WorkSheetDock`), in sight however far it is scrolled. On its own page they stand on
- * their step, and the cards on the page's ground.
+ * sheet's foot (`WorkSheetDock`), in sight however far it is scrolled. On its own page they stand
+ * under its path, and the cards on the page's ground.
  */
 export function WorkCardSheet({
   frame = "sheet",
