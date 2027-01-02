@@ -327,8 +327,9 @@ function TakesHanded(props: {
 }
 
 /**
- * The list of designs takes a design's file (ours, Figma's, pen.dev's) dropped on it as a press of From a file: while
- * one is carried over it, it says it will take it.
+ * The list of designs, and the start page where there is none, take a design's file (ours, Figma's,
+ * pen.dev's) dropped on them as a press of From a file: while one is carried over, it says it will
+ * take it.
  */
 function FileDrop(props: {
   readonly disabled: boolean;
@@ -450,9 +451,11 @@ function WayIn(
     !starts || props.handed === undefined ? null : (
       <TakesHanded onFile={fromFile} take={props.handed} />
     );
+  const takesFiles = starts && !(props.listSaved === "read" && away !== null);
+  const chooseFile = () => void chooseDesignFile(true).then(fromFile);
   if (page === "start") {
     return (
-      <>
+      <FileDrop disabled={!takesFiles || starting} onFile={fromFile}>
         {handed}
         <StartDesign
           back={back}
@@ -478,13 +481,13 @@ function WayIn(
           systemStands={typeof props.systemAt === "string"}
           onSystem={props.onSystem}
           onStart={start}
+          onFile={chooseFile}
           said={said}
           starting={starting}
         />
-      </>
+      </FileDrop>
     );
   }
-  const takesFiles = starts && !(props.listSaved === "read" && away !== null);
   return (
     <FileDrop disabled={!takesFiles || starting} onFile={fromFile}>
       {handed}
@@ -519,7 +522,7 @@ function WayIn(
                 <ChevronDownIcon aria-hidden="true" />
               </MenuTrigger>
               <MenuPopup align="end" side="bottom">
-                <MenuItem onClick={() => void chooseDesignFile(true).then(fromFile)}>
+                <MenuItem onClick={chooseFile}>
                   <FileUpIcon aria-hidden="true" />
                   From a file…
                 </MenuItem>
@@ -581,8 +584,9 @@ function WayIn(
 }
 
 /**
- * A new design, one page: its name, then the wall it starts from. From words and Empty are the
- * wall's first two cards, the styles follow; the feels narrow the styles.
+ * A new design, one page: its name, then the wall it starts from. The app's system and the ways
+ * that are no style (from the app, from words, empty, from a file) lead the wall, the styles
+ * follow; the feels narrow the styles.
  */
 function StartDesign(props: {
   readonly mate: string;
@@ -593,6 +597,8 @@ function StartDesign(props: {
   /** The Mate's server keeps designs in the project; an older one has nowhere for a new one. */
   readonly kept: boolean;
   readonly onStart: (begin: { readonly kind: "words" | "empty" | "app" }) => void;
+  /** From a file: the browser's chooser, as the list's New design ▾ offers it. */
+  readonly onFile: () => void;
   /** The conversation's code is known: "From your app" can start from it. */
   readonly fromApp: boolean;
   readonly system: AppSystemOffer;
@@ -628,7 +634,7 @@ function StartDesign(props: {
           />
           {/* One place of the wall for the ways that are no style, so its first row shows styles.
               Its one column shrinks with the wall's: a long line never runs its cards out of it. */}
-          <div className="grid grid-cols-1 grid-rows-3 gap-4">
+          <div className="grid grid-cols-1 grid-rows-4 gap-4">
             <StartCard
               disabled={blocked || !props.fromApp}
               icon={<AppWindowIcon />}
@@ -649,6 +655,13 @@ function StartDesign(props: {
               line="One blank page"
               onClick={() => props.onStart({ kind: "empty" })}
               title="Empty"
+            />
+            <StartCard
+              disabled={blocked}
+              icon={<FileUpIcon />}
+              line="Mate, Figma or pen.dev"
+              onClick={props.onFile}
+              title="From a file…"
             />
           </div>
         </>
