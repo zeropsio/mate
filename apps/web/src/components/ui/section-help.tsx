@@ -40,9 +40,7 @@ export function SectionHelp({ about, words, more }: SectionHelpProps) {
     <Popover>
       <PopoverTrigger
         render={<Button aria-label={label} className={MARK} size="icon-xs" variant="ghost-muted" />}
-      >
-        ?
-      </PopoverTrigger>
+      />
       <PopoverPopup align="start" aria-label={label} side="bottom" width="md">
         <div className="grid gap-4">
           <ul className="m-0 grid list-none gap-3.5 p-0">
@@ -71,8 +69,9 @@ export function SectionHelp({ about, words, more }: SectionHelpProps) {
 }
 
 /**
- * One element a mark, its ring drawn by the button itself: what a page draws as it opens is counted
+ * One element a mark, its glyph painted by the button itself (`--help-glyph`), never typed: a letter
+ * sits where its font puts it. What a page draws as it opens is counted
  * (`scripts/openings-ledger.json`), and a mark nobody has asked for yet should weigh next to nothing.
  */
 const MARK =
-  "-ms-0.5 ps-px pt-px text-3xs font-medium opacity-0 transition-[opacity,background-color,color] duration-150 ease-out-strong before:absolute before:inset-0 before:m-auto before:size-3.25 before:rounded-full before:border before:border-current group-hover/section:opacity-100 in-data-[slot=page-header]:group-hover/page:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:text-2xs pointer-coarse:opacity-100 pointer-coarse:before:size-3.75 motion-reduce:transition-none";
+  "-ms-0.5 opacity-0 transition-[opacity,background-color,color] duration-150 ease-out-strong before:size-3.5 before:bg-current before:mask-(--help-glyph) before:mask-contain before:mask-center before:mask-no-repeat group-hover/section:opacity-100 in-data-[slot=page-header]:group-hover/page:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:size-4 motion-reduce:transition-none";
