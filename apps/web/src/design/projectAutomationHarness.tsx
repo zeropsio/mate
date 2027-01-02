@@ -29,8 +29,9 @@ import {
   PoolLine,
   PoolLineHeld,
   ProjectAutomationView,
-  type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
+import type { PoolMate } from "~/components/zerops/automation/useProjectAutomation";
+import type { SourceKind } from "~/components/zerops/automation/sourceKinds";
 import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import type { SourceControls } from "~/components/zerops/projectAutomation/boardView";
 import { Button } from "~/components/ui/button";
@@ -80,7 +81,6 @@ import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import {
   connectionMissing,
   sourceRows,
-  type SourceKind,
 } from "~/components/zerops/projectAutomation/projectAutomation.logic";
 import {
   AppChannelView,

@@ -1,4 +1,4 @@
-import { SOURCE_KINDS, type SourceKind } from "./projectAutomation.logic";
+import { SOURCE_KINDS, type SourceKind } from "../automation/sourceKinds";
 
 /**
  * The Board's address: `?work=<Work key>`, the work whose sheet stands open (HQ's key: `t:<task>`

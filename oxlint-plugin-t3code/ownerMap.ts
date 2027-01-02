@@ -119,6 +119,23 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // Who works a project's tasks by themselves, what feeds them, the month they spend, and the one
+    // thing that stops them: the menu, the overview, the Board and the project's pages say one answer.
+    concept: "a project's Automation",
+    owner: [
+      `${WEB}/components/zerops/automation/useProjectAutomation.ts`,
+      `${WEB}/components/zerops/automation/automationStanding.ts`,
+    ],
+    answer: [
+      "useProjectAutomation",
+      "useProjectSources",
+      "usePool",
+      "PoolMate",
+      "automationStanding",
+    ],
+    derive: [],
+  },
+  {
     // HQ sends a Production's newest ten releases; the older ones are read a page at a press, and a
     // page that failed is read again from the same answer.
     concept: "a Production's releases past its newest ten",

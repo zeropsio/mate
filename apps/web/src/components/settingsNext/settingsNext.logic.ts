@@ -1,9 +1,11 @@
+import { SOURCE_KINDS, type SourceKind } from "~/components/zerops/automation/sourceKinds";
 import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
 const settingsTabs = [
   "overview",
   "places",
   "mates",
+  "automation",
   "access",
   "code",
   "links",
@@ -27,6 +29,8 @@ export interface SettingsSearch extends RepositoryQuery {
   readonly place?: string;
   readonly mate?: string;
   readonly sub?: MateSubPage | PlaceSubPageId;
+  /** On the Automation page: the kind of source whose form stands in the list's place. */
+  readonly source?: SourceKind;
   /** On an Addresses page: the domain whose details it opens on. */
   readonly domain?: string | undefined;
   /** On an Addresses page: it opens in the field that adds a domain. */
@@ -79,6 +83,10 @@ function settingsTabSearch(raw: Record<string, unknown>): SettingsSearch {
     if (sub === undefined) return { tab, place: raw.place };
     return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) };
   }
+  if (tab === "automation") {
+    const source = SOURCE_KINDS.find(({ kind }) => kind === raw.source)?.kind;
+    return source === undefined ? { tab } : { tab, source };
+  }
   if (tab === "code") {
     if (!filled(raw.repo)) return {};
     // `tab` names a settings tab here, not the Git page's tab.
@@ -112,6 +120,15 @@ export function placePageLocation(groupId: string, place: string) {
     to: "/group/$groupId/settings",
     params: { groupId },
     search: { tab: "places", place },
+  } as const;
+}
+
+/** The project's Automation page, on one kind of source's form where one is asked for. */
+export function automationLocation(groupId: string, source?: SourceKind) {
+  return {
+    to: "/group/$groupId/settings",
+    params: { groupId },
+    search: { tab: "automation", ...(source === undefined ? {} : { source }) },
   } as const;
 }
 

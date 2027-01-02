@@ -10,18 +10,16 @@
  * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
-import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { appName } from "@t3tools/shared/hqGithub";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { monthSpend, shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useContext, useMemo, useState, type ReactNode } from "react";
 
 import { openCodeChanges } from "~/components/chat/draftlessPanel";
 
-import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
+import { usePool, type PoolMate } from "../automation/useProjectAutomation";
+import { useAppIntake } from "~/zerops/useAutomationSettings";
 import {
   useAppTaskSource,
   useAppTaskStops,
@@ -42,16 +40,13 @@ import { useAppNeedsYou, type AppNeedsYou } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrewOnTask } from "~/zerops/crew/useBoardCrewGive";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePutBackInLine } from "~/zerops/useComposerTask";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useAccountOrgId } from "~/zerops/accountData";
 import { useOrgRight } from "~/zerops/useHqOffers";
-import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { slackRefusal } from "../../settings/taskSourcesSettings.logic";
-import { Atom } from "effect/reactivity";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 
 import { appLazy } from "../../../lib/appChunks";
@@ -60,7 +55,6 @@ import { Loading } from "../../ui/loading";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/ChangeRow.logic";
-import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes, type BoardWayFacts } from "./BoardList";
 import type { NewTaskAt } from "./NewBoardTask";
 import { TaskSourcesView } from "./TaskSourcesPage";
@@ -71,8 +65,8 @@ import {
   poolMateMark,
   sourceRows,
   webhookDisplay,
-  type SourceKind,
 } from "./projectAutomation.logic";
+import type { SourceKind } from "../automation/sourceKinds";
 import { SpendMeterLine } from "./SpendMeterLine";
 import { useTaskFacts } from "./useTaskFacts";
 import { useTaskTake } from "./useTaskTake";
@@ -96,16 +90,6 @@ const AppSchedulesView = appLazy(() =>
 
 /** Where the organization's connections are set: Settings › Automation. */
 const AUTOMATION_SETTINGS = "/settings/automation" as const;
-
-/** One automated Mate of the pool, as its row draws it. */
-export interface PoolMate {
-  readonly projectId: string;
-  readonly name: string;
-  readonly tint: MateTintId;
-  readonly shape: MateShapeId | undefined;
-  /** What it is on, as HQ says it (`mateAutomation`): its row's line and face read it. */
-  readonly automation: MateAutomationLine;
-}
 
 /**
  * An application's Board and its pool, as both its pages read them: HQ's tasks of it, the pool of
@@ -266,60 +250,6 @@ function useAutomatedMatePool(groupId: string) {
 }
 
 const WITHHELD = { state: "withheld" } as const;
-
-const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
-
-/**
- * The pool: the project's automated Mates, as HQ places them, each with what it is on, and
- * whether the listing is read whole, so a pool of none is known to be none.
- */
-function usePool(groupId: string): {
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly complete: boolean;
-} {
-  const { listing } = useZeropsCandidates();
-  const key = useAutomatedKey();
-  const held = useMemo(() => heldCandidates(listing), [listing]);
-  const candidates = held.rows;
-  // The application's automated Mates are HQ's list (`projectMates`), each drawn from its row.
-  const orgId = useAccountOrgId();
-  const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
-  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
-  const automatedIds = useMemo(
-    () =>
-      new Set(
-        (members ?? []).flatMap((member) =>
-          member.automated && member.projectId !== null ? [member.projectId] : [],
-        ),
-      ),
-    [members],
-  );
-  const automated = useMemo(
-    () =>
-      candidates
-        .filter((candidate) => automatedIds.has(candidate.project.id))
-        .sort((a, b) =>
-          rowName(mateRows, a.project.id).localeCompare(rowName(mateRows, b.project.id)),
-        ),
-    [candidates, automatedIds, mateRows],
-  );
-  const pool = automated.map((candidate) => {
-    const { tint, shape } = rowFace(mateRows, candidate.project.id);
-    return {
-      projectId: candidate.project.id,
-      name: rowName(mateRows, candidate.project.id),
-      tint,
-      shape,
-      automation: mateAutomation(candidate.project.hq?.mate, key) ?? { task: null },
-    };
-  });
-  // The pool is HQ's automated Mates: where HQ names none, it is none, whatever the listing
-  // still reads; where it names some, it is whole once the listing is.
-  return {
-    pool,
-    complete: members !== undefined && (automatedIds.size === 0 || held.complete),
-  };
-}
 
 /**
  * The application's Board: HQ's tasks of it, read while the section is drawn (and again by the

@@ -18,6 +18,7 @@ import {
   slackChannelChoices,
   type slackRefusal,
 } from "../../settings/taskSourcesSettings.logic";
+import type { SourceKind } from "../automation/sourceKinds";
 import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.logic";
 
 /**
@@ -41,18 +42,6 @@ export function poolMateMark(input: {
 export function poolMateLine(automation: MateAutomationLine, working: boolean): string {
   return mateAutomatedLine(automation, working ? "working" : "idle").text;
 }
-
-/** A kind of source a project takes tasks from. */
-export type SourceKind = "github" | "slack" | "discord" | "webhook" | "schedule";
-
-/** The source kinds a project can take tasks from, in the words *Add* offers them in. */
-export const SOURCE_KINDS: ReadonlyArray<{ readonly kind: SourceKind; readonly label: string }> = [
-  { kind: "github", label: "GitHub issues" },
-  { kind: "slack", label: "Slack channel" },
-  { kind: "discord", label: "Discord channel" },
-  { kind: "webhook", label: "Webhook" },
-  { kind: "schedule", label: "Schedule" },
-];
 
 /** The sources' group on the Board's page: its name, and what it says while it holds none. */
 export const SOURCES_WORDS = {

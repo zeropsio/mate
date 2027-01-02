@@ -7,6 +7,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { LogoTile } from "~/components/ui/logo-tile";
+import { AutomationPage } from "~/components/zerops/automation/AutomationPage";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectPageContent } from "~/components/zerops/ProjectPage";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
@@ -117,6 +118,7 @@ function ProjectSettings({
           sub={search.sub}
         />
       ) : null}
+      {tab === "automation" ? <AutomationPage groupId={groupId} source={search.source} /> : null}
       {tab === "access" ? (
         <AccessSection accessChanges={accessChanges} groupId={groupId} requests={requests} />
       ) : null}
@@ -174,6 +176,7 @@ function repositoryQuery(search: SettingsSearch): RepositoryQuery {
     place: _place,
     mate: _mate,
     sub: _sub,
+    source: _source,
     domain: _domain,
     intent: _intent,
     mirror: _mirror,

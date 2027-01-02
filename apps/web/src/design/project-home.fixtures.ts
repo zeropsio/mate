@@ -1792,6 +1792,7 @@ export const projectHomeFixtures = {
   "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
   "place-kettle": kettle({ tab: "places", place: production }),
   "place-kettle-settings": kettle({ tab: "places", place: production, sub: "settings" }),
+  "automation-kettle": kettle({ tab: "automation" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code", repo: "weather" }),
   "setup-kettle": kettle({ tab: "code", repo: "group" }),

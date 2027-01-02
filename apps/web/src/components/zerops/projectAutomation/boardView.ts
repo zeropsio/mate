@@ -11,7 +11,8 @@ import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 
-import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
+import type { SourceKind } from "../automation/sourceKinds";
+import type { RowPress, SourceRow } from "./projectAutomation.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { TakeMenu } from "./takeMenu.logic";
 import type { Board, BoardRow, BoardStages, WordsPress } from "./taskBoard.logic";

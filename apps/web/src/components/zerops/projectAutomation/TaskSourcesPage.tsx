@@ -30,12 +30,8 @@ import { Row } from "../../ui/row";
 import { Text } from "../../ui/text";
 import { BOARD_ROW, LaneHeading } from "./BoardList";
 import type { SourceControls } from "./boardView";
-import {
-  SOURCE_KINDS,
-  SOURCES_WORDS,
-  type SourceKind,
-  type SourceRow,
-} from "./projectAutomation.logic";
+import { SOURCES_WORDS, type SourceRow } from "./projectAutomation.logic";
+import { SOURCE_KINDS, type SourceKind } from "../automation/sourceKinds";
 
 /** A source's mark: GitHub's, a channel's, a webhook, a schedule, as a task's card has them. */
 function SourceMark({ kind }: { readonly kind: SourceKind }) {
