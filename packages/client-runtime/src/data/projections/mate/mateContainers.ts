@@ -86,15 +86,6 @@ export function computerRead(read: ProjectionReads, key: MateProjectKey): Detail
   return listed ? null : serviceDemand(mate.serviceId);
 }
 
-/** HQ names a computer of the placed Mate that Zerops' own answer no longer has. */
-export function computerGone(read: ProjectionReads, key: MateProjectKey): boolean {
-  const serviceId = placedMate(read, key)?.serviceId;
-  if (serviceId === undefined || linkStands(read.derived(hqMateLink, key))) return false;
-  if (read.fact("service", serviceId).kind === "deleted") return true;
-  const { services, live } = read.derived(projectServices, key);
-  return live && services !== undefined && !services.some(({ id }) => id === serviceId);
-}
-
 /** `computerRead` where HQ's word does not say that the computer runs. */
 export function ownReadNeeded(read: ProjectionReads, key: MateProjectKey): DetailDemand | null {
   const link = read.derived(hqMateLink, key);

@@ -94,8 +94,6 @@ const AppDetailScope = Schema.Struct({ kind: Schema.Literal("app-detail"), appId
 const AppWorkScope = Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String });
 /** Every application's repositories in brief, for a screen that lists them all: one `repos:<appId>` each. */
 const RepositoriesScope = Schema.Struct({ kind: Schema.Literal("repositories") });
-/** The states of the Mates' computers the reader may see, one `computer:<projectId>` each, read from Zerops as asked. */
-const MateComputersScope = Schema.Struct({ kind: Schema.Literal("mate-computers") });
 /** How much waits for the person in each of their other organizations, one `waits-in:<orgId>` each, read as asked. */
 const OtherWaitsScope = Schema.Struct({ kind: Schema.Literal("other-waits") });
 /** One application's `deploys:<appId>` whole: environments with their jobs, and its rollouts. */
@@ -140,7 +138,6 @@ export const HqScope = Schema.Union([
   AppDeploysScope,
   MateDetailScope,
   RepositoriesScope,
-  MateComputersScope,
   OtherWaitsScope,
   DiscussionScope,
   AttentionScope,
@@ -388,7 +385,6 @@ export const HqScopeChanged = Schema.Struct({
 export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
-export const MATE_COMPUTERS_PROTOCOL = 1;
 export const WAITS_PROTOCOL = 1;
 export const OTHER_WAITS_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
@@ -397,8 +393,6 @@ export const HqCoreProtocol = Schema.Struct({
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
-  /** Serves the `mate-computers` scope. */
-  mateComputers: Schema.optionalKey(Schema.Literal(MATE_COMPUTERS_PROTOCOL)),
   /** Says what waits for the reader ({@link HqWait}). */
   waits: Schema.optionalKey(Schema.Literal(WAITS_PROTOCOL)),
   /** Serves the `other-waits` scope. */
@@ -504,7 +498,6 @@ export const hqScopeKey = (scope: HqScope): string => {
   switch (scope.kind) {
     case "navigation":
     case "repositories":
-    case "mate-computers":
     case "other-waits":
       return scope.kind;
     case "agentUsage":
@@ -1038,22 +1031,6 @@ export const HqAppRepositories = Schema.Struct({
   ),
 });
 export type HqAppRepositories = typeof HqAppRepositories.Type;
-/**
- * One Mate's project and its Mate containers, each status in Zerops' own word. `offers` is what HQ
- * takes of a container as it stands (`restart`, `stop`); absent where HQ takes neither.
- */
-export const HqMateComputer = Schema.Struct({
-  id: Schema.String,
-  project: Schema.String,
-  containers: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      status: Schema.String,
-      offers: Schema.optionalKey(Schema.Array(Schema.String)),
-    }),
-  ),
-});
-export type HqMateComputer = typeof HqMateComputer.Type;
 /**
  * How much waits for the person in one other organization they used Mate in, as its Needs you would
  * count it; without a count HQ has not counted it.

@@ -14,7 +14,6 @@ import {
 } from "./__fixtures__/account.ts";
 import { seedHqNavigation, type SeededHq } from "./__fixtures__/hqNavigation.ts";
 import type { DetailDemand } from "./demand.ts";
-import { mateComputersDemand } from "./families/hqMateComputers.ts";
 import { placementsScope } from "./families/hqNavigation.ts";
 import { runningScope } from "./families/process.ts";
 import {
@@ -276,7 +275,7 @@ it("ST-COMPUTERS-REPLACED: A container Zerops says is gone has its project's who
     scope: serviceScope(ORG, "zcp-m"),
     evidence: "GET answered 404",
   });
-  expect(now()).toEqual([mateComputersDemand(ORG), projectServicesDemand("m")]);
+  expect(now()).toEqual([projectServicesDemand("m")]);
   expect(containers(store).services).toBeUndefined();
   expect(row(store).noContainer).toBe(false);
   listingReads(store, []);
@@ -286,25 +285,6 @@ it("ST-COMPUTERS-REPLACED: A container Zerops says is gone has its project's who
   // HQ knows only the container that was, so it cannot restart this one.
   const restarts = { ...M, serviceId: "zcp-new" };
   expect(mateRestartsAtZerops.derive(readsOfState(store.state()), restarts)).toBe(true);
-  release();
-});
-
-// witness: packages/client-runtime/src/data/mateComputers.ts | lookAtGone(view.mates.some(({ gone }) => gone)); → lookAtGone(false);
-it("ST-COMPUTERS-GONE: A computer HQ still names that Zerops no longer has makes HQ look once itself, until HQ lets its name go; breaks: a question of a Mate whose computer was deleted while stopped stays in Needs you for good", () => {
-  const store = account({ m: "offline" });
-  const { asked, now, release } = held(store);
-  const hqLooks = mateComputersDemand(ORG);
-  expect(now()).not.toContainEqual(hqLooks);
-  listingReads(store, []);
-  expect(now()).toContainEqual(hqLooks);
-  listingReads(store, [zcp("zcp-new", "m", "ACTIVE")]);
-  expect(asked.filter(({ family }) => family === "hqMateComputers")).toHaveLength(1);
-  hqSays(
-    store,
-    { m: "offline" },
-    { served: { origin: ADDRESS, act: "no_computer", link: "down" } },
-  );
-  expect(now()).not.toContainEqual(hqLooks);
   release();
 });
 

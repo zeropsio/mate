@@ -27,7 +27,6 @@
  */
 import {
   APP_WORK_PROTOCOL,
-  MATE_COMPUTERS_PROTOCOL,
   OTHER_WAITS_PROTOCOL,
   HQ_STREAM_FRAME_SCOPES,
   HQ_SCOPE_POSITION_NONE,
@@ -612,9 +611,7 @@ export function hqNavigationLink(options: {
   let open: HqSegment | null = null;
   /** Opens timed but not yet sent to HQ, the newest few. */
   const untoldOpens: HqOpened[] = [];
-  /** Whether the open socket's HQ serves `mate-computers`; it closes the socket on the frames otherwise. */
-  let computersServed = false;
-  /** As {@link computersServed}, for `other-waits`. */
+  /** Whether the open socket's HQ serves `other-waits`; it closes the socket on the frames otherwise. */
   let otherWaitsServed = false;
   /** Held details to ask again on the open socket ({@link HqNavigationLink.askAgain}). */
   const rereads = new Set<ScopeKey>();
@@ -1157,7 +1154,6 @@ export function hqNavigationLink(options: {
               const core = decodeHqProtocol(message.core);
               if (workServed === undefined) {
                 workServed = core.appWork === APP_WORK_PROTOCOL;
-                computersServed = core.mateComputers === MATE_COMPUTERS_PROTOCOL;
                 otherWaitsServed = core.otherWaits === OTHER_WAITS_PROTOCOL;
                 wakeAttempt?.();
               }
@@ -1193,7 +1189,6 @@ export function hqNavigationLink(options: {
                           core.build ?? null,
                           core.protocol ?? null,
                           core.appWork ?? null,
-                          core.mateComputers ?? null,
                           core.waits ?? null,
                           core.otherWaits ?? null,
                         ]),
@@ -1349,7 +1344,6 @@ export function hqNavigationLink(options: {
         const held = demands.scopes().flatMap((scope) => {
           const registered = detailOf(scope);
           if (registered === null) return [];
-          if (registered.wire.kind === "mate-computers") return computersServed ? [registered] : [];
           if (registered.wire.kind === "other-waits") return otherWaitsServed ? [registered] : [];
           if (registered.wire.kind !== "app-work") return [registered];
           return workServed ? [registered] : [];
@@ -1509,7 +1503,6 @@ export function hqNavigationLink(options: {
           Effect.gen(function* () {
             supportsChanges = undefined;
             workServed = undefined;
-            computersServed = false;
             incompleteWork.clear();
             pendingChanges.clear();
             changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
@@ -1587,7 +1580,6 @@ export function hqNavigationLink(options: {
                 return (
                   registered.wire.kind !== "discussion" &&
                   registered.wire.kind !== "app-work" &&
-                  registered.wire.kind !== "mate-computers" &&
                   registered.wire.kind !== "other-waits" &&
                   !askedAhead.has(hqScopeKey(registered.wire)) &&
                   phase !== "refused" &&

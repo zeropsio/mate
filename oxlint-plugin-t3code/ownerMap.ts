@@ -67,14 +67,7 @@ export const OBJECTS: ReadonlyArray<ObjectRow> = [
   {
     object: "Mate",
     directory: `${PROJECTIONS}/mate`,
-    families: [
-      "hqMate",
-      "hqMateReport",
-      "hqMateComputers",
-      "mateLink",
-      "mateAttention",
-      "mateUpdateAvailability",
-    ],
+    families: ["hqMate", "hqMateReport", "mateLink", "mateAttention", "mateUpdateAvailability"],
   },
   { object: "place", directory: `${PROJECTIONS}/place`, families: ["placeSpend"] },
   { object: "work", directory: `${PROJECTIONS}/work`, families: [] },

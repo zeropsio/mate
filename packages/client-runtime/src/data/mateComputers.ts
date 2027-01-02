@@ -2,8 +2,7 @@
  * The placed Mates' computers, read by the person's own right from Zerops where HQ's word does not
  * say that one runs (`ownReadNeeded`): one read of each such container, none of a Mate whose link
  * stands. A project's process that touches its computer is followed too: the computer is read as it
- * starts and again as it ends, and while HQ is silent it stays read. Where HQ still names a computer
- * that Zerops no longer has, HQ is asked to look itself: only it can let go what waits on that Mate.
+ * starts and again as it ends, and while HQ is silent it stays read.
  *
  * @module data/mateComputers
  */
@@ -12,12 +11,10 @@ import * as Effect from "effect/Effect";
 
 import { platformWord, processEnded, type ProcessStatus } from "../zerops/platformStatus.ts";
 import type { DetailDemand } from "./demand.ts";
-import { mateComputersDemand } from "./families/hqMateComputers.ts";
 import { placementsScope } from "./families/hqNavigation.ts";
 import { PROJECT_SERVICES, projectsServicesDemand } from "./families/service.ts";
 import { navigationLive } from "./projections/mateAttention.ts";
 import {
-  computerGone,
   computerRead,
   neverLinked,
   ownReadNeeded,
@@ -34,8 +31,6 @@ interface ComputersView {
   readonly together: DetailDemand | null;
   readonly mates: ReadonlyArray<{
     readonly projectId: string;
-    /** HQ names a computer Zerops no longer has. */
-    readonly gone: boolean;
     readonly needed: DetailDemand | null;
     /** The read a process on its computer asks for, whatever HQ says. */
     readonly read: DetailDemand | null;
@@ -77,7 +72,6 @@ function computersView(read: ProjectionReads, orgId: string): ComputersView {
       return [
         {
           projectId,
-          gone: computerGone(read, key),
           needed: ownReadNeeded(read, key),
           read: computerRead(read, key),
           processes: [...read.index("project", projectId)].flatMap((id) => {
@@ -136,19 +130,8 @@ export function holdMateComputers(options: {
     before?.stop();
   };
 
-  let hqLooks: (() => void) | null = null;
-  const lookAtGone = (gone: boolean) => {
-    if (gone && hqLooks === null) hqLooks = options.demandDetail(mateComputersDemand(orgId));
-    else if (!gone && hqLooks !== null) {
-      const stop = hqLooks;
-      hqLooks = null;
-      stop();
-    }
-  };
-
   const lookAt = (view: ComputersView) => {
     if (view.hqSpeaks) moved.clear();
-    lookAtGone(view.mates.some(({ gone }) => gone));
     readTogether(view.together);
     for (const mate of view.mates) {
       const changed = processMoved(mate);
@@ -198,6 +181,5 @@ export function holdMateComputers(options: {
     for (const { stop } of held.values()) stop();
     held.clear();
     readTogether(null);
-    hqLooks?.();
   };
 }
