@@ -23,13 +23,8 @@ import {
 } from "../threadNotifications";
 import { accountHqApi, configuredHq, useOfficialHq } from "./accountHq";
 import { inShell } from "../shell";
-import {
-  ringHere,
-  ringHereAsAllowed,
-  stopRingingHere,
-  useRingHeardHere,
-  useRingsHere,
-} from "./bellDevice";
+import { ringHere, ringHereAsAllowed, stopRingingHere, useRingsHere } from "./bellDevice";
+import { ringHeard } from "./bellDevice.logic";
 import { readBellMates, setBellMate, useBellMates } from "./bellMates";
 import { bellAbility, handheld, ringer, type BellAbility } from "./bellRingers";
 import { useTabShown } from "./browserSignals";
@@ -75,7 +70,31 @@ function useBellDeviceRead(wanted: boolean) {
     key !== null ||
     ringsHere !== null ||
     (bell.state === "failed" && bellAbility() !== "none");
-  return { host, at, bell, ringsHere, key, offered };
+  const permission = useNotificationPermission();
+  const heard = ringHeard(
+    ringsHere,
+    inShell() ? null : permission,
+    bell.state === "known" ? bell.view : undefined,
+  );
+  return { host, at, bell, ringsHere, key, offered, heard };
+}
+
+/**
+ * Whether HQ's ring is heard here (`ringHeard`). HQ's list is read while this device is kept, and
+ * again each time the page is shown: the person may have removed it in another place meanwhile.
+ */
+export function useRingHeardHere(): boolean {
+  const kept = useRingsHere();
+  const { host, at, heard } = useBellDeviceRead(kept !== null);
+  const shown = useTabShown();
+  const readFor = useRef(kept);
+  useEffect(() => {
+    if (!shown) readFor.current = null;
+    if (!shown || kept === null || host === null || at === null || readFor.current === kept) return;
+    readFor.current = kept;
+    void host.readNow(at).catch(() => host.again(at));
+  }, [at, host, kept, shown]);
+  return heard;
 }
 
 export function useBellDeviceOffered(wanted: boolean) {
@@ -85,7 +104,7 @@ export function useBellDeviceOffered(wanted: boolean) {
 /** This device's row, as `ThisDeviceView` draws it, and the person's other devices that ring. */
 export function useBellDevices() {
   const api = useOfficialHq()?.api ?? null;
-  const { host, at, bell, ringsHere, key, offered } = useBellDeviceRead(true);
+  const { host, at, bell, ringsHere, key, offered, heard } = useBellDeviceRead(true);
   const read = useCallback(async () => {
     if (host !== null && at !== null) await host.readNow(at).catch(() => host.again(at));
   }, [host, at]);
@@ -127,9 +146,6 @@ export function useBellDevices() {
   const byWindow = ability === "none" && typeof Notification !== "undefined";
   const alerts = hasDesktopNotifications(mode);
   const permission = useNotificationPermission();
-  const heard = useRingHeardHere();
-  const listed =
-    heard && (bell.state !== "known" || bell.view.devices.some(({ id }) => id === ringsHere));
   const blocked =
     ability === "blocked" || (byWindow && permission === "denied")
       ? device === null
@@ -139,7 +155,7 @@ export function useBellDevices() {
         ? "This browser can’t receive notifications. Open Mate in another browser to turn them on."
         : null;
   // The browser shows nothing it was refused, whatever HQ still lists.
-  const on = blocked === null && (listed || alerts);
+  const on = blocked === null && (heard || alerts);
 
   const set = async (wanted: boolean) => {
     setTurning(wanted ? "on" : "off");

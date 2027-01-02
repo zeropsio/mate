@@ -277,7 +277,6 @@ export interface RepoState {
   readonly offers?: ReturnType<typeof connectionOffers>;
 }
 
-/** A press this tab sent for a repository that HQ's record does not show yet. */
 /**
  * Whether the link to the host stopped and waits for a reconnect or a new token. A token that
  * still works and only expires soon is quiet: a new one is offered, nothing is disconnected.
@@ -285,6 +284,7 @@ export interface RepoState {
 export const githubDisconnected = (state: Pick<RepoState, "fix" | "tone">) =>
   state.fix === "reconnect" || (state.fix === "replace-token" && state.tone !== "quiet");
 
+/** A press this tab sent for a repository that HQ's record does not show yet. */
 export type RepoPress = "connecting" | "disconnecting" | null;
 
 /** The organization's apps as a repository's state reads them: by id, with their installations. */

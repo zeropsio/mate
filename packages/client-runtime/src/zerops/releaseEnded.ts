@@ -11,6 +11,7 @@ import type { LandedRelease } from "./changeHistory.ts";
 import type { ReleaseEndedEvent } from "./projectFlow.ts";
 import { recordedLive, releaseWentLive, type FlowReleaseRow } from "./release.ts";
 import { releaseFailure, type ReleaseFailure } from "./releaseFacts.ts";
+import { otherVersions } from "./serviceRun.ts";
 
 /** A failure's cause in a clause, as far as the flow knows it. */
 function causeOf(failure: ReleaseFailure): string | undefined {
@@ -28,7 +29,10 @@ function causeOf(failure: ReleaseFailure): string | undefined {
 export function releaseEndedEvents(
   /** Newest first, as the flow lists them. */
   releases: ReadonlyArray<FlowReleaseRow>,
+  /** Production's services as Zerops runs them: a version put there by hand is none of a release's. */
+  services: Parameters<typeof otherVersions>[0],
 ): ReadonlyArray<ReleaseEndedEvent> {
+  const byHand = new Set(otherVersions(services).map(({ service }) => service));
   const live = releases.find(recordedLive);
   const liveIndex = live === undefined ? -1 : releases.indexOf(live);
   const events: Array<ReleaseEndedEvent> = [];
@@ -52,6 +56,8 @@ export function releaseEndedEvents(
     }
     const failure = releaseFailure(release);
     if (failure === undefined || failure.kind === "not-known") continue;
+    const ran = (release.running ?? []).map(({ service }) => service);
+    const runs = ran.filter((service) => !byHand.has(service));
     const missing = release.failure?.uncreated?.services ?? [];
     events.push({
       key: `release-ended:${tag}:failed`,
@@ -65,9 +71,11 @@ export function releaseEndedEvents(
       stillRuns: liveIndex > index && live?.pushed !== true ? live?.tag : undefined,
       ...(release.parts.length === 0 ||
       release.pushed === true ||
-      (release.running === undefined && release.parts.some(({ word }) => word === "not_known"))
+      (ran.length === 0 && release.parts.some(({ word }) => word === "not_known")) ||
+      // What a person put there may be the same commit: neither that it runs nor that none does.
+      (ran.length > 0 && runs.length === 0)
         ? {}
-        : { runsOfIt: (release.running ?? []).map(({ service }) => service) }),
+        : { runsOfIt: runs }),
     });
   }
   return events.toSorted((left, right) => left.endedAt.localeCompare(right.endedAt));

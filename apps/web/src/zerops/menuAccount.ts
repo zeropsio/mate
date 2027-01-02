@@ -25,7 +25,7 @@ import { hqPeopleAtom } from "~/state/zerops";
 
 import { useProjection } from "./accountData";
 import { useHqAssistants } from "./assistants";
-import { useRingHeardHere } from "./bellDevice";
+import { useRingHeardHere } from "./bellSettings";
 import { hqCreditUrl } from "./hqCredit";
 import { creditEndsLine, menuCredit, type MenuCredit } from "./menuAccount.logic";
 import { useZeropsSessionOptional } from "./sessionContext";

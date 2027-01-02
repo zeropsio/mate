@@ -26,7 +26,10 @@ export const releasesEnded: Projection<ReleasesEndedKey, ReadonlyArray<ReleaseEn
     // The releases do not read HQ's address: only the flow's change links do.
     const flow = read.derived(projectFlow, { orgId, appId, hqAddress: undefined, viewer });
     if (flow?.releasesRead !== "answered") return NO_ENDS;
-    return releaseEndedEvents(flow.releases);
+    return releaseEndedEvents(
+      flow.releases,
+      flow.environmentInputs.find(({ tier }) => tier === "production")?.services ?? [],
+    );
   },
   equals: sameValue,
 };

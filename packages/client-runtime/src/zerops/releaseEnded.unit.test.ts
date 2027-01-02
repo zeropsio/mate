@@ -1,8 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
 import { releaseEndedEvents, releaseLiveAt, landedReleases } from "./releaseEnded.ts";
+import type { HqJob } from "./hq/environments.ts";
+import type { otherVersions } from "./serviceRun.ts";
 import { productionRelease, productionTurnNotes, releaseEndedWords } from "./projectFlow.ts";
 import { releaseRow, type FlowReleaseRow } from "./release.ts";
+
+type Services = Parameters<typeof otherVersions>[0];
+const endedOf = (releases: ReadonlyArray<FlowReleaseRow>, services: Services = []) =>
+  releaseEndedEvents(releases, services);
 
 const release = (tag: string, over: Partial<FlowReleaseRow>): FlowReleaseRow => ({
   effects: [],
@@ -23,7 +29,7 @@ const release = (tag: string, over: Partial<FlowReleaseRow>): FlowReleaseRow => 
 
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts |     if (releaseWentLive(standing)) { →     if (standing === "live") {
 it("ZV384: The conversation can replay a release that was live, each at the moment HQ says it went live, names the target of a completed rollback, and says nothing of one on its way or not known; breaks: a superseded release is dated by its tag, or an unknown end is told as a failure", () => {
-  const events = releaseEndedEvents([
+  const events = endedOf([
     release("v0.1.4", { standing: "rolling" }),
     release("v0.1.3", { standing: "not_known" }),
     release("v0.1.2", { standingAt: "2026-11-30T08:40:00.000Z", rollbackOf: "v0.1.0" }),
@@ -39,7 +45,7 @@ it("ZV384: The conversation can replay a release that was live, each at the mome
 it("ZV-ENDED-CAUSE: A release that failed says first the service it could not create, else the services that did not deploy, a created one included, and names what production still ran; breaks: a release whose new service could not be created blames the deploys HQ refused because of it, or a failed build of a created one reads could not be created", () => {
   const live = release("v0.1.0", {});
   const cause = (over: Partial<FlowReleaseRow>) =>
-    releaseEndedEvents([release("v0.1.1", { standing: "failed", ...over }), live]).find(
+    endedOf([release("v0.1.1", { standing: "failed", ...over }), live]).find(
       ({ outcome }) => outcome === "failed",
     );
   const parts = [
@@ -78,14 +84,14 @@ it("ZV-ENDED-CAUSE: A release that failed says first the service it could not cr
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/releaseEnded.ts | : { runsOfIt: (release.running ?? []).map(({ service }) => service) } → : { runsOfIt: [] }
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | : { runsOfIt: runs } → : { runsOfIt: [] }
 it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release production runs, that none does only where HQ says so, and neither where HQ says nothing; breaks: it is told nothing runs there while its api does", () => {
   const ended = (over: Partial<FlowReleaseRow>) => releaseRow(release("v0.1.0", over), undefined);
   const told = (over: Partial<FlowReleaseRow>) =>
     productionTurnNotes(
       undefined,
       "2026-11-30T07:00:00Z",
-      releaseEndedEvents([
+      endedOf([
         ended({
           standing: "failed",
           failure: {
@@ -118,6 +124,55 @@ it("ZV-PART-TOLD: A Mate hears which services of a half-failed first release pro
   for (const over of silent) expect(told(over)).not.toMatch(/runs/u);
 });
 
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | ran.filter((service) => !byHand.has(service)); → ran;
+it("ZV-PART-BYHAND: Of a half-failed release a Mate hears only the services production runs it on still, not one a person has since put another version on; breaks: it is told production runs the release's api, which somebody replaced", () => {
+  const live: HqJob = {
+    id: "1",
+    kind: "deploy",
+    service: "api",
+    sha: "a".repeat(40),
+    ref: "v0.1.0",
+    state: "live",
+    cause: "release",
+    reason: null,
+    appVersionId: "ours",
+    processId: null,
+    requestedBy: null,
+    at: "2026-11-30T09:00:00Z",
+    endedAt: "2026-11-30T09:04:00Z",
+    supersededBy: null,
+  };
+  const api = (activeVersionId: string) => ({
+    hostname: "api",
+    activeVersionId,
+    appVersionName: "main ccccccc",
+    deploy: { latest: live, live },
+  });
+  const runs = (live: ReadonlyArray<string>, activeVersionId: string) => {
+    const part = (service: string, word: string) => ({ service, word, why: null, job: null });
+    const failed = release("v0.1.0", {
+      standing: "failed",
+      entries: [...live, "web"].map((service) => ({ service, commit: "a".repeat(40) })),
+      parts: [...live.map((service) => part(service, "live")), part("web", "failed")],
+      failure: {
+        word: "failed",
+        at: "2026-11-30T09:05:00Z",
+        why: "web failed",
+        parts: [],
+        failed: ["web"],
+        uncreated: null,
+        over: false,
+        last: true,
+      },
+    });
+    return endedOf([releaseRow(failed)], [api(activeVersionId)])[0]?.runsOfIt;
+  };
+  expect(runs(["api", "worker"], "ours")).toEqual(["api", "worker"]);
+  expect(runs(["api", "worker"], "by-hand")).toEqual(["worker"]);
+  // The version put there by hand may hold the same commit: nothing is said of it.
+  expect(runs(["api"], "by-hand")).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | releases.find(recordedLive) → releases.find((row) => row.standing === "live")
 it("ZV-RECORDED-TOLD: A Mate hears which release Production was left on where a half-failed release or a version put there by hand leaves nothing confirmed; breaks: it is told nothing runs there", () => {
   const held = release("v0.1.0", {
@@ -139,7 +194,7 @@ it("ZV-RECORDED-TOLD: A Mate hears which release Production was left on where a 
       last: true,
     },
   });
-  const ended = releaseEndedEvents([half, held]);
+  const ended = endedOf([half, held]);
   expect(ended.find(({ outcome }) => outcome === "failed")?.stillRuns).toBe("v0.1.0");
   const live = productionRelease({ releases: [held], environments: [] });
   expect(live?.tag).toBe("v0.1.0");
@@ -153,7 +208,7 @@ it("ZV-RECORDED-TOLD: A Mate hears which release Production was left on where a 
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | live === undefined || live.pushed === true) → live === undefined)
 it("ZV-PUSHED-NOT-LIVE: A release pushed to a Git production reads as pushed in the conversation and its Mate is not told it is live; breaks: a Mate sends a person to an app nobody deployed", () => {
   const made = release("v0.1.0", { pushed: true });
-  expect(releaseEndedEvents([made]).map(releaseEndedWords)).toEqual(["v0.1.0 was pushed"]);
+  expect(endedOf([made]).map(releaseEndedWords)).toEqual(["v0.1.0 was pushed"]);
   expect(productionRelease({ releases: [made], environments: [] })).toBeUndefined();
 });
 
@@ -195,7 +250,7 @@ it("ZV394: A Mate's next turn hears which production version was restored by a r
 it("ZV-LIVEAT: A release production runs went live when HQ says, and at no known moment where HQ says none, whatever a newer release does; breaks: Production reads Live v0.1.10 since the moment HQ made v0.1.10", () => {
   const at = (standingAt: string | undefined) =>
     releaseLiveAt(
-      releaseEndedEvents([
+      endedOf([
         release("v0.1.11", { standing: "failed", standingAt: "2026-12-17T11:03:00.000Z" }),
         release("v0.1.10", { standingAt }),
       ]),

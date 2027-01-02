@@ -5,11 +5,18 @@ import type { HqBellView } from "@t3tools/shared/hqIntake";
 import type { openCrewWait } from "./waitingOpens";
 
 /**
- * Whether HQ's ring is heard on a device it keeps: a browser shows none without its person's leave,
- * while the iPhone app (`permission` null) rings through the phone.
+ * Whether HQ's ring is heard on the device kept under `kept`: a browser shows none without its
+ * person's leave, while the iPhone app (`permission` null) rings through the phone. `view` is HQ's own
+ * list, where it is read: a device removed in another place rings no more, whatever is kept here.
  */
-export const ringHeard = (kept: boolean, permission: NotificationPermission | null): boolean =>
-  kept && (permission === null || permission === "granted");
+export const ringHeard = (
+  kept: string | null,
+  permission: NotificationPermission | null,
+  view: { readonly devices: ReadonlyArray<{ readonly id: string }> } | undefined,
+): boolean =>
+  kept !== null &&
+  (permission === null || permission === "granted") &&
+  (view === undefined || view.devices.some(({ id }) => id === kept));
 
 /** HQ forgets a device not seen for this long (mate-hq `spec/bell.md`). */
 const DEVICE_LIFE_MS = 60 * 24 * 60 * 60_000;

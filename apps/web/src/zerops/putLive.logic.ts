@@ -426,9 +426,8 @@ export function productionSlotOf(input: {
   /** Production is said to run outside Mate: its own line stands, with no Put live. */
   readonly outside?: boolean | undefined;
   /** The production the reader does not reach, as HQ names it (`hiddenEnvironments`). */
-  readonly hidden?:
-    | { readonly elsewhere?: true | undefined }
-    | undefined /** People's names by Zerops user id, as the member list calls them. */;
+  readonly hidden?: { readonly elsewhere?: true | undefined } | undefined;
+  /** People's names by Zerops user id, as the member list calls them. */
   readonly nameOf: (userId: string) => string | undefined;
   /** HQ removes Production now (its environment's `production_removal` under way). */
   readonly removing?: boolean | undefined;

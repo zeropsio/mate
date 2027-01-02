@@ -127,23 +127,37 @@ it("RPB-CREWFRONT: In front of another chat a crew question sounds as the person
   }
 });
 
-// witness: apps/web/src/zerops/bellDevice.logic.ts | kept && (permission === null || permission === "granted"); → kept;
+// witness: apps/web/src/zerops/bellDevice.logic.ts | (permission === null || permission === "granted") && → (permission === null || permission !== "") &&
 it("RPB-BLOCKED: A browser HQ still lists but whose person has since blocked its notifications keeps a crew question's sound; behind, the iPhone app leaves it to HQ whatever the page may show; breaks: nobody hears a crew that waits for an answer", () => {
   const question = crewRing({ kind: "row", rowId: "row", row: "question" });
-  const heard = (kept: boolean, permission: NotificationPermission | null) =>
+  const heard = (kept: string | null, permission: NotificationPermission | null) =>
     localAlert(question, {
       ...background,
       desktop: false,
       permitted: permission === "granted",
-      ringsHere: ringHeard(kept, permission),
+      ringsHere: ringHeard(kept, permission, undefined),
     }).sound;
   expect([
-    heard(true, "denied"),
-    heard(true, "default"),
-    heard(true, "granted"),
-    heard(true, null),
-    heard(false, "granted"),
+    heard("here", "denied"),
+    heard("here", "default"),
+    heard("here", "granted"),
+    heard("here", null),
+    heard(null, "granted"),
   ]).toEqual([true, true, false, false, true]);
+});
+
+// witness: apps/web/src/zerops/bellDevice.logic.ts | (view === undefined || view.devices.some(({ id }) => id === kept)); → true;
+it("RPB-REMOVED: A laptop removed from the phone keeps a crew question's sound, since HQ rings it no more; one HQ still lists leaves it to HQ; breaks: the person removed the laptop and its open page stays silent", () => {
+  const question = crewRing({ kind: "row", rowId: "row", row: "question" });
+  const heard = (...devices: string[]) =>
+    localAlert(question, {
+      ...background,
+      desktop: false,
+      ringsHere: ringHeard("laptop", "granted", {
+        devices: devices.map((id) => ({ id })),
+      }),
+    }).sound;
+  expect([heard("phone"), heard("phone", "laptop")]).toEqual([true, false]);
 });
 
 const ada = EnvironmentId.make("ada");
