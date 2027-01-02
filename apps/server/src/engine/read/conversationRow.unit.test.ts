@@ -866,10 +866,23 @@ it("RS31: A conflict or refusal notice's row says the notice came and names a ch
     notice(conflict, "closed"),
     notice(conflict, "obsolete"),
     notice(refusal, "merged"),
-    notice(check),
+    notice(check, "merged"),
+    notice(check, "obsolete"),
   ]) {
     const heading = mateMessageNoticeHeading(item.about, undefined, item.settled);
     expect(lines(item)).toEqual({ said: heading, attributed: heading });
+  }
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | : "refused" in notice.about || "failed" in notice.about → : "refused" in notice.about
+it("RS-NEEDEDFIX: A failed check's notice, unsettled, says in the row that the change needed a fix, never that the check is failed; breaks: the menu says Preview build failed while that check runs again or has passed", () => {
+  const change = { appId: "app-1", repo: "acme/shop", number: 7, branch: "mate/x", head: "abc" };
+  for (const failed of [["preview-build"], ["github"], ["preview-build", "github"]] as const) {
+    const mateMessage = { id: "n1", kind: "notice", about: { ...change, failed } } as const;
+    const latestAsk = { text: "Fix the check", at: 100, mateMessage };
+    expect(conversationRowOf(view({ latestAsk }), revision).subject).toBe(
+      "#7 needed a fix before merging",
+    );
   }
 });
 

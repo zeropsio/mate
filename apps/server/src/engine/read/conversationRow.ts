@@ -287,8 +287,8 @@ const answerOf = (view: ConversationView): ConversationView["lastAgent"] =>
     : view.lastAgent;
 
 /**
- * A notice's line as this server can keep it true: a conflict or refusal notice names its change's standing
- * only once its receipt settled it (those words only move forward); before, it says what the notice
+ * A notice's line as this server can keep it true: a conflict, refusal or failed check notice names its
+ * change's standing only once its receipt settled it (those words only move forward); before, it says what the notice
  * told, in the past, as the change's standing is HQ's and may have moved since.
  */
 const noticeLineOf = (notice: Extract<MateMessageItem, { kind: "notice" }>): string =>
@@ -296,7 +296,7 @@ const noticeLineOf = (notice: Extract<MateMessageItem, { kind: "notice" }>): str
     ? mateMessageNoticeHeading(notice.about, undefined, notice.settled)
     : "conflict" in notice.about
       ? `#${notice.about.number} conflicted with main`
-      : "refused" in notice.about
+      : "refused" in notice.about || "failed" in notice.about
         ? `#${notice.about.number} needed a fix before merging`
         : mateMessageNoticeHeading(notice.about);
 
