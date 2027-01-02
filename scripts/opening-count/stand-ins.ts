@@ -116,6 +116,57 @@ function withOrigins(
   };
 }
 
+/** What HQ lets the recorded person do, by the kind of subject (mate-hq `spec/live.md`, `may`). */
+const rights = (...acts: readonly string[]) => ({ may: acts.map((act) => ({ act })) });
+const mateRights = rights(
+  "mate_rename",
+  "mate_restart",
+  "mate_stop",
+  "mate_start",
+  "mate_handover",
+  "mate_deletion",
+);
+const rightsOf = (key: string, value: Json): Json => {
+  if (key === "org") return rights("create_app", "structure", "access", "any_task", "hand_over");
+  if (key.startsWith("structure:"))
+    return rights(
+      "add_mate",
+      "push_repo",
+      "merge_change",
+      "add_stage",
+      "create_production",
+      "put_live",
+      "app_rename",
+      "app_deletion",
+    );
+  if (!key.startsWith("project:")) return {};
+  const mate = value["mate"] as Json | null | undefined;
+  return mate == null
+    ? rights("observe_mate", "delete_project", "project_move", "detach")
+    : {
+        ...rights("observe_mate", "edit_mate_record", "project_move", "detach"),
+        mate: { ...mateRights, ...mate },
+      };
+};
+
+/**
+ * The menu with what its reader may do, which HQ says since this recording was made and the web
+ * waits for: the recorded person is the organisation's Owner. A recording that holds a list keeps it.
+ */
+function withRights({ scope, frames }: Recording["scopes"][number]): Recording["scopes"][number] {
+  if ((scope as Json)["kind"] !== "navigation") return { scope, frames };
+  const allowed = ({ key, value }: { readonly key: string; readonly value: Json }) => ({
+    key,
+    value: { ...value, ...rightsOf(key, value), ...("may" in value ? { may: value["may"] } : {}) },
+  });
+  return {
+    scope,
+    frames: frames.map((frame) =>
+      Array.isArray(frame["values"]) ? { ...frame, values: frame["values"].map(allowed) } : frame,
+    ),
+  };
+}
+
 /** The version the recorded Mate says here: newer than any floor of the web. */
 const NEWEST = "99.0.0";
 /**
@@ -175,7 +226,7 @@ export function standIns(recorded: Recording, size: number) {
   };
   const scopes = new Map(
     [
-      ...recording.scopes.map((one) => withOrigins(one, rows)),
+      ...recording.scopes.map((one) => withRights(withOrigins(one, rows))),
       computersOf(recording.scopes, rows),
     ].map(({ scope, frames }) => [sameQuestion({ ask: scope }), frames]),
   );
