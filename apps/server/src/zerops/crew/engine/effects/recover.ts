@@ -12,6 +12,9 @@
  * that never left, so a re-run (`attempt` > 1) sets up every copy whose setup it did not run:
  * a setup is safe to run again, a copy left without one is not.
  *
+ * A deploy may put a new container on the host meanwhile: the whole recovery holds to the container it
+ * began in, and one overtaken writes nothing more there and starts again on the new one.
+ *
  * @module zerops/crew/engine/effects/recover
  */
 import { crewIdOfOwner } from "@t3tools/contracts";
@@ -20,6 +23,7 @@ import * as Effect from "effect/Effect";
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { CrewChecks, type CheckOutcome } from "../../CrewChecks.ts";
 import { CrewIntegration } from "../../CrewIntegration.ts";
+import { CrewShell } from "../../CrewShell.ts";
 import { CrewWorkspace, type RecoverOutcome } from "../../CrewWorkspace.ts";
 import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, settled } from "./shared.ts";
 
@@ -54,52 +58,53 @@ export const makeRecover = Effect.gen(function* () {
   const workspace = yield* CrewWorkspace;
   const integration = yield* CrewIntegration;
   const checks = yield* CrewChecks;
+  const shell = yield* CrewShell;
 
   return {
     kind: CREW_EFFECT_KINDS.recover,
-    run: (row) =>
-      settled(
-        Effect.gen(function* () {
-          const payload = payloadOf<RecoverPayload>(row);
-          const lost = yield* Effect.filter(payload.landings, ({ assignment, base }) =>
-            Effect.gen(function* () {
-              const landed = yield* integration.landingEvidence(payload.host, assignment, base);
-              if (landed !== null) return false;
-              return (yield* integration.landingEvidence(payload.host, assignment)) === null;
-            }),
-          );
-          if (lost.length > 0) {
-            return done({ _tag: "landings-lost", landings: lost } satisfies RecoverValue);
-          }
-          const specs = payload.specs.map((spec) => ({
-            ...spec,
-            crew: laneKey(row, spec.handle).crew,
+    run: (row) => {
+      const payload = payloadOf<RecoverPayload>(row);
+      const recovering = Effect.gen(function* () {
+        const lost = yield* Effect.filter(payload.landings, ({ assignment, base }) =>
+          Effect.gen(function* () {
+            const landed = yield* integration.landingEvidence(payload.host, assignment, base);
+            if (landed !== null) return false;
+            return (yield* integration.landingEvidence(payload.host, assignment)) === null;
+          }),
+        );
+        if (lost.length > 0) {
+          return done({ _tag: "landings-lost", landings: lost } satisfies RecoverValue);
+        }
+        const specs = payload.specs.map((spec) => ({
+          ...spec,
+          crew: laneKey(row, spec.handle).crew,
+          host: payload.host,
+        }));
+        const recovered = yield* workspace.recover(
+          payload.host,
+          crewIdOfOwner(row.conversationId),
+          specs,
+        );
+        if (recovered._tag !== "recovered" || row.attempt <= 1) {
+          return done(recovered satisfies RecoverValue);
+        }
+        const setups: Record<string, CheckOutcome> = { ...recovered.setups };
+        for (const spec of specs) {
+          if (spec.setup === undefined || setups[spec.handle] !== undefined) continue;
+          // Git can't read this copy: it did not come back, and its sweep says so.
+          if (recovered.unread.includes(spec.handle)) continue;
+          setups[spec.handle] = yield* checks.run({
             host: payload.host,
-          }));
-          const recovered = yield* workspace.recover(
-            payload.host,
-            crewIdOfOwner(row.conversationId),
-            specs,
-          );
-          if (recovered._tag !== "recovered" || row.attempt <= 1) {
-            return done(recovered satisfies RecoverValue);
-          }
-          const setups: Record<string, CheckOutcome> = { ...recovered.setups };
-          for (const spec of specs) {
-            if (spec.setup === undefined || setups[spec.handle] !== undefined) continue;
-            // Git can't read this copy: it did not come back, and its sweep says so.
-            if (recovered.unread.includes(spec.handle)) continue;
-            setups[spec.handle] = yield* checks.run({
-              host: payload.host,
-              lane: laneKey(row, spec.handle),
-              kind: "setup",
-              command: spec.setup,
-              crewPort: spec.crewPort,
-              env: spec.env,
-            });
-          }
-          return done({ ...recovered, setups } satisfies RecoverValue);
-        }),
-      ),
+            lane: laneKey(row, spec.handle),
+            kind: "setup",
+            command: spec.setup,
+            crewPort: spec.crewPort,
+            env: spec.env,
+          });
+        }
+        return done({ ...recovered, setups } satisfies RecoverValue);
+      });
+      return settled(shell.onOneContainer(payload.host, recovering));
+    },
   } satisfies EffectHandler;
 });

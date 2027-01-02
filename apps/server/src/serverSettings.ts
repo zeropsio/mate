@@ -250,6 +250,12 @@ export class ServerSettingsService extends Context.Service<
       ServerSettingsError | ServerSettingsEditRefused | E
     >;
 
+    /**
+     * The settings kept while the file does not parse go no further: another organization's Mate
+     * goes by none of them. Nothing where the file parses.
+     */
+    readonly forgetUnparsed: Effect.Effect<void, ServerSettingsError>;
+
     /** Stream of settings change events. */
     readonly streamChanges: Stream.Stream<ServerSettings>;
 
@@ -294,6 +300,7 @@ const makeTest = (overrides: DeepPartial<ServerSettings> = {}) =>
       getSettings: Ref.get(currentSettingsRef),
       updateSettings: patchThrough(updateSettingsFrom),
       updateSettingsFrom,
+      forgetUnparsed: Effect.void,
       streamChanges: Stream.empty,
       subscribeChanges: Effect.succeed(Stream.empty),
     } satisfies ServerSettingsService["Service"];
@@ -410,6 +417,9 @@ const make = Effect.gen(function* () {
     return contents;
   });
 
+  /** What the file last said while it parsed; it holds while the file does not. */
+  let lastParsed: ServerSettings | undefined;
+
   const loadSettingsFromDisk = Effect.gen(function* () {
     let settings = DEFAULT_SERVER_SETTINGS;
     let parseFailure = Option.none<unknown>();
@@ -419,20 +429,23 @@ const make = Effect.gen(function* () {
       const decoded = decodeServerSettingsJsonExit(raw);
       if (decoded._tag === "Failure") {
         parseFailure = Option.some(Cause.squash(decoded.cause));
-        yield* Effect.logWarning("failed to parse settings.json, using defaults", {
-          path: settingsPath,
-          issues: Cause.pretty(decoded.cause),
-          cause: decoded.cause,
-        });
+        yield* Effect.logWarning(
+          "failed to parse settings.json, keeping the last settings that parsed, or defaults",
+          {
+            path: settingsPath,
+            issues: Cause.pretty(decoded.cause),
+            cause: decoded.cause,
+          },
+        );
+        if (lastParsed !== undefined) return { settings: lastParsed, parseFailure };
       } else {
         settings = { ...decoded.value, writtenPersona: decoded.value.writtenPersona ?? null };
       }
     }
 
-    return {
-      settings: foldProviderInstanceEnabledFlags(settings),
-      parseFailure,
-    };
+    const loaded = foldProviderInstanceEnabledFlags(settings);
+    if (Option.isNone(parseFailure)) lastParsed = loaded;
+    return { settings: loaded, parseFailure };
   });
 
   // A failed read is not kept: the next read retries instead of replaying the failure.
@@ -440,6 +453,15 @@ const make = Effect.gen(function* () {
     capacity: 1,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero),
   });
+
+  const forgetUnparsed = writeSemaphore.withPermits(1)(
+    Effect.gen(function* () {
+      const held = yield* reloadSettings;
+      if (Option.isNone(held.parseFailure) || lastParsed === undefined) return;
+      lastParsed = undefined;
+      yield* emitChange((yield* reloadSettings).settings);
+    }),
+  );
 
   const getSettingsFromCache = Cache.get(settingsCache, cacheKey).pipe(
     Effect.map((loaded) => loaded.settings),
@@ -807,6 +829,7 @@ const make = Effect.gen(function* () {
             return materializedExit.value;
           }),
         );
+        lastParsed = next;
         yield* Cache.set(settingsCache, cacheKey, { settings: next, parseFailure: Option.none() });
         yield* emitChange(next);
         return [materialized, answer] as const;
@@ -815,7 +838,9 @@ const make = Effect.gen(function* () {
 
   const revalidateAndEmit = writeSemaphore.withPermits(1)(
     Effect.gen(function* () {
-      const { settings } = yield* reloadSettings;
+      const { settings, parseFailure } = yield* reloadSettings;
+      // Nothing changed while the file does not parse: its repair brings the next event.
+      if (Option.isSome(parseFailure)) return;
       yield* emitChange(settings);
     }),
   );
@@ -943,6 +968,7 @@ const make = Effect.gen(function* () {
     getSettings: getSettingsFromCache.pipe(Effect.flatMap(materializeProviderEnvironmentSecrets)),
     updateSettings: patchThrough(updateSettingsFrom),
     updateSettingsFrom,
+    forgetUnparsed,
     get streamChanges() {
       return materializeChanges(Stream.fromPubSub(changesPubSub));
     },

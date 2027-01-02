@@ -2,7 +2,7 @@ import { crewOwnerId, type CrewCommand, type CrewCopyShown } from "@t3tools/cont
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { isLetGo, removalAsk, type HeldFiles } from "./copyHolds.ts";
+import { endedCopiesOf, isLetGo, removalAsk, type HeldFiles } from "./copyHolds.ts";
 import { copyUnreadRowId, initialCrewState, type CrewState, type MemberRecord } from "./state.ts";
 
 const writer = (handle: string, displayName: string, over: object = {}): MemberRecord =>
@@ -121,4 +121,38 @@ it("CD-LETGO: A folder let go covers what is in it, a file only itself, and a co
   expect(isLetGo(null, ["uploads/"])).toBe(false);
   expect(isLetGo(["dev.db"], null)).toBe(false);
   expect([isLetGo(null, null), isLetGo([], null)]).toEqual([true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | named === undefined || → named === undefined || !named.answered ||
+it("CD-PARKEDSTANDS: A builder's copy counts as ended only once zcp names its lease no more or finds nothing on it; one parked, or that zcp didn't tell of, still holds its work; breaks: a builder goes with no word of the work on a lease parked since", () => {
+  const lea = writer("lea", "Lea", { host: "tinypool-1", pool: "tinypool" });
+  const ended = (
+    hosts: ReadonlyArray<{ readonly host: string; readonly answered: boolean }> | undefined,
+    mounted: ReadonlyArray<string> = [],
+    lines: ReadonlyArray<string> = [],
+  ) =>
+    endedCopiesOf({
+      leaving: [lea],
+      mounts: { _tag: "available", repositories: mounted.map((host) => ({ host })) } as never,
+      inventory:
+        hosts === undefined
+          ? undefined
+          : ({ readAt: "", hosts, lines: lines.map((host) => ({ host })) } as never),
+    });
+  const answers = [{ host: "tinypool-1", answered: true }];
+  expect({
+    parked: ended([{ host: "tinypool-1", answered: false }]),
+    untold: ended(undefined),
+    mounted: ended([], ["tinypool-1"]),
+    unmountedOnly: ended(answers, [], ["tinypool-1"]),
+    released: ended([]),
+    takenBack: ended(answers),
+  }).toEqual({
+    parked: [],
+    untold: [],
+    mounted: [],
+    unmountedOnly: [],
+    released: ["lea"],
+    takenBack: ["lea"],
+  });
 });

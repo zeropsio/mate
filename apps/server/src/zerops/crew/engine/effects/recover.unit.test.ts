@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { CrewChecks } from "../../CrewChecks.ts";
 import { CrewIntegration } from "../../CrewIntegration.ts";
+import { CrewShell } from "../../CrewShell.ts";
 import { CrewWorkspace } from "../../CrewWorkspace.ts";
 import { makeRecover } from "./recover.ts";
 
@@ -13,6 +14,9 @@ it.effect(
     Effect.gen(function* () {
       const held: Record<string, string> = { aside: "piece", merged: "HEAD" };
       const recover = yield* makeRecover.pipe(
+        Effect.provideService(CrewShell, {
+          onOneContainer: (_host: string, body: unknown) => body,
+        } as never),
         Effect.provideService(CrewIntegration, {
           landingEvidence: (_host: string, assignment: string, base?: string | null) =>
             Effect.succeed(held[assignment] === (base ?? "HEAD") ? "c1" : null),
@@ -48,6 +52,9 @@ it.effect(
     Effect.gen(function* () {
       const ran: Array<string> = [];
       const recover = yield* makeRecover.pipe(
+        Effect.provideService(CrewShell, {
+          onOneContainer: (_host: string, body: unknown) => body,
+        } as never),
         Effect.provideService(CrewIntegration, {} as never),
         Effect.provideService(CrewWorkspace, {
           recover: () =>

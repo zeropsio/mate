@@ -197,7 +197,12 @@ and Needs you draw these, and none counts the pieces again.
 
 A copy that holds work its writer's removal did not name is kept, and the frame lists it apart from
 what the crew waits for, since no crew waits for it. A drop names the files and commits it lets go,
-and the crew refuses one when the copy holds anything more, or when the writer is back in it.
+and the crew refuses one when the copy holds anything more, or when the writer is back in it. Git
+counts the commits again as the copy goes, so one the row did not name keeps it. A pool writer's
+removal asks about unlanded work on a parked lease too: only zcp's inventory says a lease has ended.
+
+A recovery holds to the container it began in. A deploy puts a new one under the same service, so
+each of its scripts checks the container's own mark where it writes, and one overtaken starts again.
 
 A piece is judged by version. The crew numbers a piece's work each time its builder's work is
 committed anew, and every way to judge it names one version: `crew_diff` and the sheet's Changes

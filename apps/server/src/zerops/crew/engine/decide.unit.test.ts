@@ -2702,6 +2702,7 @@ it("CD-KEPTDROP: A copy kept as its builder left is dropped by its row, naming w
       handle: "bob",
       discardUnlanded: true,
       letGo: ["a.ts"],
+      letGoCommits: 2,
     },
     [],
     "wrong-state",
@@ -4230,6 +4231,7 @@ const runDraftEffect = (
   };
   const shell = CrewShell.of({
     repository: () => Effect.die("not read"),
+    onOneContainer: (_host, body) => body,
     run: (_host, body) =>
       Effect.sync(() => {
         const move = /'?(merge|reset)'? '?-q'? '?(--ff-only|--keep)'? '?([0-9a-f]{40})/u.exec(body);
@@ -4999,6 +5001,7 @@ const followThroughHandBack = (
   const seen = { merges: 0, undone: 0 };
   const shell = CrewShell.of({
     repository: () => Effect.die("not read"),
+    onOneContainer: (_host, body) => body,
     run: (_host, body) =>
       Effect.sync(() => {
         const tree = [

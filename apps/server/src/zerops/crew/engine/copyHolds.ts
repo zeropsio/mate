@@ -11,7 +11,8 @@ import { listWords } from "@t3tools/shared/listWords";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { ZeropsCli } from "../../ZeropsCli.ts";
+import { ZeropsCli, type ZcpInventory } from "../../ZeropsCli.ts";
+import type { ZeropsRepositories } from "../../ZeropsRepositorySource.ts";
 import { laneDirectory, type CrewSeat } from "../crewLanes.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { isCopyShown } from "./decide.presses.ts";
@@ -69,6 +70,31 @@ export const makeCopyHolds = Effect.gen(function* () {
       };
     });
 });
+
+/**
+ * The handles whose lease has ended, so their last count of work says nothing. A parked lease is
+ * unmounted too, and its copy waits in it whole: zcp names its host in the inventory, silent. An
+ * ended one it names no more, or as a host that answers and holds nothing. `undefined`, zcp told
+ * nothing: no lease has ended.
+ */
+export const endedCopiesOf = (input: {
+  readonly leaving: ReadonlyArray<MemberRecord>;
+  readonly mounts: Extract<ZeropsRepositories, { readonly _tag: "available" }>;
+  readonly inventory: ZcpInventory | undefined;
+}): ReadonlyArray<string> => {
+  const { leaving, mounts, inventory } = input;
+  if (mounts.limitations?.length || inventory === undefined) return [];
+  return leaving
+    .filter(({ host }) => {
+      if (mounts.repositories.some((repo) => repo.host === host)) return false;
+      const named = inventory.hosts.find((each) => each.host === host);
+      return (
+        named === undefined ||
+        (named.answered && !inventory.lines.some((line) => line.host === host))
+      );
+    })
+    .map(({ handle }) => handle);
+};
 
 type Removal = Extract<CrewCommand, { readonly _tag: "removeCrewmate" | "removeCrew" }>;
 

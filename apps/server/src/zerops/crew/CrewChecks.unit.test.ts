@@ -46,6 +46,7 @@ const checked = (measure: string, printed: string) =>
             remotePath: "/var/www",
             identity: { projectId: "p-1", serviceId: "svc-1" },
           }),
+        onOneContainer: (_host, body) => body,
         run: (_host, script) =>
           Effect.sync(() => {
             scripts.push(script);

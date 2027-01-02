@@ -23,6 +23,9 @@ const givingBack = (
     readonly onService?: true;
     readonly writtenSince?: true;
     readonly unmarked?: true;
+    readonly letGoCommits?: number;
+    /** The commits its removal counts, which went in nowhere. */
+    readonly commits?: number;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -42,9 +45,14 @@ const givingBack = (
               ...(asked.unmarked ? {} : { stoodAs: "m1" }),
             });
           }),
-        cleanup: (_key: unknown, options: { goesWithLease?: boolean; stoodAs?: unknown }) =>
+        cleanup: (
+          _key: unknown,
+          options: { goesWithLease?: boolean; stoodAs?: unknown; letGoCommits?: number },
+        ) =>
           Effect.sync(() => {
             if (options.goesWithLease) return { _tag: "clear" };
+            if ((asked.commits ?? 0) > (options.letGoCommits ?? Infinity))
+              return { _tag: "kept", unlanded: asked.commits, dirty: false };
             stoodAs.push(options.stoodAs);
             if (asked.writtenSince) return { _tag: "kept", unlanded: 0, dirty: true };
             steps.push("files", "row");
@@ -75,6 +83,7 @@ const givingBack = (
       handle: "bob",
       discardUnlanded,
       ...(asked.letGo === undefined ? {} : { letGo: asked.letGo }),
+      ...(asked.letGoCommits === undefined ? {} : { letGoCommits: asked.letGoCommits }),
       ...(asked.onService ? {} : { lease: { id: "lease-1" }, host: "tinypool-1" }),
     });
     const outcome = result._tag === "Done" && result.outcome.kind === "ok" && result.outcome.value;
@@ -185,5 +194,26 @@ it.effect(
       // Nobody was asked and nobody discards: on a dev service there is no zcp release to refuse it.
       const quiet = yield* givingBack(released, false, true, uploads, { onService: true });
       expect(quiet.steps).toEqual(["stop"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | letGoCommits: asked.letGoCommits, → letGoCommits: undefined,
+it.effect(
+  "CE-HELDCOMMITS: A dropped copy holding more commits that went in nowhere than its Drop named stays with all of them counted, and one holding no more goes; breaks: commits its person was never shown are deleted with the files they let go",
+  () =>
+    Effect.gen(function* () {
+      const drop = (commits: number) =>
+        givingBack({ outcome: "released" }, true, true, ["a.ts"], {
+          onService: true,
+          letGo: ["a.ts"],
+          letGoCommits: 1,
+          commits,
+        });
+      const more = yield* drop(3);
+      expect([more.steps, more.outcome]).toEqual([
+        ["stop"],
+        { _tag: "unlanded-commits", commits: 3, files: ["a.ts"] },
+      ]);
+      expect((yield* drop(1)).outcome).toEqual({ _tag: "removed" });
     }),
 );

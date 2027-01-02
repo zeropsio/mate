@@ -552,6 +552,8 @@ export type CrewEffectPayload =
        * Absent: nobody was asked, so a copy holding any stays.
        */
       readonly letGo?: ReadonlyArray<string> | null;
+      /** How many commits not landed a *Drop* named: a copy holding more stays. Absent: `discardUnlanded` alone decides. */
+      readonly letGoCommits?: number;
       readonly lease?: { readonly id: string };
       readonly host?: string;
       /** A pool writer whose lease id was never recorded: its lease goes by the seat's branch. */

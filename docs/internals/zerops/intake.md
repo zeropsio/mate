@@ -307,7 +307,7 @@ table keeps the decisions.
       - `forceKillAfter` on helpers.
       - A per-repository lock serializes git's shared-config writes. It covers only the config
         writes, never a checkout, clone or push.
-      - Settings refuse to write over an undecodable `settings.json`.
+      - Settings refuse to write over an undecodable `settings.json`, and what it said last holds until it is repaired or the Mate moves to another organization.
       - Config and keybinding subscriptions no longer miss changes made during the snapshot.
       - Git status runs in parallel.
       - The review diff stops indexing untracked files at 5,000.

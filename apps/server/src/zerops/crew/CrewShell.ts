@@ -134,8 +134,24 @@ const REMOTE_TIMEOUT_EXIT_CODE = 124;
 const IDENTITY_MISMATCH_TEXT = "Mate remote workspace identity mismatch";
 const WORKSPACE_MISSING_TEXT = "Mate crew workspace missing";
 
+/**
+ * Which run of a service's container a script is in: a deploy or a restart puts a new one under the
+ * same service, so the ids of {@link identityGuard} can't tell them apart.
+ */
+const CONTAINER_MARK =
+  '"$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) $(sed \'s/^.*) //\' /proc/1/stat 2>/dev/null | cut -d " " -f 20)"';
+const CONTAINER_REPLACED_EXIT_CODE = 123;
+const CONTAINER_REPLACED_TEXT = "Mate crew container replaced";
+
+/** The container every script on `host` must still run in ({@link CrewShellService.onOneContainer}). */
+const OneContainer = Context.Reference<{ readonly host: string; readonly mark: string } | null>(
+  "t3/zerops/crew/CrewShell/OneContainer",
+  { defaultValue: () => null },
+);
+
 /** How long the local ssh outlives the remote `timeout`, so the remote one decides. */
 const LOCAL_TIMEOUT_MARGIN = Duration.seconds(15);
+const MARK_TIMEOUT = Duration.seconds(30);
 
 export interface ShellResult {
   readonly stdout: string;
@@ -152,7 +168,14 @@ interface CrewShellRunOptions {
 
 export class CrewShellError extends Schema.TaggedError<CrewShellError>()("CrewShellError", {
   host: Schema.String,
-  reason: Schema.Literals(["unverified", "identity", "workspace", "transport", "process"]),
+  reason: Schema.Literals([
+    "unverified",
+    "identity",
+    "workspace",
+    "replaced",
+    "transport",
+    "process",
+  ]),
   detail: Schema.String,
 }) {
   override get message(): string {
@@ -225,6 +248,14 @@ export interface CrewShellService {
     script: CrewScript,
     options: CrewShellRunOptions,
   ) => Effect.Effect<ShellResult, CrewShellError>;
+  /**
+   * Runs `body` with every script it runs on `host` in the container that stands there now: once
+   * another took its place, each is refused (`replaced`) in the shell that would have written.
+   */
+  readonly onOneContainer: <A, E, R>(
+    host: string,
+    body: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | CrewShellError, R>;
   /** The verified repository a host resolves to (`mountPath` for a stat through the mount). */
   readonly repository: (host: string) => Effect.Effect<ZeropsRepository, CrewShellError>;
 }
@@ -276,12 +307,17 @@ export const makeCrewShell = (options: CrewShellOptions): CrewShellService => {
     Effect.gen(function* () {
       const target = yield* repository(host);
       const identity = target.identity!;
+      const held = yield* OneContainer;
       const seconds = Math.max(
         1,
         Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(runOptions.timeout))),
       );
       const remote =
         `${identityGuard(identity)}` +
+        (held === null || held.host !== host
+          ? ""
+          : `[ ${CONTAINER_MARK} = ${shellQuote(held.mark)} ] || ` +
+            `{ printf '%s\\n' '${CONTAINER_REPLACED_TEXT}' >&2; exit ${CONTAINER_REPLACED_EXIT_CODE}; }; `) +
         `cd ${shellQuote(target.remotePath)} 2>/dev/null || ` +
         `{ printf '%s\\n' '${WORKSPACE_MISSING_TEXT}' >&2; exit ${WORKSPACE_MISSING_EXIT_CODE}; }; ` +
         `exec timeout -k 5 ${seconds} sh -c ${shellQuote(PRELUDE + body)}`;
@@ -322,6 +358,16 @@ export const makeCrewShell = (options: CrewShellOptions): CrewShellService => {
           detail: `${target.remotePath} is missing on the service`,
         });
       }
+      if (
+        code === CONTAINER_REPLACED_EXIT_CODE &&
+        output.stderr.includes(CONTAINER_REPLACED_TEXT)
+      ) {
+        return yield* new CrewShellError({
+          host,
+          reason: "replaced",
+          detail: "its container was replaced meanwhile",
+        });
+      }
       return {
         stdout: output.stdout,
         stderr: output.stderr,
@@ -330,7 +376,18 @@ export const makeCrewShell = (options: CrewShellOptions): CrewShellService => {
       } satisfies ShellResult;
     });
 
-  return { run, repository };
+  const onOneContainer: CrewShellService["onOneContainer"] = (host, body) =>
+    Effect.gen(function* () {
+      const read = yield* run(host, script(`printf '%s' ${CONTAINER_MARK}\n`), {
+        timeout: MARK_TIMEOUT,
+      });
+      const mark = read.stdout;
+      // A mark nobody can read holds nothing to compare.
+      if (read.code !== 0 || mark.trim() === "") return yield* body;
+      return yield* body.pipe(Effect.provideService(OneContainer, { host, mark }));
+    });
+
+  return { run, repository, onOneContainer };
 };
 
 export const layer = Layer.effect(

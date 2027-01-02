@@ -86,6 +86,9 @@ it.effect(
           Effect.provideService(FileSystem.FileSystem, {} as never),
         );
         const handler = yield* makeRecover.pipe(
+          Effect.provideService(CrewShell, {
+            onOneContainer: (_host: string, body: unknown) => body,
+          } as never),
           Effect.provideService(CrewWorkspace, workspace),
           Effect.provideService(CrewIntegration, {
             landingEvidence: () => Effect.succeed(null),

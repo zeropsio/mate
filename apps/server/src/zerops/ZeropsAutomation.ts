@@ -227,6 +227,15 @@ export const make = Effect.gen(function* () {
         }),
       ),
     );
+    // Before the key is taken: a file that does not parse refuses that write.
+    yield* settings.forgetUnparsed.pipe(
+      Effect.catchTags({
+        ServerSettingsError: ({ operation }) =>
+          Effect.logWarning("zerops automation: the settings kept could not be let go", {
+            operation,
+          }),
+      }),
+    );
     yield* apply([]);
   });
 

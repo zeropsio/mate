@@ -421,7 +421,8 @@ export interface CrewWorkspaceService {
    * `branch -D`), or with `goesWithLease` only reads clear; one with unlanded work stays unless
    * `discard` is set. `stoodAs`: its person let go what it held at that mark ({@link standsOn}), so
    * a file that came or went since keeps it, `discard` or not; `null`: they were told nobody can
-   * read it, so only commits git can count keep it.
+   * read it, so only commits git can count keep it. `letGoCommits`: how many commits not landed
+   * `discard` was told of, so more keep it.
    */
   readonly cleanup: (
     key: LaneKey,
@@ -429,6 +430,7 @@ export interface CrewWorkspaceService {
       readonly discard?: boolean | undefined;
       readonly goesWithLease?: boolean;
       readonly stoodAs?: string | null | undefined;
+      readonly letGoCommits?: number | undefined;
     },
   ) => Effect.Effect<CleanupOutcome, CrewWorkspaceError>;
   /** The explicit *Look for lost crew work* action; never run on its own. */
@@ -1100,6 +1102,7 @@ export const make = Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
       const stoodAs = options?.stoodAs;
+      const letGo = options?.discard === true ? options.letGoCommits : 0;
       const lane = { lane: seatOfLane(row) };
       const readChanges =
         stoodAs === undefined
@@ -1124,14 +1127,14 @@ export const make = Effect.gen(function* () {
             ? `[ "$saved" != yes ] || changes=saved\n`
             : "") +
           `dirty=0; [ -z "$changes" ] || dirty=1\n` +
-          (options?.discard === true
+          (letGo === undefined
             ? ""
             : stoodAs === null
               ? `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || unlanded=0\n`
               : // No tip while the branch still has a ref: git can't read what it holds.
                 `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
                 `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n`) +
-          `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
+          `if [ "$dirty" = 1 ] || [ "$unlanded" -gt ${letGo ?? 0} ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
           (options?.goesWithLease === true
             ? `printf 'status\\tclear\\n'\n`
             : // Before the removal, which may save files a directory without its Git link holds.

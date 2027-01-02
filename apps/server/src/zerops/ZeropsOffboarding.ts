@@ -531,6 +531,7 @@ export const layer = Layer.effect(
     const onProjectToken = (instanceId: string) => extraLoginAgent(instanceId) === undefined;
     const holdEveryToken = Effect.gen(function* () {
       if (!(yield* holdTokens(config.stateDir, process.env))) return false;
+      yield* settings.forgetUnparsed;
       const { providerInstances } = yield* settings.getSettings;
       for (const [id, { driver, environment = [] }] of Object.entries(providerInstances)) {
         const typed = CLAUDE_TOKEN_VARIABLES.filter((name) =>

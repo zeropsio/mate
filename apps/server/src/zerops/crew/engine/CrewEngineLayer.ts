@@ -166,7 +166,7 @@ import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead, LandTree } f
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
-import { isRemoval, makeCopyHolds, removalAsk } from "./copyHolds.ts";
+import { endedCopiesOf, isRemoval, makeCopyHolds, removalAsk } from "./copyHolds.ts";
 import { lookAtUnreadCopies } from "./copyLook.ts";
 import { copyReads, sweepHostGone } from "./effects/sweep.ts";
 import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
@@ -1805,7 +1805,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 );
             }
             const seen = press._tag === "taskEdit" ? press.seen : undefined;
-            // A stale ahead count says nothing about a copy whose lease has already ended.
+            // A stale ahead count says nothing about a copy whose lease has already ended (`endedCopiesOf`).
             const checkGone = membersInOrder(current).filter(
               (member) =>
                 member.pool !== null &&
@@ -1819,16 +1819,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                     : definition !== undefined &&
                       !definition.members.some((spec) => spec.handle === member.handle))),
             );
-            const endedCopies: string[] = [];
+            let endedCopies: ReadonlyArray<string> = [];
             if (checkGone.length > 0) {
-              const listed = yield* mountedServices;
-              for (const member of checkGone) {
-                if (
-                  !listed.limitations?.length &&
-                  !listed.repositories.some((repo) => repo.host === member.host)
-                )
-                  endedCopies.push(member.handle);
-              }
+              const mounts = yield* mountedServices;
+              const unmounted = checkGone.filter(
+                (member) => !mounts.repositories.some((repo) => repo.host === member.host),
+              );
+              if (unmounted.length > 0)
+                endedCopies = endedCopiesOf({
+                  leaving: unmounted,
+                  mounts,
+                  inventory: yield* cli.inventory,
+                });
             }
             if (isRemoval(press)) {
               const ask = yield* removalAsk({

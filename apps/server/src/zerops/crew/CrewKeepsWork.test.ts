@@ -2,6 +2,7 @@
 // The crew's scripts on a real Git, in a scratch repository with faults put in: every state a file
 // can be in by every step that could remove it. It starts Git, so it is the suite's.
 import { expect, it } from "@effect/vitest";
+import { crewOwnerId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -16,11 +17,12 @@ import { VcsProcess } from "../../vcs/VcsProcess.ts";
 import { ZeropsRepositorySource } from "../ZeropsRepositorySource.ts";
 import { make as makeWorkingCopy } from "../ZeropsWorkingCopy.ts";
 import { CrewChecks, make as makeChecks } from "./CrewChecks.ts";
-import { make as makeIntegration } from "./CrewIntegration.ts";
-import { CrewShell } from "./CrewShell.ts";
+import { CrewIntegration, make as makeIntegration } from "./CrewIntegration.ts";
+import { CrewShell, makeCrewShell } from "./CrewShell.ts";
 import { CrewStore, type CrewLaneRow } from "./CrewStore.ts";
 import { CrewWorkspace, make as makeWorkspace } from "./CrewWorkspace.ts";
 import { makeCopyHolds } from "./engine/copyHolds.ts";
+import { makeRecover } from "./engine/effects/recover.ts";
 
 const { execFileSync, spawnSync } = NodeChildProcess;
 const { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } = NodeFS;
@@ -113,20 +115,45 @@ const world = Effect.gen(function* () {
 
   const rows = new Map<string, CrewLaneRow>();
   const before: Array<(script: string) => void> = [];
-  const shell = {
-    repository: () => Effect.succeed({ mountPath: repo }),
-    run: (_host: string, script: string) =>
-      Effect.sync(() => {
-        before.shift()?.(script);
-        const ran = spawnSync("sh", ["-c", script], {
-          cwd: repo,
-          env: { ...env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
-          encoding: "utf8",
-          detached: true,
-        } as NodeChildProcess.SpawnSyncOptionsWithStringEncoding);
-        return { stdout: ran.stdout, stderr: ran.stderr, code: ran.status ?? 137, timedOut: false };
-      }),
-  };
+  /** Names the container the host runs in, as its boot mark does. */
+  const container = join(base, "container");
+  writeFileSync(container, "one\n");
+  const shell = makeCrewShell({
+    known: Effect.succeed([
+      {
+        host: "appdev",
+        mountPath: repo,
+        remotePath: repo,
+        identity: { projectId: "p", serviceId: "s" },
+      },
+    ]),
+    mounted: Effect.succeed({ _tag: "available", repositories: [] }),
+    observe: () => Effect.die("the host is verified"),
+    runner: {
+      // The line ssh would run there, run here.
+      run: (input) =>
+        Effect.sync(() => {
+          const line = input.args.at(-1)!;
+          before.shift()?.(line);
+          const ran = spawnSync(
+            "sh",
+            [
+              "-c",
+              line
+                .replaceAll("/proc/sys/kernel/random/boot_id", container)
+                .replaceAll("/proc/1/stat", "/dev/null"),
+            ],
+            {
+              cwd: repo,
+              env: { ...env, projectId: "p", serviceId: "s" },
+              encoding: "utf8",
+              detached: true,
+            } as NodeChildProcess.SpawnSyncOptionsWithStringEncoding,
+          );
+          return { stdout: ran.stdout, stderr: ran.stderr, code: ran.status ?? 137 } as never;
+        }),
+    },
+  });
   const store = {
     getLane: (_crew: string, lane: string) =>
       Effect.sync(() => Option.fromNullishOr(rows.get(lane))),
@@ -139,7 +166,7 @@ const world = Effect.gen(function* () {
   };
   const over = <A, E, R>(made: Effect.Effect<A, E, R>) =>
     made.pipe(
-      Effect.provideService(CrewShell, shell as never),
+      Effect.provideService(CrewShell, shell),
       Effect.provideService(CrewStore, store as never),
     );
   const checks = yield* over(makeChecks).pipe(
@@ -162,6 +189,8 @@ const world = Effect.gen(function* () {
     start,
     rows,
     before,
+    shell,
+    replaceContainer: () => writeFileSync(container, "two\n"),
     fault: (name: string) => writeFileSync(join(faults, name), ""),
     mend: (name: string) => NodeFS.rmSync(join(faults, name), { force: true }),
     checks: checks as CrewChecks["Service"],
@@ -935,6 +964,25 @@ const cells: ReadonlyArray<Cell> = [
     }),
   },
   {
+    id: "DROP-MORE",
+    state: "two commits that went in nowhere",
+    event: "its Drop names one, then both",
+    answer: "kept with 2, built, then removed",
+    play: Effect.gen(function* () {
+      const w = yield* seated;
+      for (const turn of [1, 2]) {
+        w.put(`${COPY}/a.txt`, turn === 1 ? "begun\n" : "built\n");
+        yield* w.workspace.commitTurn(KEY, { assignment: "t1", turn } as never);
+      }
+      const drop = (letGoCommits: number) =>
+        w.workspace.cleanup(KEY, { discard: true, letGoCommits });
+      const first = yield* drop(1);
+      const stands = w.read(`${COPY}/a.txt`).trim();
+      const count = first._tag === "kept" ? ` with ${first.unlanded}` : "";
+      return `${first._tag}${count}, ${stands}, then ${yield* said(drop(2))}`;
+    }),
+  },
+  {
     id: "REMOVE-CLEAR",
     state: "a copy with nothing of its own",
     event: "the crewmate is removed",
@@ -1127,6 +1175,39 @@ it.effect(
       } as never);
       expect(again._tag).toBe("landed");
       expect(w.read("a.txt")).toBe("built\n");
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewShell.ts | Effect.provideService(OneContainer, { host, mark }) → Effect.provideService(OneContainer, null)
+it.effect(
+  "CK-REPLACED: A recovery whose host got a new container after it read the copies writes nothing there and is tried again, which brings them back; breaks: a recovery of the deploy before makes and removes copies in the container a newer one put there",
+  () =>
+    Effect.gen(function* () {
+      const w = yield* seated;
+      deploy(w);
+      const handler = yield* makeRecover.pipe(
+        Effect.provideService(CrewShell, w.shell),
+        Effect.provideService(CrewWorkspace, w.workspace),
+        Effect.provideService(CrewIntegration, w.integration),
+        Effect.provideService(CrewChecks, w.checks),
+      );
+      const row = {
+        conversationId: crewOwnerId("one"),
+        attempt: 1,
+        payload: { host: "appdev", specs: [{ handle: "ada" }], landings: [] },
+      } as never;
+      // Its container's mark, then what the copies are, then the write.
+      w.before.push(
+        () => {},
+        () => {},
+        () => w.replaceContainer(),
+      );
+      expect((yield* handler.run(row))._tag).toBe("Retry");
+      expect(w.read(`${COPY}/a.txt`)).toBe("gone");
+      expect(yield* handler.run(row)).toMatchObject({
+        outcome: { value: { _tag: "recovered", readded: ["ada"] } },
+      });
+      expect(w.read(`${COPY}/a.txt`)).toBe("a\n");
     }),
 );
 
