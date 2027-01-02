@@ -16,6 +16,7 @@ import {
   hqProjectsChanges,
   type ProjectPerson,
 } from "@t3tools/client-runtime/zerops/projectPeople";
+import { ACCESS_TITLE, AccessHelp } from "~/components/zerops/project/projectHelp";
 import type { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
@@ -137,10 +138,11 @@ export function AccessSection({
     { asks: requests.available, invites: invitation.open !== undefined },
   );
   return (
-    <PageBody data-zerops-surface="project-access-page">
+    <PageBody className="group/section" data-zerops-surface="project-access-page">
       <PageTop
         back={backToProject(groupId)}
-        name="Who has access"
+        help={<AccessHelp />}
+        name={ACCESS_TITLE}
         press={
           access.canInvite && access.people.kind !== "reading" ? (
             <Button onClick={invitation.open} size="sm" variant="secondary">

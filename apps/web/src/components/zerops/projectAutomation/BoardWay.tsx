@@ -19,6 +19,7 @@ import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
 import { MateFace } from "../primitives";
 import { WayFrame, WayFrameHeld, type WayLead } from "../workWay/WorkWay";
 import type { WayPlace } from "../workWay/workWay.logic";
+import { BoardHelp } from "./BoardHelp";
 import type { BoardWayFacts } from "./BoardList";
 import { SOURCES_WORDS } from "./projectAutomation.logic";
 
@@ -191,8 +192,13 @@ export function BoardTop({
   readonly pool?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-board-way="">
-      <PageHeader actions={sources} size="display" title={BOARD_WAY_WORDS.title} />
+    <div className="group/section flex min-w-0 flex-col gap-6" data-board-way="">
+      <PageHeader
+        actions={sources}
+        help={<BoardHelp />}
+        size="display"
+        title={BOARD_WAY_WORDS.title}
+      />
       {filter === undefined ? null : (
         // Its focus ring stands inside the scroll, which cuts what stands past it.
         <div className="-m-1 min-w-0 overflow-x-auto p-1">{filter}</div>

@@ -31,6 +31,8 @@ interface PageHeaderProps extends Omit<useRender.ComponentProps<"header">, "titl
   readonly lead?: ReactNode;
   /** How many things the page lists, right after its title. */
   readonly count?: ReactNode;
+  /** What the page's own words mean, after its title: a `SectionHelp`. */
+  readonly help?: ReactNode;
   /** What kind of thing the page is about, as a pill trailing its title. */
   readonly tag?: ReactNode;
   /**
@@ -68,6 +70,7 @@ function PageHeader({
   back,
   lead,
   count,
+  help,
   tag,
   summary,
   line,
@@ -141,6 +144,7 @@ function PageHeader({
           {given(count) ? (
             <span className="shrink-0 text-muted-foreground text-body tabular-nums">{count}</span>
           ) : null}
+          {help}
           {tag}
           {given(summary) ? (
             <span className="min-w-0 text-body" data-slot="page-header-summary">
@@ -165,7 +169,11 @@ function PageHeader({
     </span>
   );
   const defaultProps = {
-    className: cn("flex min-w-0 flex-col gap-2.5", panel && "shrink-0 px-5 pt-4", className),
+    className: cn(
+      "group/section flex min-w-0 flex-col gap-2.5",
+      panel && "shrink-0 px-5 pt-4",
+      className,
+    ),
     "data-slot": "page-header",
     "data-size": size,
     children: (

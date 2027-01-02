@@ -26,10 +26,10 @@ export interface SectionHelpProps {
 
 /**
  * What a section's words mean, for somebody who meets them here first: a quiet ? after its title
- * (`Section`'s `help`) that opens one sentence a word and the page that says the rest. Only where
+ * (`Section`'s `help`, `PageHeader`'s on a page) that opens one sentence a word and the page that says the rest. Only where
  * the title uses a word of ours nobody can guess; a title that says itself has none.
  *
- * It shows while the pointer is anywhere on its section, under the keyboard's focus and while it is
+ * It shows while the pointer is anywhere on its section (`group/section`), under the keyboard's focus and while it is
  * open, and always under a finger. Its room is always kept, so nothing moves as it comes.
  */
 export function SectionHelp({ about, words, more }: SectionHelpProps) {

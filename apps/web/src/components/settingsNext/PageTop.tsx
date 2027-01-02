@@ -13,6 +13,7 @@ export function PageTop({
   name,
   back,
   by,
+  help,
   press,
 }: {
   /** The page in words that say whose it is: "Production’s domains"; `undefined` while unread. */
@@ -21,13 +22,15 @@ export function PageTop({
   readonly back: ReactElement;
   /** The person whose Mate it is, as their picture. */
   readonly by?: ReactNode;
+  /** What its words mean (`SectionHelp`), where its title uses one of ours. */
+  readonly help?: ReactNode;
   /** The one thing done here; none for somebody it would refuse. */
   readonly press?: ReactNode;
 }) {
   return (
     // 32 px over what it names, where the page's sections stand 48 px apart (`PageBody`).
     <div className="-mb-4 min-w-0">
-      <PageHeader actions={press} back={back} tag={by} title={name} />
+      <PageHeader actions={press} back={back} help={help} tag={by} title={name} />
     </div>
   );
 }

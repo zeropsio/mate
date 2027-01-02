@@ -130,11 +130,6 @@ export function FirstStageSeat({
         onOpen={onOpen}
       />
     );
-  const words = (
-    <span className="text-muted-foreground">
-      {press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optionalFor}
-    </span>
-  );
   return (
     <div data-zerops-missing-place="">
       <PageRow
@@ -147,7 +142,7 @@ export function FirstStageSeat({
           )
         }
         lead={<PlaceTile kind="stage" />}
-        line={words}
+        line={press.kind === "held" ? press.why : STAGE_MISSING_WORDS.optionalFor}
         title={STAGE_MISSING_WORDS.name}
       />
     </div>

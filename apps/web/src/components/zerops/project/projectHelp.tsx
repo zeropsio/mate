@@ -1,6 +1,6 @@
 /**
- * What the project page's words mean (`SectionHelp`): one owner of the sentences, one block a
- * section. Only the three sections whose titles use a word of ours have one.
+ * What a project's words mean (`SectionHelp`): one owner of the sentences, one block a title, the
+ * same wherever that title stands. Only titles that use a word of ours have one.
  */
 import { BADGE_WORDS, LEVEL_MEANING } from "@t3tools/client-runtime/zerops/projectPeople";
 

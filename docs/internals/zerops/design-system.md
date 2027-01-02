@@ -39,7 +39,7 @@ A UI change that departs from a line of this guide edits that line in the same c
 - Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
   not hide normal controls or help because a person has visited before: one person uses several
   devices, and help that disappeared once seen confused people.
-- A section whose title uses a word of ours nobody can guess has a quiet ? after it (`SectionHelp`): it opens one
+- A section or a page whose title or rows use words of ours nobody can guess (the Board's Drafts) has a quiet ? after its title (`SectionHelp`): it opens one
   sentence a word, each with its row's mark, and a link to the docs page that says the rest. It comes while the
   pointer is on its section or the keyboard on it, always stands under a finger, and its room is always kept. A title
   that says itself (Code, Spend) has none, and what a person needs to choose right stands on the row, never only there.
