@@ -1367,7 +1367,7 @@ const dropKeptCopy = (
       handle,
       discardUnlanded: true,
       letGo: press.files,
-      letGoCommits: press.commits,
+      letGoCommits: press.commitsUnread === true ? null : press.commits,
       ...(leaseId !== undefined && host !== null
         ? { host, lease: { id: leaseId } }
         : pool !== undefined

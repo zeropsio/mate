@@ -43,7 +43,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
       readonly handle: string;
       readonly discardUnlanded: boolean;
       readonly letGo?: ReadonlyArray<string> | null;
-      readonly letGoCommits?: number;
+      readonly letGoCommits?: number | null;
       readonly lease?: { readonly id: string };
       readonly host?: string;
       readonly pool?: string;
@@ -88,7 +88,7 @@ export const makeCopyGiveBack = Effect.gen(function* () {
                 unsaved: {
                   files: held.length,
                   names: held,
-                  commits: asked.letGoCommits ?? 0,
+                  commits: asked.letGoCommits === undefined ? 0 : asked.letGoCommits,
                 },
               });
           }
@@ -100,7 +100,11 @@ export const makeCopyGiveBack = Effect.gen(function* () {
           });
           if (cleaned._tag === "kept") {
             // A file came or went since that read: the next try reads it and names it.
-            if (typeof stoodAs === "string" && cleaned.unlanded <= (asked.letGoCommits ?? 0))
+            if (
+              typeof stoodAs === "string" &&
+              cleaned.unlanded !== null &&
+              cleaned.unlanded <= (asked.letGoCommits ?? 0)
+            )
               return { _tag: "Retry", reason: "The copy changed as it was removed." } as const;
             return done({
               _tag: "unlanded-commits",

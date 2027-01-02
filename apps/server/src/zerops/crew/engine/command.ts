@@ -552,8 +552,11 @@ export type CrewEffectPayload =
        * Absent: nobody was asked, so a copy holding any stays.
        */
       readonly letGo?: ReadonlyArray<string> | null;
-      /** How many commits not landed a *Drop* named: a copy holding more stays. Absent: `discardUnlanded` alone decides. */
-      readonly letGoCommits?: number;
+      /**
+       * How many commits not landed a *Drop* named: a copy holding more stays, and one git can't count;
+       * `null`: told they couldn't be counted. Absent: `discardUnlanded` alone decides.
+       */
+      readonly letGoCommits?: number | null;
       readonly lease?: { readonly id: string };
       readonly host?: string;
       /** A pool writer whose lease id was never recorded: its lease goes by the seat's branch. */
@@ -697,10 +700,10 @@ export interface LaneStatsValue {
  */
 type CopyGivenBackValue =
   | { readonly _tag: "removed" | "lease-ended" }
-  /** What stays: its commits not landed, and the files only it holds, where they were read. */
+  /** What stays: its commits not landed (`null`: git can't count them), and the files only it holds, where they were read. */
   | {
       readonly _tag: "unlanded-commits";
-      readonly commits?: number;
+      readonly commits?: number | null;
       readonly files?: ReadonlyArray<string>;
     }
   /**
@@ -714,7 +717,7 @@ type CopyGivenBackValue =
       readonly unsaved?: {
         readonly files: number;
         readonly names?: ReadonlyArray<string>;
-        readonly commits: number;
+        readonly commits: number | null;
       };
     };
 

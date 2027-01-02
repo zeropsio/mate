@@ -929,7 +929,8 @@ export interface KeptCopy {
   readonly pool?: string;
   /** `null`: it couldn't be read. */
   readonly files: ReadonlyArray<string> | null;
-  readonly commits: number;
+  /** `null`: git couldn't count them. */
+  readonly commits: number | null;
 }
 
 /** The one row of a copy kept as its crewmate left. */

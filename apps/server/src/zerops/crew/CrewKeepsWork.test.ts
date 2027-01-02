@@ -983,6 +983,32 @@ const cells: ReadonlyArray<Cell> = [
     }),
   },
   {
+    id: "DROP-UNCOUNTED",
+    state: "commits git can't count any more",
+    event: "its Drop names none, then that nobody knows",
+    answer: "kept, not counted, begun; counted again: kept with 1; then removed",
+    play: Effect.gen(function* () {
+      const w = yield* seated;
+      w.put(`${COPY}/a.txt`, "begun\n");
+      yield* w.workspace.commitTurn(KEY, { assignment: "t1", turn: 1 } as never);
+      const tip = w.git("rev-parse", BRANCH);
+      const object = join(w.repo, ".git", "objects", tip.slice(0, 2), tip.slice(2));
+      const drop = (letGoCommits: number | null) =>
+        w.workspace.cleanup(KEY, { discard: true, stoodAs: null, letGoCommits });
+      const told = (kept: { readonly _tag: string; readonly unlanded?: number | null }) =>
+        kept._tag !== "kept" || kept.unlanded === null
+          ? `${kept._tag}, not counted`
+          : `${kept._tag} with ${kept.unlanded}`;
+      NodeFS.renameSync(object, `${object}.away`);
+      const first = told(yield* drop(0));
+      const stands = w.read(`${COPY}/a.txt`).trim();
+      NodeFS.renameSync(`${object}.away`, object);
+      const counted = told(yield* drop(null));
+      NodeFS.renameSync(object, `${object}.away`);
+      return `${first}, ${stands}; counted again: ${counted}; then ${yield* said(drop(null))}`;
+    }),
+  },
+  {
     id: "REMOVE-CLEAR",
     state: "a copy with nothing of its own",
     event: "the crewmate is removed",

@@ -123,8 +123,8 @@ it("CD-LETGO: A folder let go covers what is in it, a file only itself, and a co
   expect([isLetGo(null, null), isLetGo([], null)]).toEqual([true, true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | named === undefined || → named === undefined || !named.answered ||
-it("CD-PARKEDSTANDS: A builder's copy counts as ended only once zcp names its lease no more or finds nothing on it; one parked, or that zcp didn't tell of, still holds its work; breaks: a builder goes with no word of the work on a lease parked since", () => {
+// witness: apps/server/src/zerops/crew/engine/copyHolds.ts | each.host === host && each.answered → each.host === host
+it("CD-PARKEDSTANDS: A builder's copy counts as ended only once zcp finds nothing on its host; one parked, or that zcp doesn't name, still holds its work; breaks: a builder goes with no word of the work on a lease parked since", () => {
   const lea = writer("lea", "Lea", { host: "tinypool-1", pool: "tinypool" });
   const ended = (
     hosts: ReadonlyArray<{ readonly host: string; readonly answered: boolean }> | undefined,
@@ -145,14 +145,14 @@ it("CD-PARKEDSTANDS: A builder's copy counts as ended only once zcp names its le
     untold: ended(undefined),
     mounted: ended([], ["tinypool-1"]),
     unmountedOnly: ended(answers, [], ["tinypool-1"]),
-    released: ended([]),
+    unnamed: ended([]),
     takenBack: ended(answers),
   }).toEqual({
     parked: [],
     untold: [],
     mounted: [],
     unmountedOnly: [],
-    released: ["lea"],
+    unnamed: [],
     takenBack: ["lea"],
   });
 });

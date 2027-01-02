@@ -330,7 +330,12 @@ type CleanupOutcome =
   /** Nothing unlanded or uncommitted, and nothing touched: the copy goes with its lease. */
   | { readonly _tag: "clear" }
   /** Unlanded commits or uncommitted edits: listed with *Discard*, which only the person presses. */
-  | { readonly _tag: "kept"; readonly unlanded: number; readonly dirty: boolean };
+  | {
+      readonly _tag: "kept";
+      /** `null`: git can't count them, so nobody knows. */
+      readonly unlanded: number | null;
+      readonly dirty: boolean;
+    };
 
 /** A `crew/*` branch no lane on the host owns: a lost run's work, offered for *Adopt*. */
 interface OrphanBranch {
@@ -422,7 +427,8 @@ export interface CrewWorkspaceService {
    * `discard` is set. `stoodAs`: its person let go what it held at that mark ({@link standsOn}), so
    * a file that came or went since keeps it, `discard` or not; `null`: they were told nobody can
    * read it, so only commits git can count keep it. `letGoCommits`: how many commits not landed
-   * `discard` was told of, so more keep it.
+   * `discard` was told of, so more keep it, as commits git can't count do; `null`: they were told
+   * nobody knows how many, so only commits git counts keep it.
    */
   readonly cleanup: (
     key: LaneKey,
@@ -430,7 +436,7 @@ export interface CrewWorkspaceService {
       readonly discard?: boolean | undefined;
       readonly goesWithLease?: boolean;
       readonly stoodAs?: string | null | undefined;
-      readonly letGoCommits?: number | undefined;
+      readonly letGoCommits?: number | null | undefined;
     },
   ) => Effect.Effect<CleanupOutcome, CrewWorkspaceError>;
   /** The explicit *Look for lost crew work* action; never run on its own. */
@@ -1103,6 +1109,13 @@ export const make = Effect.gen(function* () {
       const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
       const stoodAs = options?.stoodAs;
       const letGo = options?.discard === true ? options.letGoCommits : 0;
+      // A Drop that named a count is no yes to commits git can't count; one told of that is.
+      const uncounted =
+        options?.discard === true
+          ? `unlanded=${letGo === null ? "0" : "unread"}`
+          : stoodAs === null
+            ? "unlanded=0"
+            : "exit 1";
       const lane = { lane: seatOfLane(row) };
       const readChanges =
         stoodAs === undefined
@@ -1129,12 +1142,10 @@ export const make = Effect.gen(function* () {
           `dirty=0; [ -z "$changes" ] || dirty=1\n` +
           (letGo === undefined
             ? ""
-            : stoodAs === null
-              ? `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || unlanded=0\n`
-              : // No tip while the branch still has a ref: git can't read what it holds.
-                `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || exit 1\n` +
-                `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n`) +
-          `if [ "$dirty" = 1 ] || [ "$unlanded" -gt ${letGo ?? 0} ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
+            : // No tip while the branch still has a ref: git can't read what it holds.
+              `[ -n "$tip" ] || [ -z "$(${git("integration", ["for-each-ref", branch])} 2>&1)" ] || ${uncounted}\n` +
+              `[ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || ${uncounted}\n`) +
+          `if [ "$dirty" = 1 ] || [ "$unlanded" = unread ] || [ "$unlanded" -gt ${letGo ?? 0} ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n` +
           (options?.goesWithLease === true
             ? `printf 'status\\tclear\\n'\n`
             : // Before the removal, which may save files a directory without its Git link holds.
@@ -1150,7 +1161,7 @@ export const make = Effect.gen(function* () {
       if (field(out, "status") === "kept") {
         return {
           _tag: "kept",
-          unlanded: Number(field(out, "unlanded")),
+          unlanded: field(out, "unlanded") === "unread" ? null : Number(field(out, "unlanded")),
           dirty: field(out, "dirty") === "1",
         } satisfies CleanupOutcome;
       }

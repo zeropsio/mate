@@ -72,10 +72,10 @@ export const makeCopyHolds = Effect.gen(function* () {
 });
 
 /**
- * The handles whose lease has ended, so their last count of work says nothing. A parked lease is
- * unmounted too, and its copy waits in it whole: zcp names its host in the inventory, silent. An
- * ended one it names no more, or as a host that answers and holds nothing. `undefined`, zcp told
- * nothing: no lease has ended.
+ * The handles whose lease has ended, so their last count of work says nothing: zcp's inventory has
+ * their host answer and hold nothing. A parked lease is unmounted too, and its copy waits in it
+ * whole: zcp names its host silent, and not at all where the repository is outside HQ. So a host it
+ * doesn't name may still hold the work, and its person is asked.
  */
 export const endedCopiesOf = (input: {
   readonly leaving: ReadonlyArray<MemberRecord>;
@@ -87,10 +87,9 @@ export const endedCopiesOf = (input: {
   return leaving
     .filter(({ host }) => {
       if (mounts.repositories.some((repo) => repo.host === host)) return false;
-      const named = inventory.hosts.find((each) => each.host === host);
       return (
-        named === undefined ||
-        (named.answered && !inventory.lines.some((line) => line.host === host))
+        inventory.hosts.some((each) => each.host === host && each.answered) &&
+        !inventory.lines.some((line) => line.host === host)
       );
     })
     .map(({ handle }) => handle);

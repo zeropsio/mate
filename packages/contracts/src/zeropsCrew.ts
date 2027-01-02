@@ -855,7 +855,8 @@ export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused">):
 /**
  * A copy of the code kept as its crewmate left the crew, which only a person's `copyDrop` lets go.
  * No run waits for it, so it is no row of `attention`. `files`: what only this copy holds, `null`
- * where that couldn't be read; `commits`: how many commits are in no code of yours.
+ * where that couldn't be read; `commits`: how many commits are in no code of yours, 0 with
+ * `commitsUnread` where git couldn't count them.
  */
 export const CrewKeptCopy = Schema.Struct({
   id: TrimmedNonEmptyString,
@@ -864,6 +865,7 @@ export const CrewKeptCopy = Schema.Struct({
   host: Schema.NullOr(TrimmedNonEmptyString),
   files: Schema.NullOr(Schema.Array(Schema.String)),
   commits: NonNegativeInt,
+  commitsUnread: Schema.optionalKey(Schema.Literal(true)),
   at: IsoDateTime,
 });
 export type CrewKeptCopy = typeof CrewKeptCopy.Type;
@@ -1380,7 +1382,7 @@ const crewCommandVariants = {
   },
   /**
    * *Drop* on a copy kept as its crewmate left the crew (`CrewKeptCopy`): `row` is its `id`, and
-   * `at`, `files` and `commits` are what it named. Work the copy holds since is kept.
+   * `at`, `files`, `commits` and `commitsUnread` are what it named. Work the copy holds since is kept.
    */
   copyDrop: {
     ...handleRef,
@@ -1388,6 +1390,7 @@ const crewCommandVariants = {
     at: IsoDateTime,
     files: Schema.NullOr(Schema.Array(Schema.String)),
     commits: NonNegativeInt,
+    commitsUnread: Schema.optionalKey(Schema.Literal(true)),
   },
   /**
    * *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone.

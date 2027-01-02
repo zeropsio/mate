@@ -259,6 +259,9 @@ const requireNotLanding = (b: Builder, member: MemberRecord): void => {
     throw wrongState(`${member.displayName}'s piece is landing`);
 };
 
+export const copyUnknownWords = (displayName: string): string =>
+  `${displayName}'s copy can't be read, so what it holds isn't known`;
+
 export const requireRemovable = (
   b: Builder,
   member: MemberRecord,
@@ -276,7 +279,7 @@ export const requireRemovable = (
     throw new Rejected(
       "unlanded-commits",
       unread
-        ? `${member.displayName}'s copy can't be read, so what it holds isn't known`
+        ? copyUnknownWords(member.displayName)
         : `${member.displayName}'s copy has work not landed yet`,
     );
   }

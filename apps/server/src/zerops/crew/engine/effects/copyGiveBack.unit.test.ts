@@ -25,7 +25,7 @@ const givingBack = (
     readonly unmarked?: true;
     readonly letGoCommits?: number;
     /** The commits its removal counts, which went in nowhere. */
-    readonly commits?: number;
+    readonly commits?: number | null;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -51,7 +51,7 @@ const givingBack = (
         ) =>
           Effect.sync(() => {
             if (options.goesWithLease) return { _tag: "clear" };
-            if ((asked.commits ?? 0) > (options.letGoCommits ?? Infinity))
+            if (asked.commits === null || (asked.commits ?? 0) > (options.letGoCommits ?? Infinity))
               return { _tag: "kept", unlanded: asked.commits, dirty: false };
             stoodAs.push(options.stoodAs);
             if (asked.writtenSince) return { _tag: "kept", unlanded: 0, dirty: true };
@@ -218,7 +218,22 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | commits: asked.letGoCommits ?? 0, → commits: 0,
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | cleaned.unlanded !== null && → true &&
+it.effect(
+  "CE-UNCOUNTED: A dropped copy whose commits git can't count stays at once, its answer saying they weren't counted; breaks: the Drop is tried again without end and its person hears nothing",
+  () =>
+    Effect.gen(function* () {
+      const kept = yield* givingBack({ outcome: "released" }, true, true, ["a.ts"], {
+        onService: true,
+        letGo: ["a.ts"],
+        letGoCommits: 1,
+        commits: null,
+      });
+      expect(kept.outcome).toEqual({ _tag: "unlanded-commits", commits: null, files: ["a.ts"] });
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/copyGiveBack.ts | commits: asked.letGoCommits === undefined ? 0 : asked.letGoCommits, → commits: 0,
 it.effect(
   "CE-COMMITSSTAND: A dropped copy that stays for a file nobody let go still tells of the commits its Drop named; breaks: its row says the copy holds no commits while it does",
   () =>

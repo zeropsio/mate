@@ -2711,6 +2711,24 @@ it("CD-KEPTDROP: A copy kept as its builder left is dropped by its row, naming w
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | press.commitsUnread === true ? null : press.commits → press.commits
+it("CD-KEPTUNCOUNTED: A kept copy whose commits git can't count says nobody knows what it holds, and only a Drop that was told so lets it go uncounted; breaks: a row says the copy holds no commits, and a Drop throws away work nobody was told of", () => {
+  const w = keptBehind();
+  w.press(dropShown(w));
+  const asked = w.pending("crew.lane.remove", "bob")?.payload;
+  w.now += 1_000;
+  w.settle("crew.lane.remove", "bob", { _tag: "unlanded-commits", commits: null });
+  const [kept] = keptCopiesOf(w);
+  const said = w.state.lastError?.text;
+  w.press({ ...dropShown(w), commitsUnread: true } as CrewCommand);
+  expect([asked, kept, said, w.pending("crew.lane.remove", "bob")?.payload]).toEqual([
+    expect.objectContaining({ letGoCommits: 2 }),
+    expect.objectContaining({ files: null, commits: 0, commitsUnread: true }),
+    "Bob's copy can't be read, so what it holds isn't known",
+    expect.objectContaining({ letGo: null, letGoCommits: null }),
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (DateTime.formatIso(DateTime.makeUnsafe(row.at)) !== press.at) → if (press.at === "")
 it("CD-KEPTMORE: A kept copy found holding more than its Drop named stays, its row naming that too, and the Drop from before is refused; breaks: a Drop throws away work the person was never shown", () => {
   const w = keptBehind();

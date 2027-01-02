@@ -85,7 +85,7 @@ import {
   copySettledWhileStarting,
 } from "./decide.run.ts";
 import { queueAfresh, tellGoal } from "./decide.presses.ts";
-import { copyAcquired, noteKeptCopy } from "./decide.home.ts";
+import { copyAcquired, copyUnknownWords, noteKeptCopy } from "./decide.home.ts";
 import { acquireCopy, copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 
 const isConversationId = Schema.is(ConversationId);
@@ -740,7 +740,9 @@ const copyKept = (
     _tag: "ErrorNoted",
     text:
       answer._tag === "unlanded-commits"
-        ? `@${handle}'s copy kept: it has work not landed`
+        ? answer.commits === null
+          ? copyUnknownWords(displayName)
+          : `@${handle}'s copy kept: it has work not landed`
         : `@${handle}'s copy${on} stays: ${leaseKeptWords(answer.unsaved)}`,
     about: "crew",
   });
@@ -750,7 +752,7 @@ const copyKept = (
     ...(payload.lease === undefined ? {} : { leaseId: payload.lease.id }),
     ...(payload.pool === undefined ? {} : { pool: payload.pool }),
     files: files ?? null,
-    commits: commits ?? 0,
+    commits: commits === undefined ? 0 : commits,
   });
 };
 
@@ -835,7 +837,7 @@ const leaseKeptWords = (
     ...(more === 0
       ? []
       : [named.length > 0 ? `${more} more` : `${more} file${more === 1 ? "" : "s"}`]),
-    ...(unsaved.commits === 0
+    ...(unsaved.commits === 0 || unsaved.commits === null
       ? []
       : [`${unsaved.commits} commit${unsaved.commits === 1 ? "" : "s"}`]),
   ];
