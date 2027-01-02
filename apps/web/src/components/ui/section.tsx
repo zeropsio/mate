@@ -22,6 +22,8 @@ interface SectionHeaderProps extends Omit<
    * A nonzero row count or a short fact about the rows ("v0.1.3, released 7d ago"), beside the title.
    */
   readonly count?: ReactNode;
+  /** What the title's words mean, after them and their count: a `SectionHelp`. */
+  readonly help?: ReactNode;
   /** The one thing the section lets the person do, or its own state, at the end of the title's line. */
   readonly action?: ReactNode;
   /** On a phone the title and action can wrap within their sides of the same row. */
@@ -64,6 +66,7 @@ function SectionHeader({
   mark,
   title,
   count,
+  help,
   action,
   actionWraps = false,
   line,
@@ -196,6 +199,7 @@ function SectionHeader({
       {panel || !counted ? null : (
         <span className="shrink-0 text-muted-foreground text-caption tabular-nums">{count}</span>
       )}
+      {help}
       {hasAction ? (
         <span
           className={cn(
@@ -238,6 +242,7 @@ interface SectionProps extends Omit<useRender.ComponentProps<"section">, "title"
   readonly mark?: SectionHeaderProps["mark"];
   readonly title: ReactNode;
   readonly count?: ReactNode;
+  readonly help?: SectionHeaderProps["help"];
   readonly action?: ReactNode;
   readonly actionWraps?: boolean | undefined;
   readonly line?: ReactNode;
@@ -257,6 +262,7 @@ function Section({
   mark,
   title,
   count,
+  help,
   action,
   actionWraps,
   line,
@@ -267,7 +273,7 @@ function Section({
   ...props
 }: SectionProps) {
   const defaultProps = {
-    className: cn("flex min-w-0 flex-col gap-3", className),
+    className: cn("group/section flex min-w-0 flex-col gap-3", className),
     "data-slot": "section",
     children: (
       <>
@@ -284,6 +290,7 @@ function Section({
           }
           actionWraps={actionWraps}
           count={count}
+          help={help}
           level={level}
           line={line}
           mark={mark}

@@ -104,6 +104,7 @@ export default definePlayground({
       "Put a place's mark in the section heading when the section names the place.",
       "Give it one action at most, a ghost Button at the line's end.",
       "Say what the section is for in its line when its title alone does not.",
+      "Explain a word of ours in its title with help, a SectionHelp.",
       "Use level 3 inside a sheet or a panel whose page already has its h2.",
       "Use size panel for a group inside a card, a side panel or the menu: a quiet label.",
       "Use size group for a group of rows standing on a page (a Board lane): its count a badge, its one small action right after it.",
