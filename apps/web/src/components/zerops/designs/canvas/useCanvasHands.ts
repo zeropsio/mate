@@ -360,7 +360,7 @@ type Gesture =
       duplicate: boolean;
       /** Its own parent: every child with its box, the dragged ones too, as they stand. */
       origin: DropTarget | null;
-      slots: ReadonlyArray<{ node: NodeId; box: Box }>;
+      slots: ReadonlyArray<{ node: NodeId; box: Box; free: boolean }>;
       /** Where it would land now; the origin until the pointer finds another parent. */
       target: DropTarget | null;
       others: ReadonlyArray<Box>;
@@ -751,7 +751,15 @@ export function useCanvasHands(
       const free = joined !== null || first.position === "absolute" || first.position === "fixed";
       const slots = childIds.flatMap((node) => {
         const look = byNode.get(node);
-        return look ? [{ node, box: look.box }] : [];
+        return look
+          ? [
+              {
+                node,
+                box: look.box,
+                free: look.position === "absolute" || look.position === "fixed",
+              },
+            ]
+          : [];
       });
       const parentLook = parent ? byNode.get(parent) : undefined;
       const origin: DropTarget | null =

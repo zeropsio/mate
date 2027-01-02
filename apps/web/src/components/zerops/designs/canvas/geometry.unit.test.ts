@@ -9,6 +9,7 @@ import {
   pickNode,
   placeAmongNow,
   resizeBox,
+  roomOffsets,
   roundable,
   showsCorners,
   snappedRadius,
@@ -220,4 +221,15 @@ it("CNV-ROUNDABLE: A box with a ground of its own, a border or a picture, and a 
   expect(roundable("img", none)).toBe(true);
   expect(roundable("h1", none)).toBe(false);
   expect(roundable("td", { ...none, "background-color": "rgb(255, 255, 255)" })).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |   const slots = children.filter((slot) => !slot.free); →   const slots = children;
+it("CNV-FREEROOM: Ben pulls the stamp that stands free over the opening's photo while Juno's write lands: nothing in the opening slides to close its room, since it never took any, nor does what stands free beside it; breaks: the header slides down the photo under his hand, and the stamp let go there is put into the header's row of links, its place gone", () => {
+  const slots = [
+    { node: "photo", box: { x: 0, y: 0, width: 1440, height: 580 }, free: true },
+    { node: "header", box: { x: 0, y: 0, width: 1440, height: 76 }, free: false },
+    { node: "headline", box: { x: 72, y: 132, width: 760, height: 230 }, free: true },
+    { node: "stamp", box: { x: 640, y: 352, width: 136, height: 136 }, free: true },
+  ];
+  expect(roomOffsets(slots, new Set(["stamp"]), null, "column")).toEqual({});
 });

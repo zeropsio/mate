@@ -810,24 +810,28 @@ export const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = [
 ];
 
 /**
- * Where each child of a parent eases to while a drag makes room in it: `slots` are all its
+ * Where each child of a parent eases to while a drag makes room in it: `children` are all its
  * children in their order with their boxes, the dragged ones too; `at` is the place they would
  * drop (a gap among the children as they stand), or null when they are leaving this parent.
  *
  * On one line (a row, a column, plain flow) the children pack along it at their own sizes with
  * the gap they had, the dragged ones' room among them. Wrapped rows and grids take the cells as
- * they stand: each child moves into the cell of its new place.
+ * they stand: each child moves into the cell of its new place. What stands free (absolute,
+ * fixed) is in no line: dragged or standing, it takes no room and makes none.
  */
 export function roomOffsets(
-  slots: ReadonlyArray<{ readonly node: NodeId; readonly box: Box }>,
+  children: ReadonlyArray<{ readonly node: NodeId; readonly box: Box; readonly free: boolean }>,
   dragged: ReadonlySet<NodeId>,
   at: number | null,
   axis: "row" | "column",
 ): Readonly<Record<NodeId, readonly [number, number]>> {
+  const slots = children.filter((slot) => !slot.free);
   const staying = slots.filter((slot) => !dragged.has(slot.node));
   const moving = slots.filter((slot) => dragged.has(slot.node));
   const before =
-    at === null ? staying.length : slots.slice(0, at).filter((s) => !dragged.has(s.node)).length;
+    at === null
+      ? staying.length
+      : children.slice(0, at).filter((s) => !s.free && !dragged.has(s.node)).length;
   const out: Record<NodeId, readonly [number, number]> = {};
   const start = (box: Box) => (axis === "row" ? box.x : box.y);
   const size = (box: Box) => (axis === "row" ? box.width : box.height);
